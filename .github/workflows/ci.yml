@@ -303,6 +303,9 @@ jobs:
           - target: 1.21.11-neoforge
             generation: 1.21.X
             java: '21'
+          - target: 1.21.1-fabric
+            generation: 1.21.X
+            java: '21'
           - target: 1.21.11-fabric
             generation: 1.21.X
             java: '21'

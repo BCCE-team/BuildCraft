@@ -1,0 +1,14 @@
+accessWidener v2 named
+
+mutable field net/minecraft/world/inventory/Slot x I
+mutable field net/minecraft/world/inventory/Slot y I
+accessible field net/minecraft/world/entity/item/ItemEntity age I
+accessible field net/minecraft/client/gui/screens/Screen renderables Ljava/util/List;
+
+accessible method net/minecraft/client/renderer/block/model/ItemOverrides <init> ()V
+
+accessible field net/minecraft/world/item/BucketItem content Lnet/minecraft/world/level/material/Fluid;
+
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen leftPos I
+
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen topPos I

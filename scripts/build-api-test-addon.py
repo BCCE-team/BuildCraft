@@ -108,7 +108,7 @@ def check_addon(target: str, candidate: Path, addon: Path) -> None:
         if json.loads(archive.read(BINDING)) != binding(target, candidate):
             raise ValueError('Test addon was not compiled against this exact candidate JAR and target')
         actual_metadata = archive.read(name)
-        if (json.loads(actual_metadata) != json.loads(expected_metadata) if target == '1.21.11-fabric' else actual_metadata != expected_metadata):
+        if (json.loads(actual_metadata) != json.loads(expected_metadata) if target in ('1.21.1-fabric', '1.21.11-fabric') else actual_metadata != expected_metadata):
             raise ValueError('Incorrect loader metadata')
         classes = [n for n in names if n.endswith('.class')]
         for required in ('LoaderEntry.class', 'ApiSmokeProbe.class', 'Ids.class'):
@@ -117,7 +117,7 @@ def check_addon(target: str, candidate: Path, addon: Path) -> None:
         for cls in classes:
             validate_class_dependency(cls, archive.read(cls), package_prefix=PACKAGE)
         allowed_resources = {name, BINDING}
-        if target == '1.21.11-fabric':
+        if target in ('1.21.1-fabric', '1.21.11-fabric'):
             allowed_resources.add('META-INF/MANIFEST.MF')
         if any(n not in allowed_resources and n not in classes and not n.endswith('/') for n in names):
             raise ValueError('Unexpected addon resource')

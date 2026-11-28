@@ -26,9 +26,12 @@ The old build owns ForgeGradle-era targets and currently uses its own Gradle 8 w
 Current targets:
 
 - `1.21.1-neoforge`
+- `1.21.1-fabric` (experimental source port; compilation and runtime verification pending)
 - `1.21.11-neoforge`
 
 - `1.21.11-fabric` (source port; compilation and runtime verification pending)
+
+The 1.21.1 Fabric target uses the explicit `source-downports/1.21.X/1.21.1/fabric` layer over the modern family/platform sources; the older vanilla API comes from the existing 1.21.1 family downport.
 
 The 1.21.11 Fabric target reuses the native Fabric storage and registration base from `source-family-platforms/26.X/fabric`, overridden by `source-family-platforms/1.21.X/fabric` where the older Minecraft API differs. The 1.21.X Gradle daemon uses JDK 25 for Loom 1.18.4; Minecraft and the compiler toolchain remain JDK 21. Fabric uses official mappings and Loom remapping for distribution JARs.
 

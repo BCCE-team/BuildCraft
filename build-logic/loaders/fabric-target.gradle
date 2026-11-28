@@ -24,11 +24,11 @@ if (ciWorldJoin && !(ciWorldJoinClientSlot in ['1', '2'])) {
 if (ciWorldJoinUsername && !(ciWorldJoinUsername ==~ /[A-Za-z0-9_]{1,16}/)) {
     throw new GradleException('Invalid Fabric IT16 username')
 }
-def remapping = minecraftVersion == "1.21.11"
+def remapping = bc.buildGeneration == "1.21.X"
 def ciWorldJoinRoot = new File(repositoryRoot, "run-modpack-join/${bc.buildGeneration}/${targetName}")
 
-if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.21.11', '26.1.2', '26.2', '26.3'])) {
-    throw new GradleException("Fabric adapter supports 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric and 26.3-fabric, received ${targetName}")
+if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.21.1', '1.21.11', '26.1.2', '26.2', '26.3'])) {
+    throw new GradleException("Fabric adapter supports 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric and 26.3-fabric, received ${targetName}")
 }
 
 repositories {
@@ -168,13 +168,21 @@ dependencies {
     add(modImpl, "net.fabricmc:fabric-loader:${requiredProperty('deps.fabric_loader')}")
     add(modImpl, "net.fabricmc.fabric-api:fabric-api:${requiredProperty('deps.fabric_api')}")
     add(modImpl, "teamreborn:energy:${requiredProperty('deps.energy')}")
-    add(modCompile, requiredProperty('deps.jei'))
+    if (minecraftVersion == '1.21.1') {
+        add(modCompile, requiredProperty('deps.jei')) { transitive = false }
+    } else {
+        add(modCompile, requiredProperty('deps.jei'))
+    }
     add(modCompile, requiredProperty('deps.jade'))
     add(modCompile, requiredProperty('deps.modmenu'))
     // Viewer libraries are compile-only unless explicitly selected for dev runtime.
     def selectedRecipeViewer = ciWorldJoin ? 'jei' : bc.recipeViewerMod
     if (selectedRecipeViewer == 'jei') {
-        add(modRuntime, requiredProperty('deps.jei'))
+        if (minecraftVersion == '1.21.1') {
+            add(modRuntime, requiredProperty('deps.jei')) { transitive = false }
+        } else {
+            add(modRuntime, requiredProperty('deps.jei'))
+        }
     }
     ['deps.rei', 'deps.rei_architectury', 'deps.rei_cloth'].each { key ->
         add(modCompile, requiredProperty(key))

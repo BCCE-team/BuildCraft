@@ -1,0 +1,128 @@
+package buildcraft.fabric;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.function.Supplier;
+import buildcraft.lib.client.model.MutableQuad;
+import buildcraft.lib.engine.TileEngineBase_BC8;
+import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
+import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
+import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
+import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
+import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Version-specific Fabric Renderer API bridge; native JSON baking stays authoritative. */
+public final class FabricLegacyBakedModels {
+    private static final ResourceLocation ENGINE = ResourceLocation.parse("buildcraftcore:engine");
+    private static final ResourceLocation DYNAMO = ResourceLocation.parse("buildcraftenergy:mj_dynamo");
+    private static final ResourceLocation HEAT = ResourceLocation.parse("buildcraftfactory:heat_exchange");
+    private static final ResourceLocation TABLE = ResourceLocation.parse("buildcraftsilicon:programming_table");
+    private static final ResourceLocation HEAT_GLASS = ResourceLocation.parse("buildcraftfactory:block/heat_exchange/glass");
+    private static final ResourceLocation TABLE_GLASS = ResourceLocation.parse("minecraft:block/white_stained_glass");
+
+    private FabricLegacyBakedModels() { }
+
+    public static void register() {
+        ModelLoadingPlugin.register(context -> context.modifyModelAfterBake().register((model, info) -> {
+            var top = info.topLevelId();
+            if (top == null) return model;
+            ResourceLocation id = top.id();
+            if (!"inventory".equals(top.variant()) && (ENGINE.equals(id) || DYNAMO.equals(id))) {
+                return new OrientedEngineModel(model);
+            }
+            if (HEAT.equals(id)) return new LayeredMachineModel(model, HEAT_GLASS, BlendMode.SOLID);
+            if (TABLE.equals(id)) return new LayeredMachineModel(model, TABLE_GLASS, BlendMode.CUTOUT);
+            return model;
+        }));
+    }
+
+    /** Keep native transforms, lighting and override behavior. */
+    private abstract static class Wrapper implements BakedModel, FabricBakedModel {
+        final BakedModel delegate;
+        Wrapper(BakedModel delegate) { this.delegate = delegate; }
+        @Override public boolean isVanillaAdapter() { return false; }
+        @Override public boolean useAmbientOcclusion() { return delegate.useAmbientOcclusion(); }
+        @Override public boolean isGui3d() { return delegate.isGui3d(); }
+        @Override public boolean usesBlockLight() { return delegate.usesBlockLight(); }
+        @Override public boolean isCustomRenderer() { return delegate.isCustomRenderer(); }
+        @Override public TextureAtlasSprite getParticleIcon() { return delegate.getParticleIcon(); }
+        @Override public ItemTransforms getTransforms() { return delegate.getTransforms(); }
+        @Override public ItemOverrides getOverrides() { return delegate.getOverrides(); }
+        @Override public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random) {
+            return delegate.getQuads(state, side, random);
+        }
+    }
+
+    private static final class OrientedEngineModel extends Wrapper {
+        private final EnumMap<Direction, List<BakedQuad>> oriented = new EnumMap<>(Direction.class);
+        OrientedEngineModel(BakedModel delegate) {
+            super(delegate);
+            List<BakedQuad> base = new ArrayList<>(delegate.getQuads(null, null, RandomSource.create(42L)));
+            for (Direction side : Direction.values()) base.addAll(delegate.getQuads(null, side, RandomSource.create(42L)));
+            for (Direction facing : Direction.values()) {
+                oriented.put(facing, base.stream().map(quad -> new MutableQuad(quad)
+                    .rotate(Direction.UP, facing, 0.5F, 0.5F, 0.5F).toBakedBlock()).toList());
+            }
+        }
+        @Override public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random) {
+            return side == null ? oriented.get(Direction.UP) : List.of();
+        }
+        @Override public void emitBlockQuads(BlockAndTintGetter world, BlockState state, BlockPos pos,
+            Supplier<RandomSource> random, RenderContext context) {
+            Direction facing = world.getBlockEntity(pos) instanceof TileEngineBase_BC8 engine
+                ? engine.getCurrentFacing() : Direction.UP;
+            var renderer = RendererAccess.INSTANCE.getRenderer();
+            if (renderer == null) return;
+            var material = renderer.materialFinder().blendMode(BlendMode.CUTOUT).find();
+            var emitter = context.getEmitter();
+            for (BakedQuad quad : oriented.get(facing == null ? Direction.UP : facing)) {
+                emitter.fromVanilla(quad, material, null).emit();
+            }
+        }
+    }
+
+    private static final class LayeredMachineModel extends Wrapper {
+        private final ResourceLocation glass;
+        private final BlendMode body;
+        LayeredMachineModel(BakedModel delegate, ResourceLocation glass, BlendMode body) {
+            super(delegate);
+            this.glass = glass;
+            this.body = body;
+        }
+        @Override public void emitBlockQuads(BlockAndTintGetter world, BlockState state, BlockPos pos,
+            Supplier<RandomSource> random, RenderContext context) {
+            emit(state, random, context);
+        }
+        @Override public void emitItemQuads(ItemStack stack, Supplier<RandomSource> random, RenderContext context) {
+            emit(null, random, context);
+        }
+        private void emit(BlockState state, Supplier<RandomSource> random, RenderContext context) {
+            var renderer = RendererAccess.INSTANCE.getRenderer();
+            if (renderer == null) return;
+            var opaque = renderer.materialFinder().blendMode(body).find();
+            var transparent = renderer.materialFinder().blendMode(BlendMode.TRANSLUCENT).find();
+            var emitter = context.getEmitter();
+            for (Direction side : Direction.values()) {
+                for (BakedQuad quad : delegate.getQuads(state, side, random.get())) {
+                    emitter.fromVanilla(quad, glass.equals(quad.getSprite().contents().name()) ? transparent : opaque, side).emit();
+                }
+            }
+            for (BakedQuad quad : delegate.getQuads(state, null, random.get())) {
+                emitter.fromVanilla(quad, glass.equals(quad.getSprite().contents().name()) ? transparent : opaque, null).emit();
+            }
+        }
+    }
+}

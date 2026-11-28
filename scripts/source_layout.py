@@ -130,6 +130,7 @@ def _materialize_text_file(
     is_resource = "/resources/" in f"/{logical_relative.replace(chr(92), '/')}"
     if is_conditional_text_path(source_path) and (
         is_resource or version_tuple(minecraft) >= version_tuple("1.21.11")
+        or (platform == "fabric" and version_tuple(minecraft) >= version_tuple("1.21.1"))
     ):
         try:
             text = raw.decode("utf-8")

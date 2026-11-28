@@ -2,7 +2,7 @@
 def bc = project.ext.bcTarget
 // For pre-26.x Fabric, javac consumes named bytecode, while the installed candidate is remapped.
 def productionJar = tasks.named('jar', Jar)
-def remapping = bc.targetName == '1.21.11-fabric'
+def remapping = bc.loaderName == 'fabric' && bc.buildGeneration == '1.21.X'
 def distributionJar = remapping ? tasks.named('remapJar') : productionJar
 def targetCompiler = tasks.named('compileJava', org.gradle.api.tasks.compile.JavaCompile)
 

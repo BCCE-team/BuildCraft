@@ -93,14 +93,19 @@ if (!familyPlatformRootValue) {
 def familyPlatformSourceRoot = new File(repositoryRoot, familyPlatformRootValue)
 def familyPlatformBaseRootValue = optionalProperty('source.family_platform_base_root')
 def familyPlatformBaseSourceRoot = familyPlatformBaseRootValue ? new File(repositoryRoot, familyPlatformBaseRootValue) : null
+def familyDownportRootValue = optionalProperty('source.family_downport_root')
+def familyDownportSourceRoot = familyDownportRootValue ? new File(repositoryRoot, familyDownportRootValue) : null
+def familyPlatformDownportRootValue = optionalProperty('source.family_platform_downport_root')
+def familyPlatformDownportSourceRoot = familyPlatformDownportRootValue ? new File(repositoryRoot, familyPlatformDownportRootValue) : null
 def targetOverlayRoot = new File(repositoryRoot, requiredProperty('source.overlay_root'))
-def sourceLayers = [sharedSourceRoot, familyBaseSourceRoot, familySourceRoot, platformSourceRoot,
-                    familyPlatformBaseSourceRoot, familyPlatformSourceRoot, targetOverlayRoot].findAll { it != null }
+// Keep the same precedence as TargetLayout.layers in scripts/source_config.py.
+// Loom consumes the access widener before prepareEffectiveSource runs.
+def sourceLayers = [sharedSourceRoot, familyBaseSourceRoot, familySourceRoot, familyDownportSourceRoot,
+                    platformSourceRoot, familyPlatformBaseSourceRoot, familyPlatformSourceRoot,
+                    familyPlatformDownportSourceRoot, targetOverlayRoot].findAll { it != null }
 
 def resolveSourceFile = { String relative ->
-    [targetOverlayRoot, familyPlatformSourceRoot, familyPlatformBaseSourceRoot, platformSourceRoot,
-     familySourceRoot, familyBaseSourceRoot, sharedSourceRoot].findAll { it != null }
-            .collect { new File(it, relative) }.find { it.isFile() }
+    sourceLayers.reverse().collect { new File(it, relative) }.find { it.isFile() }
 }
 def targetAccessTransformer = resolveSourceFile('src/main/resources/META-INF/accesstransformer.cfg')
 def targetAccessWidener = resolveSourceFile('src/main/resources/buildcraft.accesswidener')
