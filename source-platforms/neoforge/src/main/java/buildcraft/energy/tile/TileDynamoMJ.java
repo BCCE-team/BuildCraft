@@ -88,7 +88,7 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     private final ExternalEnergyPort api2FeOutputPort = new ExternalEnergyPort() {
         @Override public long insert(long offered, OperationMode mode) { return 0; }
         @Override public long extract(long requested, OperationMode mode) {
-            long extracted = Math.min(Math.max(0L, requested), currentFe);
+            long extracted = Math.min(Math.max(0L, requested), Math.min(currentFe, maxPowerExtracted()));
             if (mode == OperationMode.EXECUTE && extracted > 0) {
                 currentFe -= (int) extracted;
                 markEnergyStateDirty();
@@ -103,9 +103,8 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
 
     public TileDynamoMJ(BlockPos pos, BlockState state) {
         super(BCEnergyBlocks.DYNAMO_MJ_TILE.get(), pos, state);
-        invUpgrades = itemManager.addInvHandler(
-            "upgrades", 4, (slot, stack) -> isValidUpgrade(stack), EnumAccess.NONE
-        ).setLimitedInsertor(1);
+        invUpgrades = itemManager.addInvHandler("upgrades",
+            new ConverterUpgradeInventory(TileDynamoMJ::isValidUpgrade, itemManager.callback), EnumAccess.NONE);
         caps.addProvider(itemManager);
         caps.addEnergyStorage(side -> side == currentDirection ? feStorage : null, EnumPipePart.VALUES);
     }
@@ -116,7 +115,7 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
         FE_UPGRADES.put(BCCoreItems.GEAR_GOLD.get(), 3L * MjAmount.MICRO_MJ_PER_MJ);
     }
 
-    private static boolean isValidUpgrade(ItemStack stack) {
+    public static boolean isValidUpgrade(ItemStack stack) {
         ensureUpgradeMap();
         return !stack.isEmpty() && FE_UPGRADES.containsKey(stack.getItem());
     }
@@ -131,14 +130,7 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
 
     public static long getMjPerTick(IItemHandlerAdv upgrades) {
         ensureUpgradeMap();
-        long value = 4L * MjAmount.MICRO_MJ_PER_MJ;
-        if (upgrades == null) return value;
-        for (int slot = 0; slot < upgrades.getSlots(); slot++) {
-            ItemStack stack = upgrades.getStackInSlot(slot);
-            Long add = stack.isEmpty() ? null : FE_UPGRADES.get(stack.getItem());
-            if (add != null) value += add;
-        }
-        return value;
+        return ConverterUpgradeInventory.maxMicroMjPerTick(upgrades, FE_UPGRADES);
     }
 
     public long getMjPerTick() {
@@ -328,10 +320,10 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     @Override public long getMaxPower() { return MAX_MJ; }
     @Override public long minPowerReceived() { return 0; }
     @Override public long maxPowerReceived() { return 0; }
-    @Override public long maxPowerExtracted() { return MAX_FE / 10; }
+    @Override public long maxPowerExtracted() { return getFeGenerationRate(); }
     @Override public float explosionRange() { return 4; }
     @Override protected int getMaxChainLength() { return 3; }
-    @Override public long getCurrentOutput() { return currentFe > 0 ? getFeGenerationRate() : 0; }
+    @Override public long getCurrentOutput() { return currentOutput; }
 
     public int getCurrentFe() { return currentFe; }
     public long getMjStored() { return mjBattery.getStored(); }
@@ -421,7 +413,7 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     private final class FeStorage implements EnergyStorage {
         @Override public int receiveEnergy(int maxReceive, boolean simulate) { return 0; }
         @Override public int extractEnergy(int maxExtract, boolean simulate) {
-            int extracted = Math.min(Math.max(0, maxExtract), currentFe);
+            int extracted = (int) Math.min(Math.max(0, maxExtract), Math.min(currentFe, maxPowerExtracted()));
             if (!simulate && extracted > 0) {
                 currentFe -= extracted;
                 markEnergyStateDirty();

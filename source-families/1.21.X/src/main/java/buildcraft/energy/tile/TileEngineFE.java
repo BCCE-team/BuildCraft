@@ -80,9 +80,8 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
 
     public TileEngineFE(BlockPos pos, BlockState state) {
         super(BCEnergyBlocks.ENGINE_FE_TILE_BC8.get(), pos, state);
-        invUpgrades = itemManager.addInvHandler(
-            "upgrades", 4, (slot, stack) -> isValidUpgrade(stack), EnumAccess.NONE
-        ).setLimitedInsertor(1);
+        invUpgrades = itemManager.addInvHandler("upgrades",
+            new ConverterUpgradeInventory(TileEngineFE::isValidUpgrade, itemManager.callback), EnumAccess.NONE);
         caps.addProvider(itemManager);
         caps.addEnergyStorage(side -> side != currentDirection ? feStorage : null, EnumPipePart.VALUES);
     }
@@ -93,7 +92,7 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
         FE_UPGRADES.put(BCCoreItems.GEAR_GOLD.get(), MjAmount.MICRO_MJ_PER_MJ * 3);
     }
 
-    private static boolean isValidUpgrade(ItemStack stack) {
+    public static boolean isValidUpgrade(ItemStack stack) {
         ensureUpgradeMap();
         return !stack.isEmpty() && FE_UPGRADES.containsKey(stack.getItem());
     }
@@ -102,14 +101,7 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
 
     public static long getMjPerTick(IItemHandlerAdv upgrades) {
         ensureUpgradeMap();
-        long value = MjAmount.MICRO_MJ_PER_MJ * 4;
-        if (upgrades == null) return value;
-        for (int slot = 0; slot < upgrades.getSlots(); slot++) {
-            ItemStack stack = upgrades.getStackInSlot(slot);
-            Long add = stack.isEmpty() ? null : FE_UPGRADES.get(stack.getItem());
-            if (add != null) value += add;
-        }
-        return value;
+        return ConverterUpgradeInventory.maxMicroMjPerTick(upgrades, FE_UPGRADES);
     }
 
     public long getMjPerTick() {
@@ -146,6 +138,12 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
     public void writePayload(int id, FriendlyByteBuf buffer, BCNetworkSide side) {
         super.writePayload(id, buffer, side);
         if (side == BCNetworkSide.SERVER && (id == NET_GUI_DATA || id == NET_GUI_TICK)) buffer.writeVarInt(currentFe);
+    }
+
+    @Override
+    protected void engineUpdate() {
+        super.engineUpdate();
+        currentOutput = 0;
     }
 
     protected void burn() {
@@ -187,10 +185,10 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
 
     public long getMaxPower() { return 1000 * MjAmount.MICRO_MJ_PER_MJ; }
     public long maxPowerReceived() { return 200 * MjAmount.MICRO_MJ_PER_MJ; }
-    public long maxPowerExtracted() { return 500 * MjAmount.MICRO_MJ_PER_MJ; }
+    public long maxPowerExtracted() { return getMjPerTick(); }
     public float explosionRange() { return 4; }
     @Override protected int getMaxChainLength() { return 4; }
-    public long getCurrentOutput() { return currentFe > 0 ? getMjPerTick() : 0; }
+    public long getCurrentOutput() { return currentOutput; }
 
     public InteractionResult onActivated(Player player, InteractionHand hand, BlockHitResult hit) {
         ItemStack current = player.getItemInHand(hand).copy();

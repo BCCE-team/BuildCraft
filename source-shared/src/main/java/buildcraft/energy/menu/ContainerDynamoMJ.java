@@ -5,7 +5,7 @@ import buildcraft.energy.tile.TileDynamoMJ;
 import buildcraft.lib.gui.ContainerBCTile;
 import buildcraft.lib.gui.slot.SlotBase;
 import buildcraft.lib.tile.item.IItemHandlerAdv;
-import buildcraft.lib.tile.item.ItemHandlerSimple;
+import buildcraft.energy.tile.ConverterUpgradeInventory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -14,7 +14,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 public class ContainerDynamoMJ extends ContainerBCTile<TileDynamoMJ> {
     public final IItemHandlerAdv upgrades;
     public ContainerDynamoMJ(int containerId, Inventory playerInventory, FriendlyByteBuf buf) {
-        this(containerId, playerInventory, new ItemHandlerSimple(4), createLevelAccess(playerInventory, buf));
+        this(containerId, playerInventory, new ConverterUpgradeInventory(TileDynamoMJ::isValidUpgrade, null), createLevelAccess(playerInventory, buf));
     }
 
     public ContainerDynamoMJ(int containerId, Inventory playerInventory, IItemHandlerAdv upgrades, ContainerLevelAccess access) {
