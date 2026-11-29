@@ -15,13 +15,18 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 from typing import Iterable
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from source_layout import ROOT, effective_source_files, load_properties, target_ids, target_layout
+from source_layout import (
+    ROOT, effective_source_files, load_properties, materialize_source_file,
+    resolve_effective_source, target_ids, target_layout,
+)
+from source_config import SOURCE_LAYER_MARKER
 from source_preprocessor import version_tuple
 
 ALLOWLIST_FILE = ROOT / "build-config" / "platform-gameplay-allowlist.txt"
@@ -85,7 +90,7 @@ def file_map(root: Path) -> dict[str, Path]:
     return {
         path.relative_to(root).as_posix(): path
         for path in sorted(root.rglob("*"))
-        if path.is_file()
+        if path.is_file() and path.name != SOURCE_LAYER_MARKER
     }
 
 
@@ -267,6 +272,26 @@ def read_allowlist() -> set[str]:
     return values
 
 
+def byte_identical_fallback(layout, props: dict[str, str], relative: str, source: Path) -> Path | None:
+    """Return the real replacement only if deleting source keeps its emitted bytes.
+
+    Cross-loader canonical similarity is a diagnostic, not proof of duplicate
+    ownership: intermediate platform layers can override the canonical source,
+    and downports/native Fabric layers intentionally bypass some rewrites.
+    """
+    fallback = resolve_effective_source(layout, props, relative, excluded_sources=frozenset({source}))
+    if fallback is None or digest(source) != digest(fallback):
+        return None
+    with tempfile.TemporaryDirectory(prefix="bcce-architecture-fallback-") as temp:
+        original = Path(temp) / "original"
+        replacement = Path(temp) / "replacement"
+        materialize_source_file(layout, props, relative, source, original)
+        materialize_source_file(layout, props, relative, fallback, replacement)
+        if digest(original) != digest(replacement):
+            return None
+    return fallback
+
+
 def downport_metrics(props: dict[str, str]) -> dict[str, object]:
     canonical_target = "1.21.11-neoforge"
     canonical_layout = target_layout(canonical_target, props)
@@ -305,23 +330,39 @@ def downport_metrics(props: dict[str, str]) -> dict[str, object]:
                     "similarity": round(score, 6),
                 })
 
-    # A target overlay must never duplicate its own explicit downport view.
+    # Validate redundancy against the actual resolution order of every target.
+    # A shared downport is removable only when all targets selecting it have
+    # the same byte-identical, materialized fallback. Inactive files and
+    # cross-loader matches alone are not evidence that deletion is safe.
+    downport_uses: dict[Path, list[tuple[str, Path | None]]] = {}
     overlay_duplicates: list[str] = []
     for target in target_ids(props):
         layout = target_layout(target, props)
-        overlay = file_map(layout.overlay_root)
-        downports: dict[str, Path] = {}
-        for root in (layout.family_downport_root, layout.family_platform_downport_root):
-            if root is not None:
-                downports.update(file_map(root))
-        for rel in sorted(set(overlay) & set(downports)):
-            if digest(overlay[rel]) == digest(downports[rel]):
-                overlay_duplicates.append(f"{target}:{rel}")
+        downport_roots = tuple(root for root in (
+            layout.family_downport_root, layout.family_platform_downport_root
+        ) if root is not None)
+        if not downport_roots:
+            continue
+        for rel, source in effective_source_files(layout, props).items():
+            if any(source.is_relative_to(root) for root in downport_roots):
+                if source.suffix == ".java":
+                    fallback = byte_identical_fallback(layout, props, rel, source)
+                    downport_uses.setdefault(source, []).append((target, fallback))
+            elif source.is_relative_to(layout.overlay_root):
+                fallback = byte_identical_fallback(layout, props, rel, source)
+                if fallback is not None and any(fallback.is_relative_to(root) for root in downport_roots):
+                    overlay_duplicates.append(f"{target}:{rel}")
+    redundant = []
+    for source, uses in sorted(downport_uses.items()):
+        if all(fallback is not None for _, fallback in uses):
+            targets = ", ".join(target for target, _ in uses)
+            redundant.append(f"{source.relative_to(ROOT).as_posix()} (identical effective fallback on {targets})")
 
     return {
         "by_root": dict(sorted(by_root.items())),
         "java_total": total,
         "identical_to_canonical": sorted(identical),
+        "redundant_downports": redundant,
         "similar_to_canonical_ge_90": sorted(similar_ge_90, key=lambda item: (-float(item["similarity"]), str(item["path"]))),
         "target_overlay_duplicates": overlay_duplicates,
     }
@@ -449,8 +490,8 @@ def validate(metrics: dict[str, object]) -> list[str]:
         errors.append(f"stale platform gameplay allowlist entry: {platform['gameplay_stale_allowlist'][0]}")
 
     downports = metrics["downports"]
-    if downports["identical_to_canonical"]:
-        errors.append(f"byte-identical downport must be deleted: {downports['identical_to_canonical'][0]}")
+    if downports["redundant_downports"]:
+        errors.append(f"byte-identical downport must be deleted: {downports['redundant_downports'][0]}")
     if downports["target_overlay_duplicates"]:
         errors.append(f"target override duplicates its downport: {downports['target_overlay_duplicates'][0]}")
 
@@ -505,7 +546,8 @@ def markdown(metrics: dict[str, object], errors: list[str]) -> str:
         "## Downports",
         "",
         f"- Java downports: **{down['java_total']}**",
-        f"- Byte-identical to canonical: **{len(down['identical_to_canonical'])}**",
+        f"- Byte-identical to NeoForge canonical (informational): **{len(down['identical_to_canonical'])}**",
+        f"- Redundant downports with identical effective fallback: **{len(down['redundant_downports'])}**",
         f"- >=90% similar to canonical: **{len(down['similar_to_canonical_ge_90'])}** (warning; candidates for cleanup)",
     ])
     for item in down["similar_to_canonical_ge_90"][:10]:

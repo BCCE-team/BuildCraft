@@ -253,9 +253,12 @@ class TemplatePlacementConformanceTest(unittest.TestCase):
   for loader in ('forge','neoforge'):
    store=ROOT/f'source-platforms/{loader}/src/main/java/buildcraft/builders/snapshot/GlobalSavedDataSnapshots.java'
    src=store.read_text()
-   self.assertIn('LibraryServiceImpl.normalizedSnapshot(file.getName()',src)
-   self.assertIn('library.decode(file.getName(), Files.readAllBytes(file.toPath()))',src)
-   self.assertIn('library.formatForFilename(file.getName()).isPresent()',src)
+   operations=(TEMPLATES_API/'buildcraft/builders/snapshot/SnapshotFileOperations.java').read_text()
+   self.assertIn('import static buildcraft.builders.snapshot.SnapshotFileOperations.readSnapshotFile;',src)
+   self.assertIn('import static buildcraft.builders.snapshot.SnapshotFileOperations.snapshotFiles;',src)
+   self.assertIn('LibraryServiceImpl.normalizedSnapshot(file.getName()',operations)
+   self.assertIn('library.decode(file.getName(), Files.readAllBytes(file.toPath()))',operations)
+   self.assertIn('library.formatForFilename(file.getName()).isPresent()',operations)
    self.assertIn('getServerStore(level).getSnapshot(key)',src)
    self.assertIn('getClientSnapshot(key)',src)
    self.assertIn('!result.contains(snapshot.key)',src)

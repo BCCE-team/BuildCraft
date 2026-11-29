@@ -698,7 +698,7 @@ class OilWorldgenPolicy(unittest.TestCase):
                 self.assertIsNotNone(source)
                 code = source.read_text(encoding='utf-8')
                 policy = code.split('private static boolean canReplaceNaturalTerrain(', 1)[1].split(
-                    '\n    private static boolean isProtectedConstructionPath(', 1)[0]
+                    '\n    }', 1)[0]
                 hardness = 'if (state.getDestroySpeed(world, pos) < 0.0F) {'
                 modded = 'if (!"minecraft".equals(key.getNamespace())) {'
                 block_entity = 'if (state.hasBlockEntity()) {'

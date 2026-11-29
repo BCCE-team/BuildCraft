@@ -167,3 +167,6 @@ source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/transport/pipe/fl
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/transport/pipe/flow/PipeFlowItems.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/transport/stripes/PipeExtensionManager.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/transport/tile/TilePipeHolder.java
+
+# Fabric world-geometry queue consumer; keep the native rendering implementation.
+source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/core/client/render/RenderVolumeBoxes.java

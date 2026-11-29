@@ -96,14 +96,22 @@ public final class BuilderTwoPartPlacementGameTests {
     }
 
     private static Block whiteBedBlock() {
+//? if <1.21.11 {
+        return Blocks.WHITE_BED;
+//? } else {
         // 26.2+ retains the registry entry, but no longer exposes the static bed constant.
         return BuiltInRegistries.BLOCK.get(Identifier.parse("minecraft:white_bed"))
             .map(net.minecraft.core.Holder.Reference::value).orElse(Blocks.AIR);
+//? }
     }
 
     private static Item whiteBedItem() {
+//? if <1.21.11 {
+        return Items.WHITE_BED;
+//? } else {
         return BuiltInRegistries.ITEM.get(Identifier.parse("minecraft:white_bed"))
             .map(net.minecraft.core.Holder.Reference::value).orElse(Items.AIR);
+//? }
     }
 
     private static SchematicBlockDefault schematic(net.minecraft.world.level.Level level,

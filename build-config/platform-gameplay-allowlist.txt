@@ -142,3 +142,15 @@ source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/pipe/flow
 
 # Fabric 1.21.11 native fluid-variant component API adaptation.
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/robotics/compat/RoboticsNativeFluidStorage.java
+
+# Fabric client attack/pick callback registration is intentionally loader-owned.
+source-platforms/fabric/src/main/java/buildcraft/fabric/PipePartClientInteraction.java
+
+# Legacy Fabric 1.20.1 port: native API and environment adaptations.
+source-family-platforms/old/fabric/src/main/java/buildcraft/builders/tile/TileQuarry.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/lib/internal/tiles/TilesAPI.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/robotics/compat/RobotFluidResourceHandler263.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/robotics/compat/RoboticsNativeFluidStorage.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/transport/client/render/PipeFlowRendererFluids.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/transport/client/render/PipeWireRenderer.java
+source-family-platforms/old/fabric/src/main/java/buildcraft/transport/pipe/flow/PipeFlowFluids.java

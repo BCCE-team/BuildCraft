@@ -6,6 +6,10 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.builders.snapshot.DeferredSlotInsertion.insertIntoExactSlot;
+
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.containsAllStacks;
+
 import buildcraft.lib.platform.storage.PlatformStorage;
 import buildcraft.lib.platform.storage.MutableItemStorage;
 import buildcraft.lib.platform.storage.ItemStorage;
@@ -272,138 +276,6 @@ public class SchematicBlockDefault implements ISchematicBlock {
         return emptiedNbt;
     }
 
-    private static ItemStack insertIntoExactSlot(ItemStorage handler, int slot, ItemStack stack, boolean simulate) {
-        if (handler == null || slot < 0 || stack.isEmpty()) {
-            return stack;
-        }
-        ItemStack beforeSlot;
-        try {
-            if (slot >= handler.getSlots()) {
-                return stack;
-            }
-            ItemStack observed = handler.getStackInSlot(slot);
-            beforeSlot = observed == null ? ItemStack.EMPTY : observed.copy();
-        } catch (RuntimeException ignored) {
-            return stack;
-        }
-
-        ItemStack remaining = stack.copy();
-        if (handler instanceof MutableItemStorage modifiable) {
-            remaining = insertIntoModifiableSlot(modifiable, slot, remaining, simulate);
-        }
-        if (remaining.isEmpty() || remaining.getCount() != stack.getCount()) {
-            return remaining;
-        }
-
-        try {
-            ItemStack nativeRemainder = handler.insertItem(slot, remaining, simulate);
-            if (nativeRemainder != null && (nativeRemainder.isEmpty()
-                || ItemStack.isSameItemSameTags(nativeRemainder, remaining)
-                    && nativeRemainder.getCount() <= remaining.getCount())) {
-                return nativeRemainder;
-            }
-        } catch (RuntimeException ignored) {
-            if (simulate) {
-                return stack;
-            }
-        }
-        return observedInsertRemainder(handler, slot, stack, beforeSlot, simulate);
-    }
-
-    private static ItemStack insertIntoModifiableSlot(
-        MutableItemStorage handler, int slot, ItemStack stack, boolean simulate
-    ) {
-        ItemStack current;
-        int limit;
-        try {
-            ItemStack observed = handler.getStackInSlot(slot);
-            current = observed == null ? ItemStack.EMPTY : observed.copy();
-            if (!current.isEmpty() && !ItemStack.isSameItemSameTags(current, stack)) {
-                return stack;
-            }
-            limit = Math.min(handler.getSlotLimit(slot), stack.getMaxStackSize());
-        } catch (RuntimeException ignored) {
-            return stack;
-        }
-
-        int currentCount = current.isEmpty() ? 0 : current.getCount();
-        int accepted = Math.min(stack.getCount(), Math.max(0, limit - currentCount));
-        if (accepted <= 0) {
-            return stack;
-        }
-        if (simulate) {
-            ItemStack remaining = stack.copy();
-            remaining.shrink(accepted);
-            return remaining;
-        }
-
-        ItemStack updated = current.isEmpty() ? stack.copy() : current.copy();
-        updated.setCount(currentCount + accepted);
-        try {
-            handler.setStackInSlot(slot, updated);
-        } catch (RuntimeException ignored) {
-            // Some nonstandard handlers throw after mutating. First try to put the exact previous slot back; if that
-            // cannot be proven, observe the slot and account for what was actually inserted instead of refunding
-            // the full stack and creating a duplicate.
-            try {
-                handler.setStackInSlot(slot, current.copy());
-                ItemStack restored = handler.getStackInSlot(slot);
-                if (sameStackAndCount(current, restored)) {
-                    return stack;
-                }
-            } catch (RuntimeException rollbackFailure) {
-                // Fall through to observation.
-            }
-            return observedInsertRemainder(handler, slot, stack, current, false);
-        }
-
-        try {
-            ItemStack observed = handler.getStackInSlot(slot);
-            ItemStack after = observed == null ? ItemStack.EMPTY : observed;
-            int afterCount = !after.isEmpty() && ItemStack.isSameItemSameTags(after, stack)
-                ? after.getCount() : 0;
-            int inserted = Math.min(stack.getCount(), Math.max(0, afterCount - currentCount));
-            ItemStack remaining = stack.copy();
-            remaining.shrink(inserted);
-            return remaining;
-        } catch (RuntimeException ignored) {
-            // Direct mutation returned normally. If the handler refuses a verification read, honour the mutable
-            // contract and account for the amount that was set rather than refunding an item that may be present.
-            ItemStack expectedRemainder = stack.copy();
-            expectedRemainder.shrink(accepted);
-            return expectedRemainder;
-        }
-    }
-
-    private static ItemStack observedInsertRemainder(
-        ItemStorage handler, int slot, ItemStack insertedStack, ItemStack beforeSlot, boolean simulate
-    ) {
-        try {
-            ItemStack observed = handler.getStackInSlot(slot);
-            ItemStack after = observed == null ? ItemStack.EMPTY : observed;
-            int beforeCount = !beforeSlot.isEmpty()
-                && ItemStack.isSameItemSameTags(beforeSlot, insertedStack) ? beforeSlot.getCount() : 0;
-            int afterCount = !after.isEmpty()
-                && ItemStack.isSameItemSameTags(after, insertedStack) ? after.getCount() : 0;
-            int inserted = Math.min(insertedStack.getCount(), Math.max(0, afterCount - beforeCount));
-            ItemStack remaining = insertedStack.copy();
-            remaining.shrink(inserted);
-            return remaining;
-        } catch (RuntimeException ignored) {
-            // Simulation has not reserved anything yet, so reject it. During execution an unobservable mutation
-            // cannot safely be refunded: consuming the reservation is preferable to duplicating the item.
-            return simulate ? insertedStack : ItemStack.EMPTY;
-        }
-    }
-
-    private static boolean sameStackAndCount(ItemStack expected, ItemStack actual) {
-        if (actual == null || expected.isEmpty() != actual.isEmpty()) {
-            return false;
-        }
-        return expected.isEmpty() || expected.getCount() == actual.getCount()
-            && ItemStack.isSameItemSameTags(expected, actual);
-    }
-
     private boolean clearRuntimeDeferredInventory(Level level, BlockPos blockPos, BlockEntity blockEntity) {
         for (DeferredInventoryItem entry : deferredInventoryItems) {
             ItemStorage handler = getDeferredInventoryHandler(level, blockPos, blockEntity, entry.accessSide);
@@ -479,30 +351,6 @@ public class SchematicBlockDefault implements ISchematicBlock {
             .filter(stack -> !stack.isEmpty())
             .map(ItemStack::copy)
             .collect(Collectors.toCollection(ArrayList::new));
-    }
-
-    private static boolean containsAllStacks(List<ItemStack> available, List<ItemStack> required) {
-        List<ItemStack> remainingAvailable = available.stream()
-            .filter(stack -> stack != null && !stack.isEmpty())
-            .map(ItemStack::copy)
-            .collect(Collectors.toCollection(ArrayList::new));
-        for (ItemStack wanted : required) {
-            int remaining = wanted.getCount();
-            for (ItemStack candidate : remainingAvailable) {
-                if (remaining <= 0) {
-                    break;
-                }
-                if (ItemStack.isSameItemSameTags(wanted, candidate)) {
-                    int used = Math.min(remaining, candidate.getCount());
-                    remaining -= used;
-                    candidate.shrink(used);
-                }
-            }
-            if (remaining > 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     @SuppressWarnings({"unused", "WeakerAccess"})

@@ -289,9 +289,12 @@ class RobotBoardConformanceTest(unittest.TestCase):
                 'source-downports/26.X/26.2/neoforge'):
    runtime=ROOT/place/'src/main/java/buildcraft/robotics/internal/api2/RobotServiceImpl.java'
    s=runtime.read_text()
-   self.assertIn('lease.robotId() == robotId',s)
+   acquisition=(ROBOTICS_API/'buildcraft/robotics/internal/api2/RobotResourceAcquisition.java').read_text()
+   self.assertIn('import static buildcraft.robotics.internal.api2.RobotResourceAcquisition.acquireRegistered;',s)
+   self.assertIn('return RobotResourceAcquisition.evaluateEvent(context);',s)
+   self.assertIn('lease.robotId() == robotId',acquisition)
    self.assertIn('Robot dock port resolver failed:',s)
-   self.assertIn('Robot event listener failed:',s)
+   self.assertIn('Robot event listener failed:',acquisition)
   task=(ROBOTICS_API/'buildcraft/api/v2/robot/RobotTaskContext.java').read_text()
   for term in ('reserveRequest(', 'cancelRequest(', 'deliverRequest('):self.assertIn(term,task)
 

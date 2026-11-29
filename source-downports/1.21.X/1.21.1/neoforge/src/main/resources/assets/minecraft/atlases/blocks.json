@@ -26,14 +26,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/architect/led_green"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/architect/led_red"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/architect/left"
     },
     {
@@ -47,10 +39,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/builder/back"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/builder/blueprint"
     },
     {
       "type": "minecraft:single",
@@ -82,23 +70,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/builder/template"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/builder/top"
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/builder/top_on"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/construction_marker/default"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/construction_marker/recording"
     },
     {
       "type": "minecraft:single",
@@ -111,10 +87,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/filler/front_redstone"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/filler/item_hatch"
     },
     {
       "type": "minecraft:single",
@@ -170,51 +142,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/filler_block/front",
-      "sprite": "buildcraftbuilders:blocks/fillerblock/front"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/filler_block/led_green",
-      "sprite": "buildcraftbuilders:blocks/fillerblock/led_green"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/filler_block/led_red",
-      "sprite": "buildcraftbuilders:blocks/fillerblock/led_red"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/filler_block/side",
-      "sprite": "buildcraftbuilders:blocks/fillerblock/side"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/frame/default"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_green_off"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_green_on"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_red_0_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_red_1_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_red_2_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/led_red_3_3"
     },
     {
       "type": "minecraft:single",
@@ -250,51 +178,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/marker/path"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/marker/path_searching"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/marker/volume"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/connected/back"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/connected/bottom"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/connected/front"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/connected/side"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/connected/top"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/display"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:blocks/quarry/drill"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/item_hatch"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:blocks/quarry/laser"
     },
     {
       "type": "minecraft:single",
@@ -342,15 +226,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filler/parameters/arrow_dl"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:filler/parameters/arrow_down"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filler/parameters/arrow_dr"
     },
     {
       "type": "minecraft:single",
@@ -362,15 +238,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filler/parameters/arrow_ul"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:filler/parameters/arrow_up"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filler/parameters/arrow_ur"
     },
     {
       "type": "minecraft:single",
@@ -570,107 +438,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/axis/x"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/axis/y"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/axis/z"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/facing/east"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/facing/north"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/facing/south"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/facing/west"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/circle"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/frame"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/hexagon"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/octagon"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/pentagon"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/sphere"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/square"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/stairs"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/pattern/triangle"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/type/filled"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:filling/type/hollow"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftbuilders:items/blueprint/clean"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcraftbuilders:items/blueprint/used"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_area"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_block"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_blueprint"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_erase"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_filler"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftbuilders:items/icons/urbanist_path"
     },
     {
       "type": "minecraft:single",
@@ -762,45 +534,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/laser_box/block_blue_laser",
-      "sprite": "buildcraftcore:blocks/laserbox/blockbluelaser"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/laser_box/block_red_laser",
-      "sprite": "buildcraftcore:blocks/laserbox/blockredlaser"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/laser_box/block_stripes_laser",
-      "sprite": "buildcraftcore:blocks/laserbox/blockstripeslaser"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_green_off"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_green_on"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_red_0_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_red_1_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_red_2_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/led_red_3_3"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftcore:blocks/marker_path"
     },
     {
@@ -817,43 +550,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_blue_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_blue_lit"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_cyan"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_green_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_green_lit"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftcore:blocks/misc/texture_red_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_red_lit"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_yellow_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/texture_yellow_lit"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:blocks/misc/transparent"
     },
     {
       "type": "minecraft:single",
@@ -886,26 +583,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftcore:items/gear/gear_wood"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/icons/energy"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/icons/guiicons_0_1"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/icons/guiicons_0_2"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/icons/guiicons_0_3"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/icons/guiicons_0_4"
     },
     {
       "type": "minecraft:single",
@@ -1026,10 +703,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftcore:items/paintbrush/yellow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:items/unknown"
     },
     {
       "type": "minecraft:single",
@@ -1173,10 +846,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_coolant_below_threshold"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftcore:triggers/trigger_dir_down"
     },
     {
@@ -1198,18 +867,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftcore:triggers/trigger_dir_west"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_energy_storage_below25"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_energy_storage_below50"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_energy_storage_below75"
     },
     {
       "type": "minecraft:single",
@@ -1238,10 +895,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftcore:triggers/trigger_engineheat_yellow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_fuel_below_threshold"
     },
     {
       "type": "minecraft:single",
@@ -1313,19 +966,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_redstoneinput_equal"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_redstoneinput_greater"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftcore:triggers/trigger_redstoneinput_inactive"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftcore:triggers/trigger_redstoneinput_less"
     },
     {
       "type": "minecraft:single",
@@ -1485,30 +1126,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_0_flow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_0_still"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_1_flow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_1_still"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_2_flow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:blocks/fluids/heat_2_still"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftenergy:blocks/fluids/oil/cool_flow"
     },
     {
@@ -1649,51 +1266,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/fuel_dense_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/fuel_gas_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/fuel_light_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/fuel_mixed_heavy_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/fuel_mixed_light_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/oil_dense_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/oil_distilled_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/oil_heavy_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftenergy:items/oil_residue_bucket"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/auto_workbench_item/bottom"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/auto_workbench_item/side"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/auto_workbench_item/side_alt"
     },
     {
       "type": "minecraft:single",
@@ -1702,10 +1275,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/chute/bottom"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/chute/middle"
     },
     {
       "type": "minecraft:single",
@@ -1750,10 +1319,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/distiller/tank_sprite_b"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/flood_gate/closed"
     },
     {
       "type": "minecraft:single",
@@ -1813,16 +1378,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/hopper_block/bottom",
-      "sprite": "buildcraftfactory:blocks/hopperblock/bottom"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/hopper_block/top",
-      "sprite": "buildcraftfactory:blocks/hopperblock/top"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/mining_well/back"
     },
     {
@@ -1836,14 +1391,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/mining_well/front_redstone"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/mining_well/led_green"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/mining_well/led_red"
     },
     {
       "type": "minecraft:single",
@@ -1863,27 +1410,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/plain_pipe/default"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/plain_pipe/end"
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/plain_pipe/side"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/pump/bottom"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/pump/led_green"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/pump/led_red"
     },
     {
       "type": "minecraft:single",
@@ -1899,23 +1430,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/pump/top_alt"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/pump/top_alt2"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/pump/tube"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/refinery/default"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/refinery/refinery"
     },
     {
       "type": "minecraft:single",
@@ -1931,23 +1450,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/tube/default"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:blocks/tube/end"
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftfactory:blocks/tube/side"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftfactory:items/gel"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftfactory:items/gel_structure"
     },
     {
       "type": "minecraft:single",
@@ -1963,31 +1470,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_black"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftlib:blocks/engine/trunk_blue"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_creative"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_green"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_overheat"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_red"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftlib:blocks/engine/trunk_yellow"
     },
     {
       "type": "minecraft:single",
@@ -2075,10 +1558,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftrobotics:blocks/requester/topbottom"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftrobotics:blocks/robot_processor/down"
     },
     {
@@ -2104,10 +1583,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftrobotics:blocks/zone_planner/front"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:blocks/zone_planner/front_on"
     },
     {
       "type": "minecraft:single",
@@ -2239,51 +1714,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftrobotics:items/robot_station"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/base"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftrobotics:station/robot_station"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/robot_station_base"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_available"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_available_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_linked"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_linked_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_none"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_none_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_reserved"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:station/state_reserved_cb"
     },
     {
       "type": "minecraft:single",
@@ -2296,10 +1727,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftrobotics:triggers/action_robot_goto_station"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:triggers/action_robot_inventory"
     },
     {
       "type": "minecraft:single",
@@ -2320,14 +1747,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftrobotics:triggers/action_station_accept_items"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:triggers/action_station_allow_craft"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftrobotics:triggers/action_station_drop_in_pipe"
     },
     {
       "type": "minecraft:single",
@@ -2368,26 +1787,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftrobotics:triggers/trigger_robot_sleep"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:blocks/advanced_crafting_table/default",
-      "sprite": "buildcraftsilicon:blocks/advancedcraftingtable/default"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:blocks/charging_table/default",
-      "sprite": "buildcraftsilicon:blocks/chargingtable/default"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:blocks/charging_table/table4_dark",
-      "sprite": "buildcraftsilicon:blocks/chargingtable/table4_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:blocks/charging_table/table4_overlay",
-      "sprite": "buildcraftsilicon:blocks/chargingtable/table4_overlay"
     },
     {
       "type": "minecraft:single",
@@ -2487,51 +1886,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftsilicon:blocks/table/programming/transparent"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftsilicon:gates/gate_and"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_and_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_and_lit"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_expansion_fader"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_expansion_light_sensor"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_expansion_timer"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_material_diamond"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_material_emerald"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_material_gold"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_material_iron"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_material_quartz"
     },
     {
       "type": "minecraft:single",
@@ -2547,85 +1902,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_or_dark"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:gates/gate_or_lit"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftsilicon:items/gatecopier/empty"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcraftsilicon:items/gatecopier/full"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_expansion_clock"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_expansion_fader"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_expansion_light_sensor"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_expansion_pulsar"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_expansion_timer"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_logic_and"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_logic_or"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_material_diamond"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_material_emerald"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_material_gold"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_material_iron"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/gates/gate_material_quartz"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/lens/clear"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/lens/filter_frame",
-      "sprite": "buildcraftsilicon:items/lens/filterframe"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/lens/lens_frame",
-      "sprite": "buildcraftsilicon:items/lens/lensframe"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcraftsilicon:items/lens/transparent"
     },
     {
       "type": "minecraft:single",
@@ -2685,10 +1966,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcraftsilicon:triggers/action_pulsar_off"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcraftsilicon:triggers/action_pulsar_on"
     },
     {
@@ -2721,36 +1998,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:blocks/pipes/pipe_lens_clear_overlay",
-      "sprite": "buildcrafttransport:blocks/pipes/pipelensclearoverlay"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:blocks/pipes/pipe_robot_station_cb",
-      "sprite": "buildcrafttransport:blocks/pipes/piperobotstation_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:blocks/pipes/pipe_robot_station_linked_cb",
-      "sprite": "buildcrafttransport:blocks/pipes/piperobotstationlinked_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:blocks/pipes/pipe_robot_station_reserved_cb",
-      "sprite": "buildcrafttransport:blocks/pipes/piperobotstationreserved_cb"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:gui/empty_filtered_buffer_slot"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:gui/nothing_filtered_buffer_slot"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:items/pipe_power_adapter",
-      "sprite": "buildcrafttransport:items/pipepoweradapter"
     },
     {
       "type": "minecraft:single",
@@ -2942,15 +2194,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_fe"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_fe_m0"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_fe_m1"
     },
     {
       "type": "minecraft:single",
@@ -2959,10 +2203,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_fe_m16"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_fe_m2"
     },
     {
       "type": "minecraft:single",
@@ -3014,10 +2254,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_fluid_west_cb"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_item"
     },
     {
@@ -3050,19 +2286,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_item_west_cb"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_power"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_power_m0"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_power_m1"
     },
     {
       "type": "minecraft:single",
@@ -3071,10 +2295,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_power_m16"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_power_m2"
     },
     {
       "type": "minecraft:single",
@@ -3102,19 +2322,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_wood_fluid"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_wood_fluid_clear"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_wood_fluid_filled"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_wood_item"
     },
     {
       "type": "minecraft:single",
@@ -3126,19 +2338,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/diamond_wood_power"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_wood_power_clear"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/diamond_wood_power_filled"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/emzuli_item"
     },
     {
       "type": "minecraft:single",
@@ -3174,19 +2378,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_fe_clear"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_fe_filled"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/iron_fe_m0"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_fe_m1"
     },
     {
       "type": "minecraft:single",
@@ -3195,10 +2387,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/iron_fe_m16"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_fe_m2"
     },
     {
       "type": "minecraft:single",
@@ -3218,10 +2406,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_fluid"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/iron_fluid_clear"
     },
     {
@@ -3230,27 +2414,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_item"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/iron_item_clear"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/iron_item_filled"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_power"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_power_clear"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/iron_power_filled"
     },
     {
       "type": "minecraft:single",
@@ -3358,21 +2526,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/pipe_power_adapter_bottom",
-      "sprite": "buildcrafttransport:pipes/pipepoweradapterbottom"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/pipe_power_adapter_side",
-      "sprite": "buildcrafttransport:pipes/pipepoweradapterside"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/pipe_power_adapter_top",
-      "sprite": "buildcrafttransport:pipes/pipepoweradaptertop"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/plug"
     },
     {
@@ -3406,14 +2559,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/quartz_power"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/robot_station"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/robot_station_base"
     },
     {
       "type": "minecraft:single",
@@ -3465,10 +2610,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/transparent_facade"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/void_fluid"
     },
     {
@@ -3485,10 +2626,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/wood_fluid"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/wood_fluid_clear"
     },
     {
@@ -3497,19 +2634,11 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/wood_item"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/wood_item_clear"
     },
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:pipes/wood_item_filled"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:pipes/wood_power"
     },
     {
       "type": "minecraft:single",
@@ -3534,70 +2663,6 @@
     {
       "type": "minecraft:single",
       "resource": "buildcrafttransport:triggers/extraction_preset_yellow"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/guitriggers_3_4"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_01"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_02"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_03"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_04"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_05"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_06"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_07"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_08"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_09"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_10"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_11"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_12"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_13"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_14"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/redstone_15"
     },
     {
       "type": "minecraft:single",
@@ -3673,10 +2738,6 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/trigger_pipecontents_containsenergy"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:triggers/trigger_pipecontents_containsfluids"
     },
     {
@@ -3685,15 +2746,7 @@
     },
     {
       "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/trigger_pipecontents_empty"
-    },
-    {
-      "type": "minecraft:single",
       "resource": "buildcrafttransport:triggers/trigger_pipecontents_requestsenergy"
-    },
-    {
-      "type": "minecraft:single",
-      "resource": "buildcrafttransport:triggers/trigger_pipecontents_toomuchenergy"
     },
     {
       "type": "minecraft:single",

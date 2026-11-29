@@ -35,10 +35,6 @@ public class BCEnergySprites {
        
         if("textures/atlas/blocks.png".equals(event.getAtlas().location().getPath())) {
 //    		
-        	for (int h = 0; h < 3; h++) {
-        		event.addSprite(new ResourceLocation("buildcraftenergy:blocks/fluids/heat_" + h + "_still"));
-        		event.addSprite(new ResourceLocation("buildcraftenergy:blocks/fluids/heat_" + h + "_flow"));
-            }
 //        	event.addSprite(fuel_flow);
 //            event.addSprite(fuel_still);
 //            event.addSprite(oil_flow);

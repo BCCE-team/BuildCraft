@@ -13,7 +13,9 @@ import sys
 import tempfile
 
 from source_layout import (ROOT, _materialize_text_file, effective_source_files, load_properties,
-                           materialize_target, target_ids, target_layout)
+                           materialize_source_file, materialize_target, target_ids, target_layout)
+from transforms.gametest import transform_gametest_source
+from transforms.java_symbols import OPAQUE
 
 TARGET = "26.3-fabric"
 
@@ -29,12 +31,18 @@ def contains(path: str, *needles: str) -> None:
         require(needle in data, f"{path}: missing {needle!r}")
 
 
-def validate_gametest_parity(fabric: Path, neoforge: Path) -> None:
+def validate_gametest_parity(fabric: Path, neoforge: Path, *, legacy: bool = False) -> None:
     """Keep the native Fabric registry in sync with the canonical gameplay suite."""
     expected = {}
     neo_sources = sorted((neoforge / "java").rglob("*.java"))
     for path in neo_sources:
-        for raw in re.findall(r"// bc-gametest-v2: (\{[^\n]+\})", path.read_text(encoding="utf-8")):
+        text = path.read_text(encoding="utf-8")
+        if legacy:
+            # Extract metadata from the already preprocessed 1.21.1 annotations.
+            # This does not upgrade the actual test source or alter its bodies.
+            text = transform_gametest_source(text, minecraft="1.21.11",
+                relative="src/gametest/java/" + path.relative_to(neoforge / "java").as_posix())
+        for raw in re.findall(r"// bc-gametest-v2: (\{[^\n]+\})", text):
             marker = json.loads(raw)
             template = marker["template"]
             if template in ("PipeGameTestSupport.LARGE_EMPTY_TEMPLATE",
@@ -51,8 +59,9 @@ def validate_gametest_parity(fabric: Path, neoforge: Path) -> None:
     registry = fabric / "java/buildcraft/gametest/FabricParityGameTests.java"
     source = registry.read_text(encoding="utf-8")
     actual = {}
-    pattern = (r'@GameTest\(structure = "([^"]+)", maxTicks = (\d+)\)\s+'
-               r'public void (\w+)\(GameTestHelper helper\) throws Exception \{\s+'
+    annotation = (r'@GameTest\(template = "([^"]+)", timeoutTicks = (\d+)\)\s+' if legacy
+                  else r'@GameTest\(structure = "([^"]+)", maxTicks = (\d+)\)\s+')
+    pattern = (annotation + r'public void (\w+)\(GameTestHelper helper\) throws Exception \{\s+'
                r'([\w.]+)\.(\w+)\(helper\);\s+\}')
     for structure, timeout, wrapper, owner, method in re.findall(pattern, source):
         key = (owner, method)
@@ -81,8 +90,9 @@ def validate_gametest_parity(fabric: Path, neoforge: Path) -> None:
     require(traces(sources) == traces(neo_sources) and len(traces(sources)) == 4,
             "Fabric SystemTrace scenarios diverge from NeoForge")
     for template in {structure.split(":")[1] for structure, _ in expected.values()}:
-        require((fabric / f"resources/data/buildcraftlib/gametest/structure/{template}.snbt").is_file(),
-                f"Missing Fabric GameTest fixture: {template}")
+        relative = (f"resources/data/buildcraftlib/structure/{template}.nbt" if legacy else
+                    f"resources/data/buildcraftlib/gametest/structure/{template}.snbt")
+        require((fabric / relative).is_file(), f"Missing Fabric GameTest fixture: {template}")
     print(f"PASS: Fabric registers all {len(expected)} NeoForge GameTests and all four SystemTrace scenarios")
 
 
@@ -319,21 +329,22 @@ def validate(target: str = "26.3-fabric") -> None:
     print(f"PASS: {TARGET} is wired to Stonecutter, Loom, GameTests, installed server CI, IT16 and publication")
 
 
-def validate_12111():
-    target = "1.21.11-fabric"
+def validate_121x(target: str):
+    legacy = target == "1.21.1-fabric"
+    minecraft = target.split("-")[0]
     props = load_properties()
     layout = target_layout(target, props)
-    require(layout.family == "1.21.X" and layout.platform == "fabric", "Wrong Fabric 1.21.11 source layout")
-    require(props[f"target.{target}.java.version"] == "21", "1.21.11 requires Java 21")
+    require(layout.family == "1.21.X" and layout.platform == "fabric", f"Wrong Fabric {minecraft} source layout")
+    require(props[f"target.{target}.java.version"] == "21", f"{minecraft} requires Java 21")
     for key in ("fabric_loader", "fabric_api", "fabric_installer", "energy", "jei", "jade", "rei", "emi", "modmenu"):
         require(props.get(f"target.{target}.deps.{key}"), f"Missing dependency: {key}")
     contains("builds/1.21.X/build.fabric.gradle", "net.fabricmc.fabric-loom-remap")
     contains("build-logic/loaders/fabric-target.gradle", "officialMojangMappings()", "modImplementation", "remapJar")
-    contains(".github/workflows/ci.yml", "- target: 1.21.11-fabric")
-    contains(".github/workflows/publish.yml", "Publish 1.21.11 Fabric")
-    contains("scripts/run-ci-local.py", '("1.21.11-fabric", "1.21.X", 21)')
-    contains("scripts/ci-modpack-world-join.py", '"1.21.11-fabric": "1.21.X"')
-    with tempfile.TemporaryDirectory(prefix="buildcraft-12111-fabric-") as tmp:
+    contains(".github/workflows/ci.yml", f"- target: {target}")
+    contains(".github/workflows/publish.yml", f"Publish {minecraft} Fabric")
+    contains("scripts/run-ci-local.py", f'("{target}", "1.21.X", 21)')
+    contains("scripts/ci-modpack-world-join.py", f'"{target}": "1.21.X"')
+    with tempfile.TemporaryDirectory(prefix=f"buildcraft-{target}-") as tmp:
         dest = Path(tmp) / "fabric"
         materialize_target(target, dest, props)
         java = dest / "src/main/java"
@@ -355,21 +366,32 @@ def validate_12111():
         metadata = json.loads((dest / "src/main/resources/fabric.mod.json").read_text(encoding="utf-8"))
         require(metadata.get("entrypoints"), "Fabric entrypoints missing")
         neo = Path(tmp) / "neoforge"
-        neo_target = "1.21.11-neoforge"
+        neo_target = minecraft + "-neoforge"
         neo_layout = target_layout(neo_target, props)
         for relative, source in effective_source_files(neo_layout, props, "src/gametest/java").items():
-            _materialize_text_file(source, neo / relative, logical_relative=relative,
-                                   minecraft="1.21.11", family=neo_layout.family, platform=neo_layout.platform,
-                                   preprocess=True)
-        validate_gametest_parity(dest / "src/gametest", neo / "src/gametest")
+            materialize_source_file(neo_layout, props, relative, source, neo / relative)
+        validate_gametest_parity(dest / "src/gametest", neo / "src/gametest", legacy=legacy)
+        if legacy:
+            for source_set in ("main", "test", "gametest"):
+                for path in (dest / "src" / source_set / "java").rglob("*.java"):
+                    code = OPAQUE.sub(" ", path.read_text(encoding="utf-8"))
+                    require(not re.search(r"\bnet\.minecraft\.resources\.Identifier\b", code),
+                            f"Newer Minecraft identifier in {source_set}: {path.name}")
+            for path in (dest / "src/gametest/java").rglob("*.java"):
+                code = OPAQUE.sub(" ", path.read_text(encoding="utf-8"))
+                require(not re.search(
+                    r"\b(?:GuideRecipeDisplayCache|MessageGuideRecipeDisplays|RecipeDisplayEntry)\b|"
+                    r"\.getSelectedSlot\s*\(", code), f"Newer Minecraft GameTest API in {path.name}")
+                require(not re.search(r"invokeTestMethod\s*\([^)]*\)\s*throws\b", code),
+                    f"Incompatible FabricGameTest override: {path.name}")
         print(f"PASS: {target}: {len(classes)} production Java sources, Fabric remap wiring and static import checks")
 
 
 if __name__ == "__main__":
     try:
-        for target in (sys.argv[1:] or ["26.3-fabric", "26.2-fabric", "26.1.2-fabric", "1.21.11-fabric"]):
-            if target == "1.21.11-fabric":
-                validate_12111()
+        for target in (sys.argv[1:] or ["26.3-fabric", "26.2-fabric", "26.1.2-fabric", "1.21.11-fabric", "1.21.1-fabric"]):
+            if target in ("1.21.11-fabric", "1.21.1-fabric"):
+                validate_121x(target)
             else:
                 validate(target)
     except (ValueError, FileNotFoundError, KeyError, OSError) as error:

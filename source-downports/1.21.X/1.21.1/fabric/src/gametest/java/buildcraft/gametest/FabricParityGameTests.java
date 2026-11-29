@@ -3,7 +3,7 @@ package buildcraft.gametest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
-/** Native Fabric registration of the 26.3 gameplay parity suite. */
+/** Native Fabric registration of the 1.21.1 gameplay parity suite. */
 public final class FabricParityGameTests {
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 40)
     public void abortedNavigationReleasesReservedBlock(GameTestHelper helper) throws Exception {
@@ -451,16 +451,6 @@ public final class FabricParityGameTests {
         buildcraft.gametest.BuildCraftGameTests.guideBookItemAndRecipeAreRegistered(helper);
     }
 
-    @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 90)
-    public void guideNetworkFiltersInvalidEntriesAndRetainsValidNeighbors(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.SystemGuideRecipeNetworkGameTests.guideNetworkFiltersInvalidEntriesAndRetainsValidNeighbors(helper);
-    }
-
-    @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 90)
-    public void guideNetworkSkipsCorruptFramedRecipeAndRecoversOnFreshIndex(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.SystemGuideRecipeNetworkGameTests.guideNetworkSkipsCorruptFramedRecipeAndRecoversOnFreshIndex(helper);
-    }
-
     @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 200)
     public void hollowHemispheresMatchTheCorrespondingHalfOfAFullSphere(GameTestHelper helper) throws Exception {
         buildcraft.gametest.BuildCraftLogicGameTests.hollowHemispheresMatchTheCorrespondingHalfOfAFullSphere(helper);
@@ -489,11 +479,6 @@ public final class FabricParityGameTests {
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 850)
     public void invalidBlueprintDoesNotDebitMaterialsAndValidReplacementCompletesNormally(GameTestHelper helper) throws Exception {
         buildcraft.gametest.SystemRecipeMutationGameTests.invalidBlueprintDoesNotDebitMaterialsAndValidReplacementCompletesNormally(helper);
-    }
-
-    @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 90)
-    public void invalidGuideFrameLengthRetainsValidPrefixAndDoesNotContaminateReconnect(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.SystemGuideRecipeBatchGameTests.invalidGuideFrameLengthRetainsValidPrefixAndDoesNotContaminateReconnect(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 20)
@@ -624,11 +609,6 @@ public final class FabricParityGameTests {
     @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 20)
     public void mixedFluidColumnsDoNotMergeThroughEmptyBridgeTank(GameTestHelper helper) throws Exception {
         buildcraft.gametest.GameplayIntegrityGameTests.mixedFluidColumnsDoNotMergeThroughEmptyBridgeTank(helper);
-    }
-
-    @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 160)
-    public void multiPacketGuideIndexSkipsBadMiddleDisplayAndAcceptsFreshCompleteIndex(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.SystemGuideRecipeBatchGameTests.multiPacketGuideIndexSkipsBadMiddleDisplayAndAcceptsFreshCompleteIndex(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 20)

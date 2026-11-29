@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import unittest
 from scripts.source_preprocessor import preprocess_text
+from scripts.source_config import load_properties, target_ids
+from scripts.tests.shared_source_fixture import read_materialized_java
 from scripts.tests.test_shepherd_robot import STUBS as SHEPHERD_STUBS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -570,17 +572,14 @@ class FisherRobotTests(unittest.TestCase):
         self.assertIn('"fisher"', (ROOT/'source-shared/src/main/java/buildcraft/lib/balance/BalanceIni.java').read_text())
         for target in self.TARGETS:
             self.assertEqual((ROOT/'source-shared/src/main/java/buildcraft/robotics/ai/AIRobotFish.java').read_text().count('rod.getItem().use('),2)
-        for reg in (
-            'source-platforms/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'source-family-platforms/26.X/fabric/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'source-family-platforms/26.X/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'source-downports/26.X/26.1.2/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'source-downports/26.X/26.2/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'version-src/1.19.2-forge/src/main/java/buildcraft/robotics/BCRobotics.java',
-            'version-src/1.20.1-forge/src/main/java/buildcraft/robotics/BCRobotics.java'):
-            source=(ROOT/reg).read_text()
-            self.assertIn('registerAIRobot(BoardRobotFisher.class, "boardFisher")',source)
-            self.assertIn('registerAIRobot(AIRobotFish.class, "fish")',source)
+        for target in target_ids(load_properties()):
+            with self.subTest(target=target):
+                prefix = "src/main/java/buildcraft/robotics/"
+                bootstrap = read_materialized_java(target, prefix + "BCRobotics.java")
+                source = read_materialized_java(target, prefix + "RobotAiRegistration.java")
+                self.assertIn("RobotAiRegistration.registerRoboticsAI();", bootstrap)
+                self.assertIn('registerAIRobot(BoardRobotFisher.class, "boardFisher")', source)
+                self.assertIn('registerAIRobot(AIRobotFish.class, "fish")', source)
         for fam,directory in [('old','recipes'),('1.21.X','recipe'),('26.X','recipe')]:
             p=ROOT/f'source-families/{fam}/src/main/resources/data/buildcraftrobotics/{directory}/programming_table/fisher.json'
             self.assertEqual(3200,json.loads(p.read_text())['energy']['mj'])

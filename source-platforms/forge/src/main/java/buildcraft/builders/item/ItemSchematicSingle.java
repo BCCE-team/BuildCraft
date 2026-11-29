@@ -4,6 +4,9 @@
  * distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 package buildcraft.builders.item;
 
+import static buildcraft.builders.item.SingleSchematicInventory.fillDeferredInventory;
+import static buildcraft.builders.item.SingleSchematicInventory.recordSingleSchematic;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -18,7 +21,6 @@ import buildcraft.builders.internal.schematic.legacy.SchematicBlockContext;
 import buildcraft.builders.snapshot.SchematicBlockDefault;
 import buildcraft.builders.snapshot.SchematicBlockManager;
 import buildcraft.lib.inventory.InventoryWrapper;
-import buildcraft.lib.misc.NBTUtilBC;
 import buildcraft.lib.misc.SoundUtil;
 import buildcraft.lib.misc.StackUtil;
 import net.minecraft.ChatFormatting;
@@ -187,78 +189,6 @@ public class ItemSchematicSingle extends Item {
             BCLog.logger.warn("Invalid single block schematic", e);
         }
         return InteractionResult.FAIL;
-    }
-
-    private static void fillDeferredInventory(
-        ISchematicBlock schematicBlock,
-        Level world,
-        BlockPos blockPos,
-        InventoryWrapper playerInventory,
-        boolean creative
-    ) {
-        List<ItemStack> missingItems = schematicBlock.computeMissingDeferredRequiredItems(world, blockPos);
-        for (ItemStack missing : missingItems) {
-            ItemStack stillNeeded = missing.copy();
-            while (!stillNeeded.isEmpty()) {
-                ItemStack wanted = stillNeeded.copy();
-                wanted.setCount(Math.min(wanted.getCount(), wanted.getMaxStackSize()));
-
-                ItemStack simulatedRemainder = schematicBlock.insertDeferredItem(world, blockPos, wanted, true);
-                int insertCapacity = wanted.getCount() - simulatedRemainder.getCount();
-                if (insertCapacity <= 0) {
-                    break;
-                }
-
-                ItemStack supplied;
-                if (creative) {
-                    supplied = wanted.copy();
-                    supplied.setCount(insertCapacity);
-                } else {
-                    supplied = playerInventory.extract(
-                        extracted -> StackUtil.canMerge(wanted, extracted),
-                        1,
-                        insertCapacity,
-                        false
-                    );
-                    if (supplied.isEmpty()) {
-                        break;
-                    }
-                }
-
-                ItemStack overflow = schematicBlock.insertDeferredItem(world, blockPos, supplied, false);
-                int inserted = supplied.getCount() - overflow.getCount();
-                if (!overflow.isEmpty() && !creative) {
-                    playerInventory.insert(overflow, false, false);
-                }
-                if (inserted <= 0) {
-                    break;
-                }
-                stillNeeded.shrink(inserted);
-            }
-        }
-    }
-
-    private static InteractionResult recordSingleSchematic(ItemStack stack, Player player, ISchematicBlock schematicBlock) {
-        if (stack.getCount() <= 1) {
-            writeSchematic(stack, schematicBlock);
-            return InteractionResult.SUCCESS;
-        }
-
-        ItemStack recorded = stack.copy();
-        recorded.setCount(1);
-        writeSchematic(recorded, schematicBlock);
-        stack.shrink(1);
-
-        if (!player.getInventory().add(recorded)) {
-            player.drop(recorded, false);
-        }
-        return InteractionResult.SUCCESS;
-    }
-
-    private static void writeSchematic(ItemStack stack, ISchematicBlock schematicBlock) {
-        NBTUtilBC.getItemData(stack).put(NBT_KEY, SchematicBlockManager.writeToNBT(schematicBlock));
-        stack.setDamageValue(DAMAGE_USED);
-        stack.setCount(1);
     }
 
     @Override

@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.containsAllStacks;
+
 import buildcraft.lib.platform.storage.PlatformStorage;
 import buildcraft.lib.platform.storage.MutableItemStorage;
 import buildcraft.lib.platform.storage.ItemStorage;
@@ -324,30 +326,6 @@ public class SchematicBlockDefault implements ISchematicBlock {
             .filter(stack -> !stack.isEmpty())
             .map(ItemStack::copy)
             .collect(Collectors.toCollection(ArrayList::new));
-    }
-
-    private static boolean containsAllStacks(List<ItemStack> available, List<ItemStack> required) {
-        List<ItemStack> remainingAvailable = available.stream()
-            .filter(stack -> stack != null && !stack.isEmpty())
-            .map(ItemStack::copy)
-            .collect(Collectors.toCollection(ArrayList::new));
-        for (ItemStack wanted : required) {
-            int remaining = wanted.getCount();
-            for (ItemStack candidate : remainingAvailable) {
-                if (remaining <= 0) {
-                    break;
-                }
-                if (ItemStack.isSameItemSameTags(wanted, candidate)) {
-                    int used = Math.min(remaining, candidate.getCount());
-                    remaining -= used;
-                    candidate.shrink(used);
-                }
-            }
-            if (remaining > 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     @SuppressWarnings({"unused", "WeakerAccess"})

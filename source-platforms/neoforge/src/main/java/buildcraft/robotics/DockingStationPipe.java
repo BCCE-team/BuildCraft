@@ -21,7 +21,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.DyeColor;
 import buildcraft.compat.CompatCapTransfromer;
-import buildcraft.lib.misc.BlockUtil;
 import buildcraft.lib.misc.CapUtil;
 import buildcraft.lib.platform.storage.FluidStorage;
 //? if mc_26_x && (>=26.3) {
@@ -366,18 +365,7 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
     }
 
     private static Container getNeighbourItemContainer(BlockEntity neighbour) {
-        if (neighbour == null) {
-            return null;
-        }
-
-        // A vanilla double chest is stored as two separate ChestBlockEntity instances. Returning the raw neighbour
-        // container exposes only the contacted half, so robots treat a 54-slot chest as a 27-slot chest.
-        Container doubleChest = BlockUtil.getCombinedDoubleChestContainer(neighbour);
-        if (doubleChest != null) {
-            return doubleChest;
-        }
-
-        return neighbour instanceof Container container ? container : null;
+        return RobotStationInventory.getNeighbourItemContainer(neighbour);
     }
 
 //? if mc_26_x && (>=26.3) {

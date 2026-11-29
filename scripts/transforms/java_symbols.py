@@ -6,10 +6,20 @@ semantics are inferred, and no BuildCraft class/path is special-cased.
 """
 from __future__ import annotations
 import re
+from collections.abc import Callable
 from source_preprocessor import _version_tuple
 
 OPAQUE = re.compile(r'"""[\s\S]*?"""|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
 
+
+def _rewrite_code_segments(text: str, segment: Callable[[str], str]) -> str:
+    result: list[str] = []
+    offset = 0
+    for match in OPAQUE.finditer(text):
+        result.extend((segment(text[offset:match.start()]), match.group()))
+        offset = match.end()
+    result.append(segment(text[offset:]))
+    return ''.join(result)
 
 def downport_symbols(text: str, *, minecraft: str, relative: str) -> str:
     if not relative.endswith('.java') or _version_tuple(minecraft) >= _version_tuple('1.21.11'):
@@ -30,10 +40,25 @@ def downport_symbols(text: str, *, minecraft: str, relative: str) -> str:
                           'net.minecraft.client.renderer.RenderType', code)
         return code
 
-    result: list[str] = []
-    offset = 0
-    for match in OPAQUE.finditer(text):
-        result.extend((segment(text[offset:match.start()]), match.group()))
-        offset = match.end()
-    result.append(segment(text[offset:]))
-    return ''.join(result)
+    return _rewrite_code_segments(text, segment)
+
+
+def downport_fabric_test_identifiers(text: str, *, minecraft: str, relative: str) -> str:
+    """The native Fabric 1.21.1 suite inherits modern JUnit and GameTest bodies.
+
+    Keep the normal native production passthrough. Only the test sources need
+    the old Minecraft identifier spelling, including fully qualified uses.
+    """
+    if (minecraft != "1.21.1" or not relative.startswith(("src/test/java/", "src/gametest/java/"))
+            or not relative.endswith(".java")):
+        return text
+    code = OPAQUE.sub(lambda match: ' ' * len(match.group()), text)
+    imported = bool(re.search(r'^import net\.minecraft\.resources\.Identifier;', code, re.M))
+
+    def segment(value: str) -> str:
+        if imported:
+            return re.sub(r'\bIdentifier\b', 'ResourceLocation', value)
+        return re.sub(r'\bnet\.minecraft\.resources\.Identifier\b',
+                      'net.minecraft.resources.ResourceLocation', value)
+
+    return _rewrite_code_segments(text, segment)

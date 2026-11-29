@@ -284,8 +284,11 @@ public class AssemblyEqualsProbe {
     def test_blueprint_sync_failure_is_verified_only_on_windows(self):
         for loader in ("forge", "neoforge"):
             path = ROOT / f"source-platforms/{loader}/src/main/java/buildcraft/builders/snapshot/GlobalSavedDataSnapshots.java"
-            text = path.read_text(encoding="utf-8")
+            caller = path.read_text(encoding="utf-8")
+            text = (ROOT / 'source-shared/src/main/java/buildcraft/builders/snapshot/SnapshotFileOperations.java').read_text(encoding="utf-8")
             with self.subTest(loader=loader):
+                self.assertIn('import static buildcraft.builders.snapshot.SnapshotFileOperations.writeSnapshotFile;', caller)
+                self.assertIn('writeSnapshotFile(snapshotFile, checked);', caller)
                 self.assertIn("catch (java.io.SyncFailedException syncFailure)", text)
                 self.assertIn('System.getProperty("os.name", "")', text)
                 self.assertIn("throw syncFailure;", text)

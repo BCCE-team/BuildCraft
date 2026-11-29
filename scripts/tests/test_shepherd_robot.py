@@ -11,6 +11,8 @@ import tempfile
 import unittest
 
 from scripts.source_preprocessor import preprocess_text
+from scripts.source_config import load_properties, target_ids
+from scripts.tests.shared_source_fixture import read_materialized_java
 
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = [
@@ -317,18 +319,12 @@ class ShepherdRobotTests(unittest.TestCase):
     def test_registration_and_reload_contracts_all_targets(self):
         # RobotManager requires public (EntityRobotBase) constructors. The board is
         # NBT-persisted, while an in-flight sheep lease is deliberately transient.
-        registered = (
-            "version-src/1.19.2-forge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "version-src/1.20.1-forge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "source-platforms/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "source-downports/26.X/26.1.2/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "source-downports/26.X/26.2/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "source-family-platforms/26.X/neoforge/src/main/java/buildcraft/robotics/BCRobotics.java",
-            "source-family-platforms/26.X/fabric/src/main/java/buildcraft/robotics/BCRobotics.java",
-        )
-        for relative in registered:
-            with self.subTest(source=relative):
-                source = (ROOT / relative).read_text()
+        for target in target_ids(load_properties()):
+            with self.subTest(target=target):
+                prefix = "src/main/java/buildcraft/robotics/"
+                bootstrap = read_materialized_java(target, prefix + "BCRobotics.java")
+                source = read_materialized_java(target, prefix + "RobotAiRegistration.java")
+                self.assertIn("RobotAiRegistration.registerRoboticsAI();", bootstrap)
                 self.assertIn('registerAIRobot(BoardRobotShepherd.class, "boardShepherd")', source)
                 self.assertIn('registerAIRobot(AIRobotShearSheep.class, "shearSheep")', source)
         ai = (ROOT / JAVA[1]).read_text()

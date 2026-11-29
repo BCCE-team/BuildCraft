@@ -63,7 +63,7 @@ public final class FabricRedstoneControlModuleGameTests implements FabricGameTes
     }
 
     @Override
-    public void invokeTestMethod(GameTestHelper helper, Method method) throws ReflectiveOperationException {
-        method.invoke(this, helper);
+    public void invokeTestMethod(GameTestHelper helper, Method method) {
+        FabricGameTest.super.invokeTestMethod(helper, method);
     }
 }

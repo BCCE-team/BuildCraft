@@ -643,7 +643,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             // Fabric sided lookup resolves the current handler dynamically; notify adjacent tiles.
             level.updateNeighborsAt(worldPosition, BCTransportBlocks.pipeHolder.get());
         }
-        level.neighborChanged(worldPosition.offset(side.getNormal()), BCTransportBlocks.pipeHolder.get(), null);
+        level.neighborChanged(worldPosition.offset(side.getNormal()), BCTransportBlocks.pipeHolder.get(), worldPosition);
         return old;
     }
 

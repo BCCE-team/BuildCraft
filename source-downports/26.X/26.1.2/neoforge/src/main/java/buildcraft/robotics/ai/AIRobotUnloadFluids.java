@@ -5,11 +5,8 @@ import buildcraft.lib.internal.core.IFluidFilter;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
-import buildcraft.lib.internal.statement.StatementSlot;
 import buildcraft.lib.inventory.filter.SimpleFluidFilter;
 import buildcraft.lib.platform.storage.FluidStorage;
-import buildcraft.robotics.statements.ActionRobotFilter;
-import buildcraft.robotics.statements.ActionStationAcceptFluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -119,24 +116,7 @@ public class AIRobotUnloadFluids extends AIRobot {
     }
 
     private static boolean canUnloadFluid(DockingStation station, IFluidFilter filter, boolean requireAcceptAction) {
-        boolean hasExplicitAcceptAction = false;
-        for (StatementSlot slot : station.getActiveActions()) {
-            if (slot.statement instanceof ActionStationAcceptFluids) {
-                hasExplicitAcceptAction = true;
-                break;
-            }
-        }
-
-        if (hasExplicitAcceptAction) {
-            return ActionRobotFilter.canInteractWithFluid(station, filter, ActionStationAcceptFluids.class);
-        }
-
-        if (requireAcceptAction) {
-            return false;
-        }
-
-        // A plain robot station on a fluid pipe should be usable without forcing the player to add a gate action.
-        return station.getFluidOutput() != null;
+        return RobotFluidUnloading.canUnloadFluid(station, filter, requireAcceptAction);
     }
 
     public int getEnergyCost() {

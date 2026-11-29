@@ -1,5 +1,9 @@
 package buildcraft.robotics.entity;
 
+import static buildcraft.robotics.entity.RobotStationData.getStation;
+import static buildcraft.robotics.entity.RobotStationData.copyIndex;
+import static buildcraft.robotics.entity.RobotStationData.writeStation;
+
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.lib.internal.mj.MjFormatting;
 
@@ -749,26 +753,12 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
         }
     }
 
-    @Nullable
-    private static DockingStation getStation(@Nullable IRobotRegistry registry, @Nullable BlockIndex index,
-                                             @Nullable Direction side) {
-        if (registry == null || index == null) {
-            return null;
-        }
-        return registry.getStation(index.toBlockPos(), side);
-    }
-
     private void rememberMainStation(@Nullable BlockIndex index, @Nullable Direction side) {
         if (index == null) {
             return;
         }
         lastMainStationIndex = copyIndex(index);
         lastMainStationSide = side;
-    }
-
-    @Nullable
-    private static BlockIndex copyIndex(@Nullable BlockIndex index) {
-        return index == null ? null : new BlockIndex(index.x, index.y, index.z);
     }
 
     public static Vec3 stationPosition(DockingStation station) {
@@ -993,15 +983,6 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
                 mainAI.start();
             }
         }
-    }
-
-    private static CompoundTag writeStation(BlockIndex index, @Nullable Direction side) {
-        CompoundTag tag = new CompoundTag();
-        CompoundTag indexTag = new CompoundTag();
-        index.writeTo(indexTag);
-        tag.put("index", indexTag);
-        tag.putByte("side", (byte) (side == null ? -1 : side.ordinal()));
-        return tag;
     }
 
     private void readLinkedStation(CompoundTag tag) {

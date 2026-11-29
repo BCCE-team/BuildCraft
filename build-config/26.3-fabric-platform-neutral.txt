@@ -389,3 +389,7 @@ source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/transport/pipe/
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/transport/pipe/flow/PipeForgeEnergyGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/transport/pipe/flow/TravellingItemGameTests.java
 source-family-platforms/26.X/fabric/src/main/java/buildcraft/core/client/FluidShardColors.java
+
+# Fabric multipart pick mixin and its server-authoritative packet use vanilla APIs and Fabric-owned bridges.
+source-family-platforms/26.X/fabric/src/main/java/buildcraft/fabric/mixin/PipePartPickMixin.java
+source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/net/MessagePipePartInteraction.java

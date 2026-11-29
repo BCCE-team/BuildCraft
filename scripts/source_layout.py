@@ -55,6 +55,7 @@ from source_preprocessor import (
     version_tuple,
 )
 from transforms import apply_text_transforms, generate_target_files
+from transforms.java_symbols import downport_fabric_test_identifiers
 
 
 def _copy_source(source: Path, destination: Path) -> None:
@@ -87,6 +88,14 @@ def _materialize_text_file(
                 content = preprocess_text(content, minecraft=minecraft, family=family,
                                           platform=platform, source=str(source_path.relative_to(ROOT)))
             raw = content.encode("utf-8")
+        # Legacy native Fabric inherits newer JUnit and GameTest bodies.
+        # Do not apply this narrow downport to production Java or resources.
+        if (preprocess and platform == "fabric" and minecraft == "1.21.1"
+                and logical_relative.startswith(("src/test/java/", "src/gametest/java/"))
+                and logical_relative.endswith(".java")):
+            raw = downport_fabric_test_identifiers(
+                raw.decode("utf-8"), minecraft=minecraft, relative=logical_relative
+            ).encode("utf-8")
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(raw)
         shutil.copymode(source_path, output)
@@ -201,6 +210,8 @@ def resolve_effective_source(
     layout: TargetLayout,
     properties: dict[str, str],
     relative: str | Path,
+    *,
+    excluded_sources: frozenset[Path] = frozenset(),
 ) -> Path | None:
     # Resolve one logical source without rescanning every file in every layer.
     # The same selector predicate and reverse precedence retain fallback/downports.
@@ -215,7 +226,7 @@ def resolve_effective_source(
         if layout._excluded_from_layer(layer, relative_path):
             continue
         candidate = layer / relative_path
-        if candidate.is_file() and _source_enabled_for_target(
+        if candidate not in excluded_sources and candidate.is_file() and _source_enabled_for_target(
             candidate, rel, minecraft=minecraft, family=layout.family, platform=layout.platform
         ):
             return candidate
@@ -249,6 +260,38 @@ def _materialize_extra_text_tree(
         )
 
 
+def materialize_source_file(
+    layout: TargetLayout,
+    properties: dict[str, str],
+    relative: str,
+    source_path: Path,
+    destination: Path,
+    *,
+    preprocess: bool = True,
+) -> None:
+    """Materialize one selected source with the same ownership rules as a full target."""
+    minecraft = properties.get(f"target.{layout.target}.deps.minecraft", "").strip()
+    if not minecraft:
+        raise ValueError(f"{layout.target}: missing deps.minecraft")
+    # A declared downport is already authored for the selected API. Fabric's
+    # native family/platform sources also bypass shared upgrade rewrites.
+    downport_roots = tuple(root for root in (
+        layout.family_downport_root, layout.family_platform_downport_root
+    ) if root is not None)
+    native_fabric_roots = tuple(root for root in (
+        layout.family_platform_root, layout.family_platform_base_root,
+        layout.family_platform_downport_root,
+    ) if root is not None)
+    _materialize_text_file(
+        source_path, destination, logical_relative=relative,
+        minecraft=minecraft, family=layout.family, platform=layout.platform,
+        preprocess=preprocess,
+        native_source=any(source_path.is_relative_to(root) for root in downport_roots),
+        native_passthrough=(layout.platform == "fabric" and
+                            any(source_path.is_relative_to(root) for root in native_fabric_roots)),
+    )
+
+
 def materialize_target(
     target: str,
     destination: Path | None = None,
@@ -278,28 +321,8 @@ def materialize_target(
         relative_prefix="addon-fixture/src/main/java",
     )
 
-    # A declared downport is a complete implementation of its selected API,
-    # not legacy input to upgrade again. Its root already selects the target.
-    downport_roots = tuple(root for root in (
-        layout.family_downport_root, layout.family_platform_downport_root
-    ) if root is not None)
     for relative, source_path in sorted(effective_source_files(layout, props).items()):
-        _materialize_text_file(
-            source_path,
-            dest / relative,
-            logical_relative=relative,
-            minecraft=minecraft,
-            family=layout.family,
-            platform=layout.platform,
-            preprocess=preprocess,
-            native_source=any(source_path.is_relative_to(root) for root in downport_roots),
-            native_passthrough=(layout.platform == "fabric" and
-                                (source_path.is_relative_to(layout.family_platform_root) or
-                                 (layout.family_platform_base_root is not None and
-                                  source_path.is_relative_to(layout.family_platform_base_root)) or
-                                 (layout.family_platform_downport_root is not None and
-                                  source_path.is_relative_to(layout.family_platform_downport_root)))),
-        )
+        materialize_source_file(layout, props, relative, source_path, dest / relative, preprocess=preprocess)
     generate_target_files(
         dest, minecraft=minecraft, family=layout.family, platform=layout.platform
     )

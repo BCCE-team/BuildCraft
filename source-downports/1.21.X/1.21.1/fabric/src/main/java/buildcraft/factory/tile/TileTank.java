@@ -109,6 +109,17 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
         smoothedTank = new FluidSmoother(w -> createAndSendMessage(NET_FLUID_DELTA, w), tank);
     }
 
+    /** Expose the connected tank column through the native Fabric transaction API.
+     * Each physical Tank journals its own changes, including across multiple faces. */
+    @Override
+    public net.fabricmc.fabric.api.transfer.v1.storage.Storage<
+        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant> buildcraftFluidStorage(
+            @javax.annotation.Nullable Direction side) {
+        var handler = getCapability(CapUtil.CAP_FLUIDS, side);
+        return handler == null ? null : buildcraft.lib.platform.storage.FabricOwnedStorageAdapters.fluids(
+            handler, this::markChunkDirty);
+    }
+
     @Override
     public IdAllocator getIdAllocator() {
         return IDS;

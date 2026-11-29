@@ -6,6 +6,11 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.copyStacks;
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.retainStillMissing;
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.sameStackCounts;
+import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.removeInserted;
+
 import static buildcraft.lib.inventory.RequirementStacks.mergeRequirement;
 
 import buildcraft.api.v2.OperationMode;
@@ -937,72 +942,6 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
             updateDeferredRequiredConcat();
         }
         return !hasPendingDeferredItems();
-    }
-
-    private static List<ItemStack> copyStacks(List<ItemStack> stacks) {
-        if (stacks == null || stacks.isEmpty()) {
-            return new ArrayList<>();
-        }
-        return stacks.stream()
-            .filter(Objects::nonNull)
-            .filter(stack -> !stack.isEmpty())
-            .map(ItemStack::copy)
-            .collect(Collectors.toCollection(ArrayList::new));
-    }
-
-    private static List<ItemStack> retainStillMissing(List<ItemStack> remaining, List<ItemStack> missing) {
-        List<ItemStack> availableMissing = copyStacks(missing);
-        List<ItemStack> reconciled = new ArrayList<>();
-        for (ItemStack pending : remaining) {
-            int count = pending.getCount();
-            int stillMissing = 0;
-            for (ItemStack candidate : availableMissing) {
-                if (count <= 0) {
-                    break;
-                }
-                if (ItemStack.isSameItemSameComponents(pending, candidate)) {
-                    int used = Math.min(count, candidate.getCount());
-                    count -= used;
-                    stillMissing += used;
-                    candidate.shrink(used);
-                }
-            }
-            if (stillMissing > 0) {
-                ItemStack copy = pending.copy();
-                copy.setCount(stillMissing);
-                reconciled.add(copy);
-            }
-        }
-        return reconciled;
-    }
-
-    private static boolean sameStackCounts(List<ItemStack> first, List<ItemStack> second) {
-        if (first.size() != second.size()) {
-            return false;
-        }
-        for (int i = 0; i < first.size(); i++) {
-            ItemStack a = first.get(i);
-            ItemStack b = second.get(i);
-            if (a.getCount() != b.getCount() || !ItemStack.isSameItemSameComponents(a, b)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static void removeInserted(List<ItemStack> remaining, ItemStack insertedStack, int inserted) {
-        for (java.util.Iterator<ItemStack> iterator = remaining.iterator(); iterator.hasNext() && inserted > 0; ) {
-            ItemStack pending = iterator.next();
-            if (!ItemStack.isSameItemSameComponents(pending, insertedStack)) {
-                continue;
-            }
-            int used = Math.min(inserted, pending.getCount());
-            pending.shrink(used);
-            inserted -= used;
-            if (pending.isEmpty()) {
-                iterator.remove();
-            }
-        }
     }
 
     private boolean hasPendingDeferredItems() {

@@ -52,6 +52,14 @@ import buildcraft.lib.compat.neoforge263.fluids.IFluidHandlerItem;
 /** Provides a useful implementation of a fluid tank that can save + load, and has a few helper functions. Can
  * optionally specify a filter to only allow a limited types of fluids in the tank. */
 public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
+    private final buildcraft.lib.compat.transfer.TransferJournal<FluidStack> transferJournal =
+        new buildcraft.lib.compat.transfer.TransferJournal<>(() -> this.fluid.copy(),
+            saved -> fluid = saved.copy(), old -> onContentsChanged());
+
+    private void notifyContentsChanged() {
+        if (!buildcraft.lib.compat.transfer.TransferJournal.active()) onContentsChanged();
+    }
+
     public static final String DEFAULT_HELP_KEY = "buildcraft.help.tank.generic";
 
     public int colorRenderCache = 0xFFFFFF;
@@ -215,14 +223,16 @@ public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
         if (fluid.isEmpty())
         {
             int amount = Math.min(capacity, resource.getAmount());
+            transferJournal.record();
             fluid = resource.copyWithAmount(amount);
-            onContentsChanged();
+            notifyContentsChanged();
             return amount;
         }
         if (!FluidCompatRegistry.areEquivalent(fluid, resource))
         {
             return 0;
         }
+        transferJournal.record();
         int filled = capacity - fluid.getAmount();
 
         if (resource.getAmount() < filled)
@@ -235,7 +245,7 @@ public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
             fluid.setAmount(capacity);
         }
         if (filled > 0)
-            onContentsChanged();
+            notifyContentsChanged();
         return filled;
     }
 
@@ -284,8 +294,9 @@ public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
         FluidStack stack = fluid.copyWithAmount(drained);
         if (doDrain.execute() && drained > 0)
         {
+            transferJournal.record();
             fluid.shrink(drained);
-            onContentsChanged();
+            notifyContentsChanged();
         }
         return stack;
 	}
@@ -601,6 +612,7 @@ public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
 	}
 
 	public void setFluid(FluidStack residueFluid) {
+        transferJournal.record();
 		this.fluid = FluidCompatRegistry.canonicalize(residueFluid.copy());
 	}
 }

@@ -98,7 +98,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
@@ -106,7 +105,6 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.GameEventListener;
 import net.minecraft.world.level.gameevent.PositionSource;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -516,18 +514,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     }
 
     private static Fluid getStandaloneFluid(BlockState state) {
-        FluidState fluidState = state.getFluidState();
-        if (fluidState.isEmpty()) {
-            return Fluids.EMPTY;
-        }
-        // Bubble columns are standalone water for quarry traversal even though their block identity differs from water.
-        if (state.is(Blocks.BUBBLE_COLUMN)) {
-            return fluidState.getType();
-        }
-
-        // FluidState is present for both a real fluid block and a waterlogged solid. Comparing the block with the
-        // fluid's legacy block cleanly separates those cases without depending on the concrete LiquidBlock class.
-        return fluidState.createLegacyBlock().getBlock() == state.getBlock() ? fluidState.getType() : Fluids.EMPTY;
+        return QuarryFluidBlocks.getStandaloneFluid(state);
     }
 
     private boolean canMoveThrough(BlockPos blockPos) {

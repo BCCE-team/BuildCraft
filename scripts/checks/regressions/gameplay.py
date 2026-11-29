@@ -28,6 +28,12 @@ def forbid(rel, *tokens):
         if token in text:
             errors.append(f"{rel}: forbidden gameplay regression token {token!r}")
 
+require(
+    "source-shared/src/main/java/buildcraft/lib/inventory/ItemTransferOperations.java",
+    "Execute source-first",
+    "rollbackToSource",
+)
+
 for platform in ("forge", "neoforge"):
     require(
         f"source-platforms/{platform}/src/main/java/buildcraft/silicon/tile/TileIntegrationTable.java",
@@ -41,8 +47,8 @@ for platform in ("forge", "neoforge"):
     )
     require(
         f"source-platforms/{platform}/src/main/java/buildcraft/lib/inventory/ItemTransactorHelper.java",
-        "Execute source-first",
-        "rollbackToSource",
+        "ItemTransferOperations.move(",
+        "ItemTransferOperations.moveSingle(",
     )
     require(
         f"source-platforms/{platform}/src/main/java/buildcraft/factory/tile/TileMiner.java",

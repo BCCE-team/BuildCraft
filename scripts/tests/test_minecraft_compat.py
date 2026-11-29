@@ -10,7 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_layout import load_properties, materialize_target
-from transforms.java_symbols import downport_symbols
+from transforms.java_symbols import downport_symbols, downport_fabric_test_identifiers
 from minecraft_compat_fixture import run, parse_sources
 from minecraft_compat_probes import probe
 
@@ -80,6 +80,34 @@ class SymbolDownports(unittest.TestCase):
         text = text.replace('example.Identifier', 'net.minecraft.resources.Identifier')
         self.assertEqual(text, downport_symbols(text, minecraft='1.21.11', relative='A.java'))
         self.assertEqual(text, self.old(text, 'readme.txt'))
+
+    def test_legacy_fabric_test_identifiers(self):
+        path = 'src/gametest/java/buildcraft/gametest/Example.java'
+        def materialize(text, minecraft='1.21.1', relative=path):
+            return downport_fabric_test_identifiers(text, minecraft=minecraft, relative=relative)
+
+        imported = ('import net.minecraft.resources.Identifier;\n'
+                    'class A { Identifier id = Identifier.tryParse("Identifier"); }\n'
+                    '// Identifier\n')
+        qualified = ('class A { Object id = net.minecraft.resources.Identifier.parse("x:y"); '
+                     'String text = "net.minecraft.resources.Identifier"; }')
+        self.assertEqual(imported.replace('Identifier;', 'ResourceLocation;')
+                         .replace('Identifier id', 'ResourceLocation id')
+                         .replace('Identifier.tryParse', 'ResourceLocation.tryParse'), materialize(imported))
+        self.assertEqual(qualified.replace('Identifier.parse', 'ResourceLocation.parse'), materialize(qualified))
+        self.assertEqual(materialize(imported), materialize(materialize(imported)))
+        self.assertEqual(imported, materialize(imported, minecraft='1.21.11'))
+        self.assertEqual(imported, materialize(imported, relative=path.replace('gametest', 'main', 1)))
+        unrelated = 'import example.Identifier;\nclass A { Identifier value; }'
+        self.assertEqual(unrelated, materialize(unrelated))
+        unit = 'src/test/java/buildcraft/lib/Example.java'
+        self.assertEqual(materialize(imported), materialize(imported, relative=unit))
+        self.assertEqual(materialize(qualified), materialize(qualified, relative=unit))
+        self.assertEqual(imported, materialize(imported, minecraft='1.21.11', relative=unit))
+        self.assertEqual(imported, materialize(imported, minecraft='26.3', relative=unit))
+        self.assertEqual(imported, materialize(imported, minecraft='1.20.1', relative=unit))
+        self.assertEqual(imported, materialize(imported, relative='src/test/resources/Example.java'))
+        self.assertEqual(unrelated, materialize(unrelated, relative=unit))
 
     def test_render_type_package_is_mechanical(self):
         text = 'import net.minecraft.client.renderer.rendertype.RenderType;\nclass A {RenderType value;}'

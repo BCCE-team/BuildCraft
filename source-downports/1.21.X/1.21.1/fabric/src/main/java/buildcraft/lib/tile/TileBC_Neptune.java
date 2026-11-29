@@ -486,6 +486,7 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
 	/** Cheaper version of {@link #markDirty()} that doesn't update nearby comparators, so all it will do is ensure that
      * the current chunk is saved after the last tick. */
     public void markChunkDirty() {
+        if (buildcraft.lib.compat.transfer.TransferJournal.defer(this::markChunkDirty)) return;
         // BlockEntity#setChanged is the cross-version persistence boundary for marking the containing
         // chunk dirty, including pipe state that must survive a world save.
         setChanged();

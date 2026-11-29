@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from scripts.source_preprocessor import preprocess_text
+from scripts.tests.shared_source_fixture import read_materialized_java
 from scripts.source_layout import effective_source_files, load_properties, target_layout
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -267,9 +268,12 @@ class BeekeeperRobotTests(unittest.TestCase):
             self.assertIn('board("buildcraft:boardRobotBeekeeper", "beekeeper"', board)
             self.assertIn('return new BoardRobotBeekeeper(robot);', board)
         for target in ("1.19.2-forge", "1.20.1-forge"):
-            r = ROOT / f"version-src/{target}/src/main/java/buildcraft/robotics/BCRobotics.java"
-            self.assertIn('"boardBeekeeper"', r.read_text())
-            self.assertIn('"harvestBeehive"', r.read_text())
+            prefix = "src/main/java/buildcraft/robotics/"
+            bootstrap = read_materialized_java(target, prefix + "BCRobotics.java")
+            registration = read_materialized_java(target, prefix + "RobotAiRegistration.java")
+            self.assertIn("RobotAiRegistration.registerRoboticsAI();", bootstrap)
+            self.assertIn('"boardBeekeeper"', registration)
+            self.assertIn('"harvestBeehive"', registration)
         for family, directory in (("old", "recipes"), ("1.21.X", "recipe"), ("26.X", "recipe")):
             path = ROOT / f"source-families/{family}/src/main/resources/data/buildcraftrobotics/{directory}/programming_table/beekeeper.json"
             self.assertEqual(json.loads(path.read_text())["energy"]["mj"], 3200)
@@ -303,7 +307,9 @@ class BeekeeperRobotTests(unittest.TestCase):
             with self.subTest(selected_sources=target):
                 selected = effective_source_files(target_layout(target, props), props)
                 prefix = "src/main/java/buildcraft/robotics/"
-                register = selected[prefix + "BCRobotics.java"].read_text(encoding="utf-8")
+                bootstrap = selected[prefix + "BCRobotics.java"].read_text(encoding="utf-8")
+                self.assertIn("RobotAiRegistration.registerRoboticsAI();", bootstrap)
+                register = selected[prefix + "RobotAiRegistration.java"].read_text(encoding="utf-8")
                 board_registry = selected[prefix + "BCRoboticsBoards.java"].read_text(encoding="utf-8")
                 self.assertEqual(1, register.count('"boardBeekeeper"'))
                 self.assertEqual(1, register.count('"harvestBeehive"'))

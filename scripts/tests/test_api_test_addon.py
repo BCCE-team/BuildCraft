@@ -101,22 +101,40 @@ public interface DeliveryResult { static DeliveryResult failure(DeliveryStatus s
 IDENTIFIER_TYPES = {
     '1.19.2-forge': 'ResourceLocation',
     '1.20.1-forge': 'ResourceLocation',
+    '1.20.1-fabric': 'ResourceLocation',
     '1.21.1-neoforge': 'ResourceLocation',
+    '1.21.1-fabric': 'ResourceLocation',
     '1.21.11-neoforge': 'Identifier',
+    '1.21.11-fabric': 'Identifier',
     '26.1.2-neoforge': 'Identifier',
+    '26.1.2-fabric': 'Identifier',
     '26.2-neoforge': 'Identifier',
+    '26.2-fabric': 'Identifier',
     '26.3-neoforge': 'Identifier',
     '26.3-fabric': 'Identifier',
 }
 
+# The constructor is public in 1.19/1.20.1; modern versions require a factory.
+LEGACY_IDENTIFIER_TARGETS = {'1.19.2-forge', '1.20.1-forge', '1.20.1-fabric'}
+REMAPPED_FABRIC_TARGETS = {'1.20.1-fabric', '1.21.1-fabric', '1.21.11-fabric'}
 
 def dependencies(target):
     loader, _, _, _ = BUILDER.target_properties(target)
     loc = IDENTIFIER_TYPES[target]
+    legacy = target in LEGACY_IDENTIFIER_TARGETS
+    constructor = 'public' if legacy else 'private'
+    factory = '' if legacy else f'public static {loc} fromNamespaceAndPath(String n,String p){{return new {loc}(n,p);}}'
     files = {
         f'net/minecraft/resources/{loc}.java': f'''package net.minecraft.resources;
-public record {loc}(String namespace, String path) {{ public static {loc} tryParse(String s){{String[] p=s.split(":",2);return new {loc}(p[0],p[1]);}}
-public static {loc} fromNamespaceAndPath(String n,String p){{return new {loc}(n,p);}} }}''',
+public final class {loc} {{
+private final String namespace, path;
+{constructor} {loc}(String n,String p){{namespace=n;path=p;}}
+public String getNamespace(){{return namespace;}} public String getPath(){{return path;}}
+public String toString(){{return namespace+":"+path;}}
+public boolean equals(Object other){{return other instanceof {loc} id && namespace.equals(id.namespace) && path.equals(id.path);}}
+public int hashCode(){{return java.util.Objects.hash(namespace,path);}}
+public static {loc} tryParse(String s){{String[] p=s.split(":",2);return new {loc}(p[0],p[1]);}}
+{factory} }}''',
         'net/minecraft/resources/ResourceKey.java': f'''package net.minecraft.resources; public class ResourceKey<T> {{
 public {loc} location(){{return null;}} public {loc} identifier(){{return null;}} }}''',
         'net/minecraft/core/BlockPos.java': 'package net.minecraft.core; public record BlockPos(int x,int y,int z){public BlockPos immutable(){return this;}}',
@@ -168,7 +186,7 @@ class ApiTestAddonTests(unittest.TestCase):
                 source = BUILDER.identifier_source(target)
                 self.assertIn(f'import net.minecraft.resources.{name};', source)
                 self.assertIn(f'static {name} id(String path)', source)
-                factory = f'new {name}' if target.endswith('-forge') else f'{name}.fromNamespaceAndPath'
+                factory = f'new {name}' if target in LEGACY_IDENTIFIER_TARGETS else f'{name}.fromNamespaceAndPath'
                 self.assertIn(f'return {factory}(ApiSmokeProbe.MOD_ID, path);', source)
 
     def test_metadata_for_every_target(self):
@@ -194,8 +212,7 @@ class ApiTestAddonTests(unittest.TestCase):
         # Cover both sides of the 1.21.11 identifier rename and all loaders. Lower the classfile target ONLY for this
         # offline stub check so the CI validation JDK 21 can also test 26.x source.
         # The real build task always uses the actual target JDK and --release.
-        for target in ('1.19.2-forge', '1.21.1-neoforge', '1.21.11-neoforge',
-                       '26.3-neoforge', '26.3-fabric'):
+        for target in IDENTIFIER_TYPES:
             with self.subTest(target=target), tempfile.TemporaryDirectory() as td:
                 root = Path(td)
                 dep, candidate, addon = (root / n for n in ('deps.jar','bcce.jar','addon.jar'))
@@ -215,6 +232,28 @@ class ApiTestAddonTests(unittest.TestCase):
                         f.write(b'changed candidate')
                     with self.assertRaisesRegex(ValueError, 'exact candidate'):
                         BUILDER.check_addon(target, candidate, addon)
+
+    def test_remapped_fabric_metadata_for_every_target(self):
+        for target in sorted(REMAPPED_FABRIC_TARGETS):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                candidate, addon = root / 'candidate.jar', root / 'addon.jar'
+                candidate.write_bytes(b'candidate')
+                name, original = BUILDER.metadata(target)
+                def write_probe(content):
+                    with zipfile.ZipFile(addon, 'w') as jar:
+                        jar.writestr(name, json.dumps(content, separators=(',', ':')))
+                        jar.writestr('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\n')
+                        jar.writestr(BUILDER.BINDING, json.dumps(BUILDER.binding(target, candidate)))
+                        for cls in ('LoaderEntry.class', 'ApiSmokeProbe.class', 'Ids.class'):
+                            jar.writestr(BUILDER.PACKAGE + cls, b'Lbuildcraft/api/v2/BuildCraftApi;')
+                content = json.loads(original)
+                write_probe(content)
+                BUILDER.check_addon(target, candidate, addon)
+                content['depends']['minecraft'] = 'incorrect'
+                write_probe(content)
+                with self.assertRaisesRegex(ValueError, 'Incorrect loader metadata'):
+                    BUILDER.check_addon(target, candidate, addon)
 
     def test_packaged_probe_rejects_internal_dependency_and_shaded_classes(self):
         target = '1.20.1-forge'

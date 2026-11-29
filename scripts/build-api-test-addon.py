@@ -2,8 +2,8 @@
 """Build a separate installable API test mod from the exact candidate production JAR.
 
 Only public API classes are exposed to javac. No BCCE sources or implementation
-outputs are included in the addon. Loader entrypoints use no mapped Minecraft
-method calls on legacy Forge; modern Minecraft targets use official names.
+outputs are included in the addon. Legacy Minecraft targets use the public
+ResourceLocation constructor; newer targets use the official identifier factory.
 """
 from __future__ import annotations
 
@@ -54,10 +54,12 @@ def target_properties(target: str) -> tuple[str, int, str, str]:
 
 
 def identifier_source(target: str) -> str:
-    loader, _, minecraft, _ = target_properties(target)
+    _, _, minecraft, _ = target_properties(target)
+    version = version_tuple(minecraft)
     # Official Minecraft names switched at 1.21.11, not at the 26.x version reset.
-    name = 'Identifier' if version_tuple(minecraft) >= version_tuple('1.21.11') else 'ResourceLocation'
-    expression = (f'new {name}(ApiSmokeProbe.MOD_ID, path)' if loader == 'forge'
+    name = 'Identifier' if version >= version_tuple('1.21.11') else 'ResourceLocation'
+    # ResourceLocation gained the factory in 1.21, independently of the loader.
+    expression = (f'new {name}(ApiSmokeProbe.MOD_ID, path)' if version < version_tuple('1.21')
                   else f'{name}.fromNamespaceAndPath(ApiSmokeProbe.MOD_ID, path)')
     return (f'package dev.bcce.apitest;\nimport net.minecraft.resources.{name};\n'
             f'final class Ids {{ static {name} id(String path) {{ return {expression}; }} }}\n')
@@ -101,6 +103,9 @@ def binding(target: str, candidate: Path) -> dict:
 
 def check_addon(target: str, candidate: Path, addon: Path) -> None:
     name, expected_metadata = metadata(target)
+    loader, _, minecraft, _ = target_properties(target)
+    # Match the pre-26.x Fabric remap task in build-logic/api-v2-gates.gradle.
+    remapped_fabric = loader == 'fabric' and version_tuple(minecraft) < version_tuple('26.0')
     with zipfile.ZipFile(addon) as archive:
         names = archive.namelist()
         if len(set(names)) != len(names):
@@ -108,7 +113,7 @@ def check_addon(target: str, candidate: Path, addon: Path) -> None:
         if json.loads(archive.read(BINDING)) != binding(target, candidate):
             raise ValueError('Test addon was not compiled against this exact candidate JAR and target')
         actual_metadata = archive.read(name)
-        if (json.loads(actual_metadata) != json.loads(expected_metadata) if target in ('1.21.1-fabric', '1.21.11-fabric') else actual_metadata != expected_metadata):
+        if (json.loads(actual_metadata) != json.loads(expected_metadata) if remapped_fabric else actual_metadata != expected_metadata):
             raise ValueError('Incorrect loader metadata')
         classes = [n for n in names if n.endswith('.class')]
         for required in ('LoaderEntry.class', 'ApiSmokeProbe.class', 'Ids.class'):
@@ -117,7 +122,7 @@ def check_addon(target: str, candidate: Path, addon: Path) -> None:
         for cls in classes:
             validate_class_dependency(cls, archive.read(cls), package_prefix=PACKAGE)
         allowed_resources = {name, BINDING}
-        if target in ('1.21.1-fabric', '1.21.11-fabric'):
+        if remapped_fabric:
             allowed_resources.add('META-INF/MANIFEST.MF')
         if any(n not in allowed_resources and n not in classes and not n.endswith('/') for n in names):
             raise ValueError('Unexpected addon resource')

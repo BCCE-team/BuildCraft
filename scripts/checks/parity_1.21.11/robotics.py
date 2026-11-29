@@ -312,6 +312,9 @@ def main() -> int:
             "public RequestProvider getRequestProvider()", "public void onChunkUnload()",
         ):
             same_method(old_pipe, pipe, signature, f"DockingStationPipe {signature}")
+        same_method(src(old, "robotics/RobotStationInventory.java"),
+                    src(new, "robotics/RobotStationInventory.java"),
+                    "static Container getNeighbourItemContainer(", "Combined station inventory lookup")
 
         # Every board and AI class present in the 1.21.1 reference must still exist in the 1.21.11 runtime.
         def java_set(root: Path, rel: str) -> set[str]:
@@ -384,8 +387,11 @@ def main() -> int:
 
         # Compare directly against the 1.21.1 bootstrap so registration order and aliases remain exact.
         old_bootstrap = src(old, "robotics/BCRobotics.java")
-        old_ai_regs = ai_registrations(old_bootstrap)
-        new_ai_regs = ai_registrations(bootstrap)
+        for entry in (old_bootstrap, bootstrap):
+            require("RobotAiRegistration.registerRoboticsAI();" in entry,
+                    "Robot bootstrap no longer invokes the shared AI registration")
+        old_ai_regs = ai_registrations(src(old, "robotics/RobotAiRegistration.java"))
+        new_ai_regs = ai_registrations(src(new, "robotics/RobotAiRegistration.java"))
         require(old_ai_regs == new_ai_regs and len(new_ai_regs) >= 40,
                 "Robot board/AI serialization registration names/order diverged from 1.21.1")
 

@@ -6,6 +6,8 @@ Stable public config keys and loader-neutral registry contracts are checked with
 """
 from __future__ import annotations
 import json
+import importlib.util
+from dataclasses import replace
 from pathlib import Path
 import re
 import sys
@@ -349,6 +351,86 @@ class PlatformBoundaries(unittest.TestCase):
                 self.assertEqual(expected,resolve_effective_source(layout,self.props,logical),(target,logical))
             for missing in ('src/main/java/buildcraft/NotExistingSourceProbe.java','../x','/etc/passwd','.bc-source-layer'):
                 self.assertIsNone(resolve_effective_source(layout,self.props,missing))
+
+class ArchitectureOwnershipTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "architecture_hardening", ROOT / "scripts/validate-architecture-hardening.py"
+        )
+        cls.validator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.validator)
+        cls.props = load_properties()
+
+    def test_layer_markers_are_not_source_overrides(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".bc-source-layer").write_text("ownership metadata", encoding="utf-8")
+            (root / "real.txt").write_text("actual source", encoding="utf-8")
+            self.assertEqual({"real.txt": root / "real.txt"}, self.validator.file_map(root))
+
+    def test_cross_loader_canonical_match_is_not_a_redundant_downport(self):
+        relative = "src/main/java/buildcraft/builders/tile/IRobotBuilderTarget.java"
+        fabric = target_layout("1.21.1-fabric", self.props)
+        neo = target_layout("1.21.11-neoforge", self.props)
+        downport = resolve_effective_source(fabric, self.props, relative)
+        canonical = resolve_effective_source(neo, self.props, relative)
+        self.assertTrue(downport.is_relative_to(fabric.family_platform_downport_root))
+        self.assertEqual(downport.read_bytes(), canonical.read_bytes())
+        fallback = resolve_effective_source(
+            fabric, self.props, relative, excluded_sources=frozenset({downport})
+        )
+        self.assertIsNotNone(fallback)
+        self.assertNotEqual(downport.read_bytes(), fallback.read_bytes())
+        self.assertIsNone(self.validator.byte_identical_fallback(fabric, self.props, relative, downport))
+
+    def test_duplicate_check_uses_real_native_materialization(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relative = "src/main/java/buildcraft/ArchitectureProbe.java"
+            layout = replace(
+                target_layout("1.21.1-fabric", self.props),
+                shared_root=root / "shared", family_root=root / "family",
+                family_base_root=None, family_base_excludes=(), family_excludes=(),
+                family_downport_root=None, platform_root=root / "platform", platform_excludes=(),
+                family_platform_base_root=None, family_platform_base_excludes=(),
+                family_platform_root=root / "native", family_platform_excludes=(),
+                family_platform_downport_root=root / "downport", overlay_root=root / "overlay",
+                target_excludes=frozenset(),
+            )
+            native = layout.family_platform_root / relative
+            downport = layout.family_platform_downport_root / relative
+            for source in (native, downport):
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("package buildcraft; class ArchitectureProbe {}\n", encoding="utf-8")
+            self.assertEqual(native, self.validator.byte_identical_fallback(layout, self.props, relative, downport))
+            native.write_text("package buildcraft; class ArchitectureProbe { int n; }\n", encoding="utf-8")
+            self.assertIsNone(self.validator.byte_identical_fallback(layout, self.props, relative, downport))
+            native.unlink()
+            self.assertIsNone(self.validator.byte_identical_fallback(layout, self.props, relative, downport))
+
+    def test_identical_raw_sources_with_different_transform_modes_are_not_duplicates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relative = "src/main/java/buildcraft/ArchitectureProbe.java"
+            layout = replace(
+                target_layout("1.21.11-fabric", self.props),
+                shared_root=root / "shared", family_root=root / "family",
+                family_base_root=None, family_base_excludes=(), family_excludes=(),
+                family_downport_root=None, platform_root=root / "platform", platform_excludes=(),
+                family_platform_base_root=None, family_platform_base_excludes=(),
+                family_platform_root=root / "native", family_platform_excludes=(),
+                family_platform_downport_root=root / "downport", overlay_root=root / "overlay",
+                target_excludes=frozenset(),
+            )
+            shared = layout.shared_root / relative
+            downport = layout.family_platform_downport_root / relative
+            for source in (shared, downport):
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("package buildcraft;\nimport net.minecraft.resources.ResourceLocation;\nclass ArchitectureProbe { ResourceLocation id; }\n", encoding="utf-8")
+            self.assertEqual(shared.read_bytes(), downport.read_bytes())
+            self.assertIsNone(self.validator.byte_identical_fallback(layout, self.props, relative, downport))
+
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

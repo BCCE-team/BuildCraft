@@ -305,9 +305,9 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                     // pipes immediately recompute their functional connection after automatic rotation.
                     Block sourceBlock = getBlockState().getBlock();
                     if (previousDirection != null && previousDirection != current) {
-                        level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
+                        level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
                     }
-                    level.neighborChanged(worldPosition.relative(current), sourceBlock, null);
+                    level.neighborChanged(worldPosition.relative(current), sourceBlock, worldPosition);
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.FAIL;
@@ -333,9 +333,9 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         capturePersistedState();
         Block sourceBlock = getBlockState().getBlock();
         if (previousDirection != null && previousDirection != preferredDirection) {
-            level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
+            level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
         }
-        level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, null);
+        level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, worldPosition);
     }
 
     protected boolean isFacingReceiver(Direction dir) {

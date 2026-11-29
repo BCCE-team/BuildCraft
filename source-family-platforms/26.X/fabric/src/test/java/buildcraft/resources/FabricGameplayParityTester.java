@@ -6,13 +6,15 @@ package buildcraft.resources;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Standalone resource/source guards for confirmed 26.3 parity regressions.
+ * Standalone resource/source guards for confirmed Fabric parity regressions.
+ * Use the recipe schema and output representation of the materialized target.
  * These deliberately avoid bootstrapping Minecraft and Fabric's registries in
  * a plain JVM; gameplay still needs integration tests with both loaders.
  */
@@ -22,30 +24,55 @@ public class FabricGameplayParityTester {
             .getAsJsonObject();
     }
 
+    private static String ingredientItem(JsonElement ingredient) {
+        //? if <1.21.11 {
+        /*?
+        return ingredient.getAsJsonObject().get("item").getAsString();
+        ?*/
+        //? } else {
+        return ingredient.getAsString();
+        //? }
+    }
+
     @Test
     void lensIngredientsAndGroupMatchMainBuild() throws IOException {
         JsonObject filter = recipe("data/buildcraftsilicon/recipe/assembly/lens/lens_filter.json");
         JsonObject regular = recipe("data/buildcraftsilicon/recipe/assembly/lens/lens_regular.json");
         Assertions.assertEquals("buildcraftsilicon:lens_filters", filter.get("group").getAsString());
-        Assertions.assertEquals("minecraft:glass", filter.getAsJsonArray("ingredients").get(0).getAsString());
-        Assertions.assertEquals("minecraft:glass", regular.getAsJsonArray("ingredients").get(0).getAsString());
+        Assertions.assertEquals("minecraft:glass", ingredientItem(filter.getAsJsonArray("ingredients").get(0)));
+        Assertions.assertEquals("minecraft:glass", ingredientItem(regular.getAsJsonArray("ingredients").get(0)));
     }
 
     @Test
     void brickGateIngredientsMatchMainBuild() throws IOException {
         JsonObject clay = recipe("data/buildcraftsilicon/recipe/plug_gate_create/clay_brick_no_modifier.json");
         JsonObject nether = recipe("data/buildcraftsilicon/recipe/plug_gate_create/nether_brick_no_modifier.json");
-        Assertions.assertEquals("minecraft:brick", clay.getAsJsonObject("key").get("m").getAsString());
-        Assertions.assertEquals("minecraft:nether_brick", nether.getAsJsonObject("key").get("m").getAsString());
+        Assertions.assertEquals("minecraft:brick", ingredientItem(clay.getAsJsonObject("key").get("m")));
+        Assertions.assertEquals("minecraft:nether_brick", ingredientItem(nether.getAsJsonObject("key").get("m")));
     }
 
     @Test
-    void assemblyOutputIsDeferredAndPreservesNonDamageableVariants() throws IOException {
+    void assemblyOutputUsesTargetRepresentationAndPreservesNonDamageableVariants() throws IOException {
         String java = Files.readString(Path.of("src/main/java/buildcraft/lib/recipe/AssemblyRecipe.java"));
+        //? if mc_26_x {
         Assertions.assertTrue(java.contains("private final LegacyResult deferredResult;"));
         Assertions.assertTrue(java.contains("private ItemStackTemplate resultTemplate()"));
         Assertions.assertTrue(java.contains("new ItemStack(item).isDamageableItem()"));
         Assertions.assertTrue(java.contains("return ImmutableSet.of(resultTemplate().create());"));
+        Assertions.assertTrue(java.contains("patch.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));"));
+        //? } else {
+        /*?
+        // 1.21.X decodes an ItemStack directly and copies it for each output.
+        // Unlike 26.X it does not need the deferred ItemStackTemplate codec.
+        Assertions.assertTrue(java.contains("private static final Codec<ItemStack> LEGACY_RESULT_CODEC"));
+        Assertions.assertTrue(java.contains("this.output = output.copy();"));
+        Assertions.assertTrue(java.contains("? ImmutableSet.of(output.copy())"));
+        Assertions.assertTrue(java.contains("return hasRequiredInputs(input) ? output.copy() : ItemStack.EMPTY;"));
+        Assertions.assertTrue(java.contains("if (tag.contains(\"Damage\") && stack.isDamageableItem()) {"));
+        Assertions.assertTrue(java.contains("tag.remove(\"Damage\");"));
+        Assertions.assertTrue(java.contains("stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));"));
+        ?*/
+        //? }
     }
 
     @Test

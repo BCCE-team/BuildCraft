@@ -47,7 +47,11 @@ public final class CriticalGameplayGameTests {
         Player player = FakePlayerProvider.INSTANCE.getFakePlayer(level, STRIPES_ACTOR, pipePos);
         player.getInventory().clearContent();
         ItemStack helmets = new ItemStack(Items.IRON_HELMET, 2);
+//? if <1.21.11 {
+        player.getInventory().setItem(player.getInventory().selected, helmets);
+//? } else {
         player.getInventory().setItem(player.getInventory().getSelectedSlot(), helmets);
+//? }
 
         StripesContext context = new StripesContext(
             level,

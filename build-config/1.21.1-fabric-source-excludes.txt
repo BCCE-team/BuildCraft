@@ -44,3 +44,7 @@ src/main/java/buildcraft/transport/BCTransportRecipesProvider.java
 src/main/java/buildcraft/transport/client/model/ModelPipeNative2612.java
 src/test/java/buildcraft/BCVersionTest.java
 src/test/java/buildcraft/ReleaseManifestTest.java
+
+# Recipe display synchronization is available from Minecraft 1.21.11 in BCCE.
+src/gametest/java/buildcraft/gametest/SystemGuideRecipeBatchGameTests.java
+src/gametest/java/buildcraft/gametest/SystemGuideRecipeNetworkGameTests.java

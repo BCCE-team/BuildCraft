@@ -541,7 +541,11 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                     'src/main/java/buildcraft/builders/snapshot/GlobalSavedDataSnapshots.java')
                 self.assertIsNotNone(storage, target)
                 contents = storage.read_text(encoding='utf-8')
-                validator = java_method(contents, 'private static Snapshot validatedCopy(')
+                operations = layout.resolve_effective_source(selection, props,
+                    'src/main/java/buildcraft/builders/snapshot/SnapshotFileOperations.java')
+                self.assertIsNotNone(operations, target)
+                self.assertIn('import static buildcraft.builders.snapshot.SnapshotFileOperations.validatedCopy;', contents)
+                validator = java_method(operations.read_text(encoding='utf-8'), 'static Snapshot validatedCopy(')
                 self.assertIn('Snapshot.Header header = snapshot.key.header;', validator)
                 self.assertIn('new Snapshot.Key(copy.key, header)', validator)
                 self.assertIn('sameContentKey(header.key, copy.key)', validator)
@@ -559,8 +563,9 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                                .read_text(encoding='utf-8'), 'public Template copy(')
         blueprint = java_method((folder_root/'source-platforms/neoforge/src/main/java/buildcraft/builders/snapshot/Blueprint.java')
                                 .read_text(encoding='utf-8'), 'public Blueprint copy(')
-        validated = java_method((folder_root/'source-platforms/neoforge/src/main/java/buildcraft/builders/snapshot/GlobalSavedDataSnapshots.java')
-                                 .read_text(encoding='utf-8'), 'private static Snapshot validatedCopy(')
+        operations = (folder_root/'source-shared/src/main/java/buildcraft/builders/snapshot/SnapshotFileOperations.java').read_text(encoding='utf-8')
+        validated = java_method(operations, 'static Snapshot validatedCopy(')
+        same_content_key = java_method(operations, 'static boolean sameContentKey(')
         fixture = r'''package buildcraft.builders.snapshot;
 import java.util.*;
 public abstract class Snapshot {
@@ -600,11 +605,8 @@ class BCLog {
     static class Logger { void warn(String message, Throwable throwable) { throw new AssertionError(message, throwable); } }
 }
 class GlobalSavedDataSnapshots {
-    static boolean sameContentKey(Snapshot.Key a, Snapshot.Key b) {
-        return a != null && b != null && java.util.Arrays.equals(a.hash,b.hash);
-    }
     static Snapshot validate(Snapshot snapshot) { return validatedCopy(snapshot); }
-''' + validated + '''
+''' + same_content_key + '\n' + validated + '''
 }
 '''
         probe = r'''package buildcraft.builders.snapshot;

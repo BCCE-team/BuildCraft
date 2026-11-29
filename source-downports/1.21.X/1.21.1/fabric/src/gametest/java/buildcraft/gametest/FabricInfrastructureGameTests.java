@@ -86,8 +86,8 @@ public final class FabricInfrastructureGameTests implements FabricGameTest {
     }
 
     @Override
-    public void invokeTestMethod(GameTestHelper helper, Method method) throws ReflectiveOperationException {
+    public void invokeTestMethod(GameTestHelper helper, Method method) {
         helper.setBlock(0, 0, 0, Blocks.AIR);
-        method.invoke(this, helper);
+        FabricGameTest.super.invokeTestMethod(helper, method);
     }
 }

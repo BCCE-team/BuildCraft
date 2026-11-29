@@ -21,7 +21,9 @@ from minecraft_compat_fixture import parse_sources
 
 TARGETS = ("1.21.1-neoforge", "1.21.11-neoforge")
 SCHEMATIC = "buildcraft/builders/snapshot/SchematicBlockDefault.java"
-SINGLE = "buildcraft/builders/item/ItemSchematicSingle.java"
+SINGLE = "buildcraft/builders/item/SingleSchematicInventory.java"
+SLOT_INSERTION = "buildcraft/builders/snapshot/DeferredSlotInsertion.java"
+REQUIREMENTS = "buildcraft/builders/snapshot/BlueprintInventoryRequirements.java"
 
 
 class InventoryCopyEdgeCases(unittest.TestCase):
@@ -87,7 +89,10 @@ class InventoryCopyEdgeCases(unittest.TestCase):
         for target in TARGETS:
             with self.subTest(target=target):
                 source = self.schematic(target)
-                self.assertGreaterEqual(source.count("ItemStack.isSameItemSameComponents"), 4)
+                self.assertGreaterEqual(sum(text.count("ItemStack.isSameItemSameComponents") for text in (
+                    source, self.java(target, SLOT_INSERTION), self.java(target, REQUIREMENTS)
+                )), 4)
+                self.assertIn("import static buildcraft.builders.snapshot.DeferredSlotInsertion.insertIntoExactSlot;", source)
                 self.assertIn("ItemStackUtil.saveOptional(stack", source)
                 self.assertIn("ItemStackUtil.parseOptional(", source)
                 # Recursive deletion of arbitrary ItemStack-looking NBT can erase data components
@@ -106,10 +111,11 @@ class InventoryCopyEdgeCases(unittest.TestCase):
                     "level.removeBlockEntity(blockPos)",
                     "level.setBlock(blockPos, Blocks.AIR.defaultBlockState(), 3)",
                     "catch (RuntimeException ignored)",
-                    "observedInsertRemainder(",
-                    "sameStackAndCount(current, restored)",
                 ):
                     self.assertIn(marker, source)
+                insertion = self.java(target, SLOT_INSERTION)
+                for marker in ("observedInsertRemainder(", "sameStackAndCount(current, restored)"):
+                    self.assertIn(marker, insertion)
                 # Unknown serialization keeps non-inventory BE state, but it must never be
                 # accepted as a successful build unless copied contents can be cleared at runtime.
                 self.assertIn("tileNbt = originalTileNbt.copy()", source)

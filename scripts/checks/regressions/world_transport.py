@@ -254,6 +254,13 @@ for rel in (
         "setMaxSourceSpreadDistance(SPOUT_OIL_SPREAD_LIMIT)",
     )
 
+require(
+    "source-shared/src/main/java/buildcraft/energy/generation/features/OilTerrainPaths.java",
+    'path.contains("cobble")',
+    'path.contains("prismarine")',
+    'path.contains("brick")',
+)
+
 for rel in (
     "version-src/1.19.2-forge/src/main/java/buildcraft/energy/generation/features/OilStructure.java",
     "version-src/1.20.1-forge/src/main/java/buildcraft/energy/generation/features/OilStructure.java",
@@ -268,9 +275,6 @@ for rel in (
         "state.hasBlockEntity()",
         "BlockTags.LEAVES",
         "BlockTags.PLANKS",
-        'path.contains("cobble")',
-        'path.contains("prismarine")',
-        'path.contains("brick")',
         "isNaturalTerrainPath",
         "canClearSurfaceColumn",
         "MAX_SURFACE_RISE_ABOVE_SPOT = 4",

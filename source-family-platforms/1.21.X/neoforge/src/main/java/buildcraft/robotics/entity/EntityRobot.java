@@ -1,6 +1,11 @@
 //? source if >=1.21.1
 package buildcraft.robotics.entity;
 
+import static buildcraft.robotics.entity.RobotStationData.getStation;
+import static buildcraft.robotics.entity.RobotStationData.copyIndex;
+import static buildcraft.robotics.entity.RobotStationData.writeStation;
+import static buildcraft.robotics.entity.RobotStationData.readSide;
+
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.lib.internal.mj.MjFormatting;
 
@@ -757,26 +762,12 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         }
     }
 
-    @Nullable
-    private static DockingStation getStation(@Nullable IRobotRegistry registry, @Nullable BlockIndex index,
-                                             @Nullable Direction side) {
-        if (registry == null || index == null) {
-            return null;
-        }
-        return registry.getStation(index.toBlockPos(), side);
-    }
-
     private void rememberMainStation(@Nullable BlockIndex index, @Nullable Direction side) {
         if (index == null) {
             return;
         }
         lastMainStationIndex = copyIndex(index);
         lastMainStationSide = side;
-    }
-
-    @Nullable
-    private static BlockIndex copyIndex(@Nullable BlockIndex index) {
-        return index == null ? null : new BlockIndex(index.x, index.y, index.z);
     }
 
     public static Vec3 stationPosition(DockingStation station) {
@@ -1024,15 +1015,6 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         return tag;
     }
 
-    private static CompoundTag writeStation(BlockIndex index, @Nullable Direction side) {
-        CompoundTag tag = new CompoundTag();
-        CompoundTag indexTag = new CompoundTag();
-        index.writeTo(indexTag);
-        tag.put("index", indexTag);
-        tag.putByte("side", (byte) (side == null ? -1 : side.ordinal()));
-        return tag;
-    }
-
     private void readLinkedStation(CompoundTag tag) {
         linkedStationIndex = new BlockIndex(NbtCompat.getCompound(tag, "index"));
         linkedStationSide = readSide(tag);
@@ -1046,12 +1028,6 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     private void readCurrentStation(CompoundTag tag) {
         dockingStationIndex = new BlockIndex(NbtCompat.getCompound(tag, "index"));
         dockingStationSide = readSide(tag);
-    }
-
-    @Nullable
-    private static Direction readSide(CompoundTag tag) {
-        int sideId = NbtCompat.getByte(tag, "side");
-        return sideId >= 0 && sideId < Direction.values().length ? Direction.values()[sideId] : null;
     }
 
 //? if >=26.1.2 {

@@ -180,7 +180,7 @@ Loader imports must not escape into `source-shared` or `source-families`. A Java
 
 Use when code is genuinely loader-specific **and** tied to one source family. This is the normal home for a NeoForge/Fabric implementation whose API shape changes between source families such as `old`, `1.21.X` and `26.X`. It overrides the generic platform layer without forcing a complete target copy.
 
-A family-platform layer may explicitly own a loader-neutral prefix when that subtree must be selected atomically with loader-specific siblings. Such exceptions are declared with `source.family_platform.<family>.<loader>.allow_loader_neutral` in `build-config/common.properties` and remain visible to the architecture budget validator. Unlisted loader-neutral files are still rejected.
+A family-platform layer may explicitly own a loader-neutral implementation when it uses a native bridge or must be selected with loader-specific siblings. Prefer exact reviewed paths in `source.family_platform.<family>.<loader>.allow_loader_neutral_manifest` (the legacy and modern Fabric ports use these manifests). Existing atomic-subtree exceptions use `allow_loader_neutral` in `build-config/common.properties`. Unlisted loader-neutral files and stale manifest entries are still rejected. A full loader-owned gameplay class with a direct loader dependency must also be reviewed in `build-config/platform-gameplay-allowlist.txt`.
 
 ### Loader-neutral network boundary
 
@@ -188,7 +188,7 @@ Gameplay and internal module code use `BCPacketContext` and `BCNetworkSide`. For
 
 ### `source-downports/<family>/<minecraft>/...`
 
-Use only when the canonical family/family-platform Java is written against the newest supported Minecraft API and an older target needs a substantially different complete implementation. Downports contain no `//?` directives and are selected by target configuration, not by loader predicates. Prefer a small compat facade or a short inline version condition when that is clearer than a full downport.
+Use only when the canonical family/family-platform Java is written against the newest supported Minecraft API and an older target needs a substantially different complete implementation. Downports contain no `//?` directives and are selected by target configuration, not by loader predicates. The architecture validator rejects a byte-identical downport only if removing it yields the same materialized file for every target that selects it. Equality with the NeoForge canonical source alone is informational: a Fabric base or platform layer can replace that source, and native materialization can produce different bytes. `.bc-source-layer` is ownership metadata, not an effective source file. Prefer a small compat facade or a short inline version condition when that is clearer than a full downport.
 
 ### `version-src/<target>`
 

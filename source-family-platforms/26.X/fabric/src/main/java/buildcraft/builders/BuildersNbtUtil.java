@@ -7,6 +7,7 @@
 package buildcraft.builders;
 
 import buildcraft.lib.misc.FluidStackUtil;
+import buildcraft.lib.compat.NbtCompat;
 import buildcraft.lib.nbt.LegacyBlockPosNbt;
 import java.util.Optional;
 import java.util.stream.IntStream;
