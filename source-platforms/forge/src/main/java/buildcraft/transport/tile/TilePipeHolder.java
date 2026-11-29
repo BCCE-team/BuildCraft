@@ -109,8 +109,8 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         return IDS;
     }
 
-    private int[] redstoneValues = new int[6];
-    private int[] oldRedstoneValues = new int[] { -1, -1, -1, -1, -1, -1 };
+    private final int[] redstoneValues = new int[6];
+    private final int[] oldRedstoneValues = new int[] { -1, -1, -1, -1, -1, -1 };
 
     static {
         for (PipeMessageReceiver rec : PipeMessageReceiver.values()) {
@@ -179,7 +179,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             nbt.put("plugs", plugs);
         }
         nbt.put("wireManager", wireManager.writeToNbt());
-        nbt.putIntArray("redstone", redstoneValues);
+        nbt.putIntArray("redstone", redstoneValues.clone());
     }
 
     @Override
@@ -209,7 +209,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
             int[] temp = nbt.getIntArray("redstone");
             if (temp.length == 6) {
-                redstoneValues = temp;
+                System.arraycopy(temp, 0, redstoneValues, 0, redstoneValues.length);
             }
         }
     }
@@ -321,7 +321,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     // ITickable
 
     public void update() {
-        redstoneValues = new int[6];
+        Arrays.fill(redstoneValues, 0);
         // Tick objects
         if (pipe != Pipe.EMPTY) {
             pipe.onTick();
@@ -360,7 +360,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
                     level.updateNeighborsAt(worldPosition.offset(face.getNormal()), block);
                 }
             }
-            oldRedstoneValues = redstoneValues;
+            System.arraycopy(redstoneValues, 0, oldRedstoneValues, 0, redstoneValues.length);
         }
 
         if (!level.isClientSide && pipe != Pipe.EMPTY) {
@@ -566,7 +566,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     }
 
     public PipePluggable replacePluggable(Direction side, PipePluggable with) {
-        redstoneValues = new int[6];
+        Arrays.fill(redstoneValues, 0);
         PluggableHolder holder = pluggables.get(side);
         PipePluggable old = holder.pluggable;
         holder.setPluggable(with);
@@ -711,7 +711,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         int[] newRedstione = new int[6];
         for(Direction face : Direction.values())
         	newRedstione[axis.rotate(face).ordinal()] = redstoneValues[face.ordinal()];
-        redstoneValues = newRedstione;
+        System.arraycopy(newRedstione, 0, redstoneValues, 0, redstoneValues.length);
         pipe.rotate(axis);
         if (level != null && !level.isClientSide) {
             wireManager.getWireSystems().rebuildWireSystemsAround(this);
