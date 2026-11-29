@@ -60,6 +60,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
@@ -416,8 +417,8 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
             BCLog.logger.warn("Cannot save Architect Table blueprint at " + worldPosition
                 + "; change a blueprint slot to retry", failure);
             Player owner = level.getPlayerByUUID(header.owner);
-            if (owner != null) {
-                owner.sendSystemMessage(Component.translatable("buildcraft.architect.save_failed", worldPosition.toShortString()));
+            if (owner instanceof ServerPlayer serverOwner) {
+                serverOwner.sendSystemMessage(Component.translatable("buildcraft.architect.save_failed", worldPosition.toShortString()));
             }
             resetScanState();
             deltaProgress.setValue(0);

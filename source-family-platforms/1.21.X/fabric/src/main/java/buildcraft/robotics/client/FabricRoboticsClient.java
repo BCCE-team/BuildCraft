@@ -25,6 +25,11 @@ public final class FabricRoboticsClient {
         if (initialized) return;
         initialized = true;
         BCRobotics.bootstrapClientNetwork();
+        // Fabric's common level-unload event only covers ServerLevel. Track the physical client's world instead.
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client ->
+            buildcraft.robotics.SimpleRobotRegistryProvider.INSTANCE.retainClientLevel(client.level));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+            buildcraft.robotics.SimpleRobotRegistryProvider.INSTANCE.retainClientLevel(null));
         BCRoboticsSprites.preInit();
         BCRoboticsModels.init();
         BCRoboticsClientGuis.clientInit(PlatformClientRegistration.screens());

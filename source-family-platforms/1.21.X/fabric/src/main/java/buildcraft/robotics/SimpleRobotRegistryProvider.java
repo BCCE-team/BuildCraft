@@ -39,7 +39,21 @@ import buildcraft.lib.compat.NbtCompat;
 public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
     INSTANCE;
 
-    private final Map<Level, SimpleRobotRegistry> clientRegistries = new WeakHashMap<>();
+    // Values hold their Level and docking stations strongly: weak keys alone cannot release old worlds.
+    private final Map<Level, SimpleRobotRegistry> clientRegistries = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Keep only the current client world (Fabric client lifecycle); null clears on disconnect. */
+    public void retainClientLevel(@Nullable Level currentLevel) {
+        synchronized (clientRegistries) {
+            if (currentLevel == null) {
+                clientRegistries.clear();
+            } else if (clientRegistries.size() > 1 || !clientRegistries.containsKey(currentLevel)) {
+                if (!clientRegistries.isEmpty()) {
+                    clientRegistries.keySet().removeIf(level -> level != currentLevel);
+                }
+            }
+        }
+    }
 
     public IRobotRegistry getRegistry(Level level) {
         if (level instanceof ServerLevel serverLevel && !level.isClientSide()) {
@@ -556,5 +570,10 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
         if (gameplayEventsRegistered) return;
         gameplayEventsRegistered = true;
         PlatformEvents.chunkUnload(INSTANCE::onChunkUnload);
+        PlatformEvents.levelUnload(event -> {
+            if (event.getLevel() instanceof Level level && !(level instanceof ServerLevel)) {
+                INSTANCE.clientRegistries.remove(level);
+            }
+        });
     }
 }
