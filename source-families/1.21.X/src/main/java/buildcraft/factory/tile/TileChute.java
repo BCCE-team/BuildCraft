@@ -10,13 +10,8 @@ import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.energy.MjAmount;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
-import java.util.Random;
-import java.util.function.Predicate;
-import java.util.stream.Stream;
+import java.util.concurrent.ThreadLocalRandom;
 
 import buildcraft.lib.internal.core.EnumPipePart;
 import buildcraft.lib.internal.mj.MjBattery;
@@ -97,28 +92,44 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
     }
 
     private void putInNearInventories(Direction currentSide) {
-        boolean[] didWork = { false };
-        List<Direction> sides = new ArrayList<>(Arrays.asList(Direction.values()));
-        Collections.shuffle(sides, new Random());
-        sides.removeIf(Predicate.isEqual(currentSide));
-        Stream.concat(
-            sides.stream().map(side -> ItemTransactorHelper.getTransactor(
-                level.getBlockEntity(worldPosition.offset(side.getNormal())),
-                side.getOpposite()
-            )),
-            sides.stream().flatMap(side ->
-                level.getEntitiesOfClass(Entity.class, new AABB(worldPosition.offset(side.getNormal()))).stream()
-                    .filter(entity -> !(entity instanceof LivingEntity))
-                    .map(entity -> ItemTransactorHelper.getTransactorForEntity(entity, side.getOpposite()))
-            )
-        )
-            .filter(Predicate.isEqual(NoSpaceTransactor.INSTANCE).negate())
-            .forEach(transactor -> {
-                if (ItemTransactorHelper.move(inv, transactor, 1) > 0) {
-                    didWork[0] = true;
+        // Pickup and battery processing still run every tick; only skip the output search.
+        if (inv.isEmpty()) return;
+
+        Direction[] sides = Direction.values();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (int i = sides.length - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            Direction swap = sides[i];
+            sides[i] = sides[j];
+            sides[j] = swap;
+        }
+
+        boolean didWork = false;
+        // Preserve the original priority: all block inventories before entity inventories,
+        // with the same shuffled order in both passes and at most one item per destination.
+        for (Direction side : sides) {
+            if (side == currentSide) continue;
+            if (inv.isEmpty()) break;
+            var transactor = ItemTransactorHelper.getTransactor(
+                level.getBlockEntity(worldPosition.offset(side.getNormal())), side.getOpposite());
+            if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, 1) > 0) {
+                didWork = true;
+            }
+        }
+        entitySearch:
+        for (Direction side : sides) {
+            if (side == currentSide) continue;
+            if (inv.isEmpty()) break;
+            for (Entity entity : level.getEntitiesOfClass(Entity.class, new AABB(worldPosition.offset(side.getNormal())))) {
+                if (inv.isEmpty()) break entitySearch;
+                if (entity instanceof LivingEntity) continue;
+                var transactor = ItemTransactorHelper.getTransactorForEntity(entity, side.getOpposite());
+                if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, 1) > 0) {
+                    didWork = true;
                 }
-            });
-        if (didWork[0]) {
+            }
+        }
+        if (didWork) {
             AdvancementUtil.unlockAdvancement(getOwner().getId(), ADVANCEMENT_DID_INSERT);
         }
     }
