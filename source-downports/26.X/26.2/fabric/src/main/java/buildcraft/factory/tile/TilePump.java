@@ -113,14 +113,14 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
 
     private final Tank tank = new Tank("tank", BalanceConfig.machineInt("buildcraftfactory:pump", "tank_capacity_mb", 16000), this);
     private boolean queueBuilt = false;
-    private final Map<BlockPos, FluidPath> paths = new HashMap<>();
+    private Map<BlockPos, FluidPath> paths = new HashMap<>();
     private BlockPos fluidConnection;
-    private final Deque<BlockPos> queue = new ArrayDeque<>();
+    private Deque<BlockPos> queue = new ArrayDeque<>();
     private boolean isInfiniteWaterSource;
     private final SafeTimeTracker rebuildDelay = new SafeTimeTracker(30);
     private static final int QUEUE_SCAN_BUDGET = 512;
-    private final Deque<BlockPos> scanFrontier = new ArrayDeque<>();
-    private final Set<BlockPos> scanChecked = new HashSet<>();
+    private Deque<BlockPos> scanFrontier = new ArrayDeque<>();
+    private Set<BlockPos> scanChecked = new HashSet<>();
     private Fluid scanFluid = Fluids.EMPTY;
     private Direction[] scanDirections = SEARCH_NORMAL;
     private boolean scanForInfiniteWater;
@@ -128,6 +128,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
     private boolean scanInProgress;
     /** Avoid reusing the previous world/host fluid graph when the base block changes. */
     private boolean wasHosted;
+    private final BlockPos hostPos;
     private final List<IntakeCandidate> intakeCandidates = new ArrayList<>();
     private int nextIntakeCandidate;
 
@@ -156,6 +157,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
 
     public TilePump(BlockPos pos, BlockState state) {
     	super(BCFactoryBlocks.ENTITYBLOCKPUMP.get(), pos, state); 
+        hostPos = worldPosition.below();
         tank.setCanFill(false);
         tankManager.addLast(tank);
         caps.addFluidStorage(tankManager, EnumPipePart.VALUES);
@@ -203,8 +205,8 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
     /** A Pump sitting directly on a Quarry drains the quarry's obstruction, not its own column. */
     @Nullable
     public IPumpHost getHost() {
-        if (level == null || !level.hasChunkAt(worldPosition.below())) return null;
-        BlockEntity below = level.getBlockEntity(worldPosition.below());
+        if (level == null || !level.hasChunkAt(hostPos)) return null;
+        BlockEntity below = level.getBlockEntity(hostPos);
         return below instanceof IPumpHost ? (IPumpHost) below : null;
     }
 
@@ -219,8 +221,9 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
     /** Use the Pump's battery first; only borrow idle Quarry power with matching owners. */
     private long drawPower(long amount) {
         long supplied = battery.extractPower(0, amount);
+        if (supplied >= amount) return supplied;
         IPumpHost host = getHost();
-        if (supplied < amount && host != null && !host.hasWork() && sameOwner(host)) {
+        if (host != null && !host.hasWork() && sameOwner(host)) {
             host.onPumpWantsPower();
             supplied += host.getBattery().extractPower(0, amount - supplied);
         }
@@ -291,10 +294,9 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
             Fluid fluid = BlockUtil.getFluidWithFlowing(level, candidate.fluidPos);
             if (fluid == Fluids.EMPTY || !fluid.isSame(candidate.fluid)) continue;
 
-            queue.clear();
-            paths.clear();
-            scanFrontier.clear();
-            scanChecked.clear();
+            queue = new ArrayDeque<>();
+            paths = new HashMap<>();
+            releaseScanWorkspace();
             isInfiniteWaterSource = false;
             scanFluid = fluid;
             targetPos = candidate.shaftPos;
@@ -321,6 +323,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
                 isInfiniteWaterSource = true;
                 break;
             }
+            FluidPath parent = paths.get(posToCheck);
             for (Direction side : scanDirections) {
                 BlockPos offsetPos = posToCheck.relative(side);
                 if (offsetPos.distSqr(targetPos) > scanMaxLengthSquared || !level.hasChunkAt(offsetPos)
@@ -331,7 +334,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
                 if (!fluidState.getType().isSame(scanFluid)) {
                     continue;
                 }
-                paths.put(offsetPos, new FluidPath(offsetPos, paths.get(posToCheck)));
+                paths.put(offsetPos, new FluidPath(offsetPos, parent));
                 if (fluidState.isSource()) {
                     queue.add(offsetPos);
                 }
@@ -410,16 +413,22 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
         }
         scanInProgress = false;
         queueBuilt = true;
+        releaseScanWorkspace();
         nextPos();
+    }
+
+    /** Drop the backing storage as well as the entries, especially after scanning large pools. */
+    private void releaseScanWorkspace() {
+        scanFrontier = new ArrayDeque<>();
+        scanChecked = new HashSet<>();
     }
 
     private void scheduleQueueRebuild() {
         queueBuilt = false;
+        if (scanInProgress) releaseScanWorkspace();
         scanInProgress = false;
         intakeCandidates.clear();
         nextIntakeCandidate = 0;
-        scanFrontier.clear();
-        scanChecked.clear();
     }
 
     private static boolean isOil(Fluid queueFluid) {
@@ -429,41 +438,51 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
         return false;
     }
 
-    private boolean canDrain(BlockPos blockPos) {
-        if (!level.hasChunkAt(blockPos)) {
-            return false;
-        }
+    private enum DrainCheck { READY, TARGET_INVALID, TANK_MISMATCH, DENIED }
+
+    private DrainCheck checkDrain(BlockPos blockPos) {
+        if (!level.hasChunkAt(blockPos)) return DrainCheck.TARGET_INVALID;
         Fluid fluid = BlockUtil.getFluid(level, blockPos);
-        //USE TO DEBUG
-        boolean flag = tank.isEmpty() ? fluid != Fluids.EMPTY : fluid.isSource(fluid.defaultFluidState())&&FluidUtilBC.areFluidsEqual(fluid, tank.getFluidType());
-        if (flag) {
-            flag = AutomationPermissionUtil.mayBlock(
-                level, worldPosition, blockPos, getOwner(), AutomationPermissionUtil.SOURCE_PUMP,
-                WorldOperationKind.FLUID_DRAIN, OperationMode.SIMULATE
-            );
+        if (fluid == Fluids.EMPTY) return DrainCheck.TARGET_INVALID;
+        if (!tank.isEmpty()) {
+            if (!fluid.isSource(fluid.defaultFluidState())) return DrainCheck.TARGET_INVALID;
+            if (!FluidUtilBC.areFluidsEqual(fluid, tank.getFluidType())) return DrainCheck.TANK_MISMATCH;
         }
-        BCLog.d(flag, blockPos + " cannot drain, "+ fluid);
-        return flag;    }
+        return AutomationPermissionUtil.mayBlock(
+            level, worldPosition, blockPos, getOwner(), AutomationPermissionUtil.SOURCE_PUMP,
+            WorldOperationKind.FLUID_DRAIN, OperationMode.SIMULATE
+        ) ? DrainCheck.READY : DrainCheck.DENIED;
+    }
 
     private void nextPos() {
         while (!queue.isEmpty()) {
             currentPos = queue.removeLast();
-            if (canDrain(currentPos)) {
+            if (checkDrain(currentPos) == DrainCheck.READY) {
                 updateLength();
                 return;
             }
+            paths.remove(currentPos);
         }
         
         currentPos = null;
+        // No queued source can use the old graph anymore. Release its retained capacity.
+        paths = new HashMap<>();
+        queue = new ArrayDeque<>();
         updateLength();
     }
 
+    /** A contested or disconnected source must not force a full pool scan. */
+    private void skipCurrentPos() {
+        paths.remove(currentPos);
+        nextPos();
+    }
+
     protected BlockPos getTargetPos() {
-        // The Quarry owns its excavation rig; never place a Pump tube through it.
-        if (getHost() != null) return null;
         if (queue.isEmpty() && currentPos == null) {
             return null;
         }
+        // The Quarry owns its excavation rig; never place a Pump tube through it.
+        if (getHost() != null) return null;
         return targetPos;
     }
 
@@ -477,11 +496,12 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
 
     public void update() {
         // A Pump attached to a Quarry must pause with its host, even with an empty upgrade slot.
-        if (!level.isClientSide() && (!canWorkWithRedstoneControl()
-            || (getHost() instanceof buildcraft.lib.tile.TileBC_Neptune machineHost
-                && !machineHost.canWorkWithRedstoneControl()))) return;
         if (!level.isClientSide()) {
-            boolean hosted = getHost() != null;
+            if (!canWorkWithRedstoneControl()) return;
+            IPumpHost host = getHost();
+            if (host instanceof buildcraft.lib.tile.TileBC_Neptune machineHost
+                && !machineHost.canWorkWithRedstoneControl()) return;
+            boolean hosted = host != null;
             if (hosted != wasHosted) {
                 wasHosted = hosted;
                 currentPos = null;
@@ -530,14 +550,15 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
 
             drain_attempt: {
 
-                if (drain == FluidStack.EMPTY) {
+                if (drain == null || drain.isEmpty()) {
                     if (DEBUG_PUMP) {
                         BCLog.logger.info(
                             "Pump @ " + getBlockPos() + " tried to drain " + currentPos
                                 + " but couldn't because no fluid was drained!"
                         );
                     }
-                    break drain_attempt;
+                    skipCurrentPos();
+                    return;
                 }
 
                 BlockPos invalid = getFirstInvalidPointOnPath(currentPos);
@@ -548,16 +569,16 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
                                 + " but couldn't because the path stopped at " + invalid + "!"
                         );
                     }
-                    break drain_attempt;
-                } else if (!canDrain(currentPos)) {
-                    if (DEBUG_PUMP) {
-                        BCLog.logger.info(
-                            "Pump @ " + getBlockPos() + " tried to drain " + currentPos
-                                + " but couldn't because it couldn't be drained!"
-                        );
-                    }
-                    break drain_attempt;
+                    skipCurrentPos();
+                    return;
                 }
+                DrainCheck check = checkDrain(currentPos);
+                if (check == DrainCheck.TARGET_INVALID) {
+                    skipCurrentPos();
+                    return;
+                }
+                // A tank mismatch or permission denial is not a stale graph entry.
+                if (check != DrainCheck.READY) break drain_attempt;
                 int canAccept = tank.fillInternal(drain, FluidAction.SIMULATE);
                 if (canAccept != drain.getAmount()) {
                     break drain_attempt;
@@ -588,7 +609,8 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
                                     + " but the executed drain returned " + actualDrain
                             );
                         }
-                        break drain_attempt;
+                        skipCurrentPos();
+                        return;
                     }
                 }
 

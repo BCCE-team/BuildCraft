@@ -145,7 +145,8 @@ public abstract class TileMiner extends TileBC_Neptune implements IDebuggable {
     }
 
     protected void updateLength() {
-        int newY = getTargetPos() != null ? getTargetPos().getY() : worldPosition.getY();
+        BlockPos target = getTargetPos();
+        int newY = target != null ? target.getY() : worldPosition.getY();
         int newLength = worldPosition.getY() - newY;
         if (newLength != wantedLength || shaftBlocked) {
             int minimumBuildY = LevelCompat.getMinBuildHeight(level);

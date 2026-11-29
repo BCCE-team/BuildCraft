@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from source_config import load_properties, target_layout
+from source_config import load_properties, target_layout, target_ids
+from source_lookup import read_materialized_java
 from source_layout import _materialize_text_file, resolve_effective_source
 PUMPS = (
     'source-platforms/forge/src/main/java/buildcraft/factory/tile/TilePump.java',
@@ -65,7 +66,8 @@ class QuarryPumpParity(unittest.TestCase):
         for rel in PUMPS:
             with self.subTest(source=rel):
                 source = (ROOT / rel).read_text()
-                self.assertIn('level.getBlockEntity(worldPosition.below())', source)
+                self.assertIn('hostPos = worldPosition.below();', source)
+                self.assertIn('level.getBlockEntity(hostPos)', source)
                 self.assertIn('IPumpHost host = getHost();', source)
                 self.assertIn('BlockPos blocking = host.getBlockingFluid();', source)
                 self.assertIn('fluid.getFluidType().getViscosity() > 1000', source)
@@ -75,7 +77,7 @@ class QuarryPumpParity(unittest.TestCase):
                 self.assertIn('host.onPumpWantsPower();', source)
                 self.assertIn('progress += drawPower(target - progress);', source)
                 self.assertIn('if (host != null) host.onBlockingFluidDrained();', source)
-                self.assertIn('boolean hosted = getHost() != null;', source)
+                self.assertIn('boolean hosted = host != null;', source)
                 self.assertIn('if (hosted != wasHosted)', source)
                 self.assertIn('if (!keepSource)', source)
 
@@ -146,7 +148,8 @@ public class QuarryPumpHostProbe {
         GameProfile owner;
         Pump(GameProfile owner) { this.owner = owner; }
         GameProfile getOwner() { return owner; }
-        Host getHost() { return host; }
+        int hostLookups;
+        Host getHost() { hostLookups++; return host; }
         /*OWNER_METHOD*/
         /*DRAW_METHOD*/
     }
@@ -157,7 +160,9 @@ public class QuarryPumpHostProbe {
         Pump pump = new Pump(alice);
         Host quarry = new Host(alice);
         pump.host = quarry;
-        check(pump.drawPower(10) == 10);
+        check(pump.drawPower(3) == 3);
+        check(pump.hostLookups == 0 && pump.battery.energy == 5);
+        check(pump.drawPower(7) == 7);
         check(pump.battery.energy == 0 && quarry.battery.energy == 78 && quarry.wakes == 1);
         quarry.busy = true;
         check(pump.drawPower(10) == 0 && quarry.battery.energy == 78);
@@ -178,6 +183,100 @@ public class QuarryPumpHostProbe {
                 java.write_text(src)
                 subprocess.run(['javac', str(java)], capture_output=True, text=True, check=True)
                 subprocess.run(['java', '-cp', tmp, 'QuarryPumpHostProbe'], capture_output=True, text=True, check=True)
+
+    def test_scan_workspace_and_failed_targets_all_targets(self):
+        relative = 'src/main/java/buildcraft/factory/tile/TilePump.java'
+        miner_relative = 'src/main/java/buildcraft/factory/tile/TileMiner.java'
+        for target in target_ids():
+            with self.subTest(target=target):
+                source = read_materialized_java(target, relative)
+                scan = extract_method(source, 'private void continueQueueBuild()')
+                self.assertIn('int budget = QUEUE_SCAN_BUDGET;', scan)
+                self.assertIn('FluidPath parent = paths.get(posToCheck);', scan)
+                if target.endswith('-fabric'):
+                    self.assertIn('!fluidState.getType().isSame(scanFluid)', scan)
+                else:
+                    self.assertIn('fluidState.getFluidType() != scanType', scan)
+                finish = extract_method(source, 'private void finishQueueBuild()')
+                self.assertLess(finish.index('releaseScanWorkspace();'), finish.index('nextPos();'))
+                start = extract_method(source, 'private boolean startNextIntakeScan()')
+                self.assertIn('releaseScanWorkspace();', start)
+                rebuild = extract_method(source, 'private void scheduleQueueRebuild()')
+                self.assertIn('if (scanInProgress) releaseScanWorkspace();', rebuild)
+                mine = extract_method(source, 'public void mine()')
+                self.assertEqual(4, mine.count('skipCurrentPos();'))
+                self.assertIn('if (check != DrainCheck.READY) break drain_attempt;', mine)
+                self.assertIn('if (canAccept != drain.getAmount()) {', mine)
+                self.assertIn('WorldOperationKind.FLUID_DRAIN, OperationMode.EXECUTE', mine)
+                self.assertIn('scheduleQueueRebuild();', mine)
+                check = extract_method(source, 'private DrainCheck checkDrain(BlockPos blockPos)')
+                self.assertIn('DrainCheck.TANK_MISMATCH', check)
+                self.assertIn('OperationMode.SIMULATE', check)
+                self.assertIn('DrainCheck.DENIED', check)
+                miner = read_materialized_java(target, miner_relative)
+                length = extract_method(miner, 'protected void updateLength()')
+                self.assertEqual(1, length.count('getTargetPos()'))
+
+    def test_release_and_skip_use_real_java_methods(self):
+        source = (ROOT / PUMPS[0]).read_text()
+        methods = '\n'.join(extract_method(source, sig) for sig in (
+            'private void releaseScanWorkspace()', 'private void scheduleQueueRebuild()',
+            'private void skipCurrentPos()', 'private void nextPos()'))
+        probe = r'''import java.util.*;
+public class PumpQueueProbe {
+    record BlockPos(int id) {}
+    record FluidPath(BlockPos pos) {}
+    enum DrainCheck { READY, TARGET_INVALID, TANK_MISMATCH, DENIED }
+    Map<BlockPos, FluidPath> paths = new HashMap<>();
+    Deque<BlockPos> queue = new ArrayDeque<>();
+    Deque<BlockPos> scanFrontier = new ArrayDeque<>();
+    Set<BlockPos> scanChecked = new HashSet<>();
+    List<BlockPos> intakeCandidates = new ArrayList<>();
+    Set<BlockPos> invalid = new HashSet<>();
+    boolean queueBuilt = true, scanInProgress;
+    int nextIntakeCandidate, updates, progress = 42;
+    BlockPos currentPos;
+    DrainCheck checkDrain(BlockPos p) { return invalid.contains(p) ? DrainCheck.TARGET_INVALID : DrainCheck.READY; }
+    void updateLength() { updates++; }
+    /*METHODS*/
+    static void check(boolean value) { if (!value) throw new AssertionError(); }
+    public static void main(String[] args) {
+        PumpQueueProbe p = new PumpQueueProbe();
+        for (int i = 0; i < 100000; i++) p.scanChecked.add(new BlockPos(i));
+        p.scanFrontier.add(new BlockPos(0));
+        var visited = p.scanChecked;
+        var frontier = p.scanFrontier;
+        p.releaseScanWorkspace();
+        check(p.scanChecked != visited && p.scanChecked.isEmpty());
+        check(p.scanFrontier != frontier && p.scanFrontier.isEmpty());
+        p.scanInProgress = true;
+        p.scanChecked.add(new BlockPos(1));
+        visited = p.scanChecked;
+        p.scheduleQueueRebuild();
+        check(!p.queueBuilt && !p.scanInProgress && p.scanChecked != visited && p.scanChecked.isEmpty());
+        visited = p.scanChecked;
+        p.scheduleQueueRebuild();
+        check(p.scanChecked == visited);
+        var first = new BlockPos(1); var invalid = new BlockPos(2); var last = new BlockPos(3);
+        p.queueBuilt = true;
+        p.currentPos = first;
+        for (var pos : List.of(first, invalid, last)) p.paths.put(pos, new FluidPath(pos));
+        p.queue.add(last); p.queue.add(invalid); p.invalid.add(invalid);
+        p.skipCurrentPos();
+        check(p.currentPos.equals(last) && p.queueBuilt && p.progress == 42 && p.updates == 1);
+        check(!p.paths.containsKey(first) && !p.paths.containsKey(invalid) && p.paths.containsKey(last));
+        var oldPaths = p.paths; var oldQueue = p.queue;
+        p.skipCurrentPos();
+        check(p.currentPos == null && p.paths.isEmpty() && p.queue.isEmpty());
+        check(p.paths != oldPaths && p.queue != oldQueue && p.progress == 42 && p.updates == 2);
+    }
+}
+'''.replace('/*METHODS*/', methods)
+        with tempfile.TemporaryDirectory(prefix='bcce-pump-queue-') as tmp:
+            java = Path(tmp) / 'PumpQueueProbe.java'
+            java.write_text(probe, encoding='utf-8')
+            subprocess.run(['javac', str(java)], capture_output=True, text=True, check=True)
+            subprocess.run(['java', '-cp', tmp, 'PumpQueueProbe'], capture_output=True, text=True, check=True)
 
     def test_real_gametests_cover_blocking_fluid_and_no_tube(self):
         for loader in ('forge', 'neoforge'):
