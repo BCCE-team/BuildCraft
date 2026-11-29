@@ -409,8 +409,9 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         noPhysics = !isShutdownActive();
 
         if (!level().isClientSide()) {
-            if (robotId != NULL_ROBOT_ID && getRegistry() != null) {
-                getRegistry().registerRobot(this);
+            IRobotRegistry registry = getRegistry();
+            if (robotId != NULL_ROBOT_ID && registry != null) {
+                registry.registerRobot(this);
             }
             resolveStations();
             validateStationReferences();
@@ -484,8 +485,9 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
                 mainAI = new AIRobotMain(this);
                 mainAI.start();
             }
-            if (getRegistry() != null) {
-                getRegistry().registerRobot(this);
+            IRobotRegistry registry = getRegistry();
+            if (registry != null) {
+                registry.registerRobot(this);
             }
         }
     }

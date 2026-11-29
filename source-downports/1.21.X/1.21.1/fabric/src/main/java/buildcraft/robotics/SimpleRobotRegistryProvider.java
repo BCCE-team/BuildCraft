@@ -93,7 +93,9 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
                 null
             );
             SimpleRobotRegistry registry = storage.computeIfAbsent(factory, DATA_NAME);
-            registry.setLevel(level);
+            if (registry.level != level) {
+                registry.setLevel(level);
+            }
             return registry;
         }
 
@@ -104,6 +106,9 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
         }
 
         private void setLevel(@Nullable Level level) {
+            if (this.level == level) {
+                return;
+            }
             this.level = level;
             if (level != null && !level.isClientSide && !restoredLeasesInitialized) {
                 restoredLeasesInitialized = true;
@@ -137,10 +142,23 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
                 }
             }
 
-            robots.put(robot.getRobotId(), robot);
-            unloadedRobotIds.remove(robot.getRobotId());
-            restoredLeaseDeadlines.remove(robot.getRobotId());
-            registryMarkDirty();
+            long robotId = robot.getRobotId();
+            boolean changed = false;
+
+            EntityRobotBase previous = robots.get(robotId);
+            if (previous != robot) {
+                robots.put(robotId, robot);
+                changed = true;
+            }
+            if (unloadedRobotIds.remove(robotId)) {
+                changed = true;
+            }
+            if (restoredLeaseDeadlines.remove(robotId) != null) {
+                changed = true;
+            }
+            if (changed) {
+                registryMarkDirty();
+            }
         }
 
         @Override
