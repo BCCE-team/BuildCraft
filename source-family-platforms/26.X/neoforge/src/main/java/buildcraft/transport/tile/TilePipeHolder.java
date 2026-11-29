@@ -353,6 +353,13 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
     public void onNeighbourBlockChanged(BlockState state, BlockPos neighbour) {
         super.onNeighbourBlockChanged(state, neighbour);
+        // NeoForge calls this hook when a neighbouring BlockEntity saves. Pipe flow state is
+        // not topology: real block changes use neighbourBlockChanged, while connection changes
+        // explicitly mark neighbouring pipes. Keep the inherited neighbour cache invalidation.
+        if (level != null && !level.isClientSide() && !worldPosition.equals(neighbour)
+            && level.hasChunkAt(neighbour) && level.getBlockEntity(neighbour) instanceof TilePipeHolder) {
+            return;
+        }
         markPipeTopologyDirty();
     }
 

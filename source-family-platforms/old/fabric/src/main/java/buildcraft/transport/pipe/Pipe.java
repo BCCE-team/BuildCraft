@@ -148,6 +148,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     private boolean apiEnvironmentInvalidated;
     private DyeColor colour = null;
     private boolean updateMarked = true;
+    /** Initial state, colour changes and rotations need a sync even if the connections stay the same. */
+    private boolean connectionSyncPending = true;
     private int lastNeighbourChunkMask = -1;
     private static final int CONNECTION_RECHECK_TICKS = 40;
     private final EnumMap<Direction, Float> connected = new EnumMap<>(Direction.class);
@@ -334,6 +336,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     @Override
     public void setColour(DyeColor colour) {
         if (definition.canBeColoured && this.colour != colour) {
+            if (this.colour != colour) connectionSyncPending = true;
             this.colour = colour;
             markForUpdate();
             if (holder.getPipeTile() instanceof TilePipeHolder tile) {
@@ -359,6 +362,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     // misc
 
     public void onLoad() {
+        connectionSyncPending = true;
         apiEnvironmentActive = true;
         markForUpdate();
         apiRuntime.onLoad();
@@ -428,7 +432,6 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         if (holder.getPipeWorld().isClientSide()) {
             return;
         }
-        boolean syncRequested = updateMarked;
         updateMarked = false;
 
         EnumMap<Direction, Float> old = connected.clone();
@@ -521,7 +524,9 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             // Connection lengths/types are part of the baked pipe model, not just flow state.
             holder.scheduleRenderUpdate();
         }
-        if (topologyChanged || syncRequested) {
+        // A dirty topology flag requests a scan, not a packet. Unchanged scans must not dirty neighbours.
+        if (topologyChanged || connectionSyncPending) {
+            connectionSyncPending = false;
             getHolder().scheduleNetworkUpdate(PipeMessageReceiver.BEHAVIOUR);
         }
     }
@@ -1247,6 +1252,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 			if (type != null) types.put(targetDir, type);
 		}
 		behaviour.rotate(rot);
+        connectionSyncPending = true;
         markForUpdate();
 	}
 }

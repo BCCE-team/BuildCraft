@@ -146,6 +146,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     private boolean apiEnvironmentInvalidated;
     private DyeColor colour = null;
     private boolean updateMarked = true;
+    /** Initial state, colour changes and rotations need a sync even if the connections stay the same. */
+    private boolean connectionSyncPending = true;
     private final EnumMap<Direction, Float> connected = new EnumMap<>(Direction.class);
     private final EnumMap<Direction, ConnectedType> types = new EnumMap<>(Direction.class);
     private PipeModelKey lastModel;
@@ -324,6 +326,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 
     public void setColour(DyeColor colour) {
         if (definition.canBeColoured) {
+            if (this.colour != colour) connectionSyncPending = true;
             this.colour = colour;
             markForUpdate();
         }
@@ -345,6 +348,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     // misc
 
     public void onLoad() {
+        connectionSyncPending = true;
         apiEnvironmentActive = true;
         markForUpdate();
         apiRuntime.onLoad();
@@ -479,7 +483,11 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             // Connection lengths/types are part of the baked pipe model, not just flow state.
             holder.scheduleRenderUpdate();
         }
-        getHolder().scheduleNetworkUpdate(PipeMessageReceiver.BEHAVIOUR);
+        // A dirty topology flag requests a scan, not a packet. Unchanged scans must not dirty neighbours.
+        if (topologyChanged || connectionSyncPending) {
+            connectionSyncPending = false;
+            getHolder().scheduleNetworkUpdate(PipeMessageReceiver.BEHAVIOUR);
+        }
     }
 
     // API2 pipe runtime surface
@@ -1171,5 +1179,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 			if (type != null) types.put(targetDir, type);
 		}
 		behaviour.rotate(rot);
+        connectionSyncPending = true;
+        markForUpdate();
 	}
 }
