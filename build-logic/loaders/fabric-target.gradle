@@ -24,11 +24,22 @@ if (ciWorldJoin && !(ciWorldJoinClientSlot in ['1', '2'])) {
 if (ciWorldJoinUsername && !(ciWorldJoinUsername ==~ /[A-Za-z0-9_]{1,16}/)) {
     throw new GradleException('Invalid Fabric IT16 username')
 }
-def remapping = bc.buildGeneration == "1.21.X"
+def remapping = bc.buildGeneration != "26.X"
+def legacyFabric = minecraftVersion == "1.20.1"
 def ciWorldJoinRoot = new File(repositoryRoot, "run-modpack-join/${bc.buildGeneration}/${targetName}")
+// Loom 1.8 appends runDir to projectDir when resolving legacyResourcesDirectory.
+// Absolute Windows paths therefore become invalid (projectDir/C:/.../resources).
+// Keep the existing repository-level run locations, but express them relative
+// to the Stonecutter target project for the legacy Fabric target only.
+def loomRunDirectory = { File directory ->
+    if (!legacyFabric) return directory.absolutePath
+    return project.projectDir.toPath().toAbsolutePath().normalize()
+            .relativize(directory.toPath().toAbsolutePath().normalize())
+            .toString().replace(File.separator, '/')
+}
 
-if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.21.1', '1.21.11', '26.1.2', '26.2', '26.3'])) {
-    throw new GradleException("Fabric adapter supports 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric and 26.3-fabric, received ${targetName}")
+if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.20.1', '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3'])) {
+    throw new GradleException("Fabric adapter supports 1.20.1-fabric, 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric and 26.3-fabric, received ${targetName}")
 }
 
 repositories {
@@ -127,9 +138,9 @@ loom {
     runs {
         client {
             client()
-            runDir = ciWorldJoin
-                    ? new File(ciWorldJoinRoot, ciWorldJoinClientSlot == '2' ? 'client-2' : 'client').absolutePath
-                    : new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}").absolutePath
+            runDir = loomRunDirectory(ciWorldJoin
+                    ? new File(ciWorldJoinRoot, ciWorldJoinClientSlot == '2' ? 'client-2' : 'client')
+                    : new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}"))
             if (!remapping) jvmArguments.add('--sun-misc-unsafe-memory-access=allow')
             if (ciWorldJoin) {
                 programArguments.addAll('--quickPlayMultiplayer', ciWorldJoinAddress)
@@ -138,8 +149,8 @@ loom {
         }
         server {
             server()
-            runDir = ciWorldJoin ? new File(ciWorldJoinRoot, 'server').absolutePath
-                    : new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}").absolutePath
+            runDir = loomRunDirectory(ciWorldJoin ? new File(ciWorldJoinRoot, 'server')
+                    : new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}"))
             if (!remapping) jvmArguments.add('--sun-misc-unsafe-memory-access=allow')
         }
     }
@@ -147,6 +158,28 @@ loom {
 
 // Loom creates the server GameTest task and a dedicated test source set.
 // If the server GameTest API changes, CI must fail rather than silently skip it.
+if (legacyFabric) {
+    // Keep a separate test mod and server run for the legacy target.
+    sourceSets.create('gametest') {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+    loom {
+        mods {
+            buildcraftlib { sourceSet sourceSets.main }
+            "buildcraft-fabric-gametest" { sourceSet sourceSets.gametest }
+        }
+        runs {
+            gameTest {
+                server()
+                source sourceSets.gametest
+                runDir = loomRunDirectory(new File(repositoryRoot, "run-gametest/${targetName}"))
+                vmArg '-Dfabric-api.gametest'
+                vmArg '-Dfabric-api.gametest.report-file=gametest-results.xml'
+            }
+        }
+    }
+} else {
 fabricApi {
     configureTests {
         createSourceSet = true
@@ -155,6 +188,7 @@ fabricApi {
         enableClientGameTests = false
         eula = true
     }
+}
 }
 sourceSets.gametest.java.setSrcDirs(sourceDirs('src/gametest/java'))
 sourceSets.gametest.resources.setSrcDirs(sourceDirs('src/gametest/resources'))
@@ -168,7 +202,7 @@ dependencies {
     add(modImpl, "net.fabricmc:fabric-loader:${requiredProperty('deps.fabric_loader')}")
     add(modImpl, "net.fabricmc.fabric-api:fabric-api:${requiredProperty('deps.fabric_api')}")
     add(modImpl, "teamreborn:energy:${requiredProperty('deps.energy')}")
-    if (minecraftVersion == '1.21.1') {
+    if (legacyFabric || minecraftVersion == '1.21.1') {
         add(modCompile, requiredProperty('deps.jei')) { transitive = false }
     } else {
         add(modCompile, requiredProperty('deps.jei'))
@@ -178,7 +212,7 @@ dependencies {
     // Viewer libraries are compile-only unless explicitly selected for dev runtime.
     def selectedRecipeViewer = ciWorldJoin ? 'jei' : bc.recipeViewerMod
     if (selectedRecipeViewer == 'jei') {
-        if (minecraftVersion == '1.21.1') {
+        if (legacyFabric || minecraftVersion == '1.21.1') {
             add(modRuntime, requiredProperty('deps.jei')) { transitive = false }
         } else {
             add(modRuntime, requiredProperty('deps.jei'))
@@ -234,7 +268,7 @@ def verifyFabricIsolation = tasks.register('verifyFabric263Isolation') {
     doLast {
         def javaRoot = new File(effectiveSourceDir, 'src/main/java')
         def offenders = fileTree(javaRoot).matching { include '**/*.java' }.files
-                .findAll { it.getText('UTF-8').contains('net.neoforged.') }
+                .findAll { it.getText('UTF-8').contains('net.neoforged.') || it.getText('UTF-8').contains('net.minecraftforge.') }
                 .collect { javaRoot.toPath().relativize(it.toPath()).toString() }.sort()
         if (!offenders.isEmpty()) {
             throw new GradleException("${targetName} still contains NeoForge references:\n" + offenders.take(80).join('\n'))
@@ -323,6 +357,15 @@ tasks.register('runGameTestServer') {
     group = 'verification'
     description = 'Run real Fabric API server GameTests (alias of Loom runGameTest)'
     dependsOn tasks.named('runGameTest')
+    if (legacyFabric) {
+        tasks.named('runGameTest').configure {
+            doFirst {
+                def runDirectory = new File(repositoryRoot, "run-gametest/${targetName}")
+                runDirectory.mkdirs()
+                new File(runDirectory, 'eula.txt').text = 'eula=true\n'
+            }
+        }
+    }
 }
 tasks.named('check') {
     dependsOn tasks.named('compileApiV2Java')

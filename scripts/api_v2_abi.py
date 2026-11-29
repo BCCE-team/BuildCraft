@@ -271,7 +271,7 @@ def load_baseline() -> dict:
     if (set(targets) != direct | set(references) or direct & set(references)
             or len(targets) != len(set(targets))
             or any(source not in direct or (target.split('-')[-1] != source.split('-')[-1]
-                   and (target, source) not in (('1.21.11-fabric', '1.21.11-neoforge'), ('1.21.1-fabric', '1.21.1-neoforge')))
+                   and (target, source) not in (('1.21.11-fabric', '1.21.11-neoforge'), ('1.21.1-fabric', '1.21.1-neoforge'), ('1.20.1-fabric', '1.20.1-forge')))
                    for target, source in references.items())):
         raise ValueError('ABI baseline must cover exactly the configured target registry')
     if not all(re.fullmatch(r'[0-9a-f]{64}', digest) for digest in baseline['sha256'].values()):

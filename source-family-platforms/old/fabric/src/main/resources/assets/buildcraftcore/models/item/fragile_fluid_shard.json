@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "buildcraftcore:items/fragile_fluid_shard_base",
+    "particle": "buildcraftcore:items/fragile_fluid_shard_base"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "buildcraftcore:has_fluid": 1
+      },
+      "model": "buildcraftcore:item/fragile_fluid_shard_filled"
+    }
+  ]
+}

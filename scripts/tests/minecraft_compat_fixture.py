@@ -267,7 +267,7 @@ public final class BCLog {
         return executed.stdout.strip()
 
 
-def parse_sources(java_roots: list[Path]) -> str:
+def parse_sources(java_roots: list[Path], release: int = 21) -> str:
     """Use javac's parser only; deliberately do not claim dependency/type resolution."""
     program = r'''
 import java.nio.file.*;
@@ -278,7 +278,7 @@ public final class SyntaxProbe {
     public static void main(String[] args) throws Exception {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("JDK compiler is required");
-        for (String directory : args) {
+        for (String directory : Arrays.copyOfRange(args, 1, args.length)) {
             List<Path> paths;
             try (var files = Files.walk(Path.of(directory))) {
                 paths = files.filter(p -> p.toString().endsWith(".java")).sorted().toList();
@@ -286,7 +286,7 @@ public final class SyntaxProbe {
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             try (var manager = compiler.getStandardFileManager(diagnostics, null, null)) {
                 var task = (JavacTask) compiler.getTask(null, manager, diagnostics,
-                    List.of("--release", "21", "-proc:none"), null, manager.getJavaFileObjectsFromPaths(paths));
+                    List.of("--release", args[0], "-proc:none"), null, manager.getJavaFileObjectsFromPaths(paths));
                 int units = 0;
                 for (var unit : task.parse()) units++;
                 long errors = diagnostics.getDiagnostics().stream()
@@ -306,7 +306,7 @@ public final class SyntaxProbe {
                                text=True, capture_output=True, timeout=30)
         if built.returncode:
             raise AssertionError(built.stdout + built.stderr)
-        parsed = subprocess.run(['java', '-Xmx1g', '-cp', str(root), 'SyntaxProbe', *map(str, java_roots)],
+        parsed = subprocess.run(['java', '-Xmx1g', '-cp', str(root), 'SyntaxProbe', str(release), *map(str, java_roots)],
                                 text=True, capture_output=True, timeout=60)
         if parsed.returncode:
             raise AssertionError(parsed.stdout + parsed.stderr)

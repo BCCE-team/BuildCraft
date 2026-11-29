@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "buildcraft-fabric-gametest",
+  "version": "1.0.0",
+  "name": "BuildCraft Fabric legacy smoke tests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "buildcraft.gametest.FabricLegacySmokeTests"
+    ]
+  },
+  "depends": {
+    "buildcraftlib": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

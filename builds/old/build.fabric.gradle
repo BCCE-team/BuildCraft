@@ -1,0 +1,11 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'eclipse'
+    id 'maven-publish'
+    // Some 1.20.1 mod dependencies were built with Loom 1.8 or newer.
+    id 'fabric-loom' version '1.8.13'
+}
+
+ext.bcBuildGeneration = 'old'
+apply from: new File(rootProject.file('../..').canonicalFile, 'build-logic/loaders/fabric-target.gradle')

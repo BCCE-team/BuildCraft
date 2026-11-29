@@ -25,8 +25,8 @@ $Targets = @{
 
 $Config = $Targets[$Version]
 if ($Loader -eq "fabric") {
-    if ($Version -notin @("1.21.1", "1.21.11", "26.1.2", "26.2", "26.3")) { throw "Fabric is supported on Minecraft 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3" }
-    $Config = @{ Generation = $(if ($Version -in @("1.21.1", "1.21.11")) { "1.21.X" } else { "26.X" }); Target = "$Version-fabric" }
+    if ($Version -notin @("1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3")) { throw "Fabric is supported on Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3" }
+    $Config = @{ Generation = $(if ($Version -eq "1.20.1") { "old" } elseif ($Version -in @("1.21.1", "1.21.11")) { "1.21.X" } else { "26.X" }); Target = "$Version-fabric" }
 }
 $BuildRoot = Join-Path $RepositoryRoot "builds/$($Config.Generation)"
 $Task = ":$($Config.Target):runClient"

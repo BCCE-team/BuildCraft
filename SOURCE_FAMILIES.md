@@ -16,6 +16,7 @@ Current targets:
 
 - `1.19.2-forge`
 - `1.20.1-forge`
+- `1.20.1-fabric` (experimental; Gradle 8.10.2, Java 17, Loom 1.8.13)
 
 Build root: `builds/old`
 
@@ -30,6 +31,8 @@ Current targets:
 - `1.21.11-neoforge`
 
 - `1.21.11-fabric` (source port; compilation and runtime verification pending)
+
+The 1.20.1 Fabric port uses `source-family-platforms/old/fabric` and legacy NBT, recipe, rendering and networking adapters over the old gameplay family. The 1.20.1 Fabric protocol is separate from Forge until packet compatibility is verified.
 
 The 1.21.1 Fabric target uses the explicit `source-downports/1.21.X/1.21.1/fabric` layer over the modern family/platform sources; the older vanilla API comes from the existing 1.21.1 family downport.
 

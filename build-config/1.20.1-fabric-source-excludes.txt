@@ -1,0 +1,8 @@
+# Forge-only and incompatible source variants; native replacements in old/fabric.
+src/main/java/buildcraft/compat/forestry/ForestryListMatchHandler.java
+src/main/java/buildcraft/compat/forestry/pipe/ContainerPropolisPipe.java
+src/main/java/buildcraft/compat/forestry/pipe/ForestryPipes.java
+src/main/java/buildcraft/compat/forestry/pipe/PropolisFilterLogic.java
+src/main/java/buildcraft/compat/forestry/pipe/SlotPropolisPipe.java
+src/main/java/buildcraft/compat/forestry/pipe/client/GuiPropolisPipe.java
+src/main/resources/data/buildcraftcompat/recipes/pipe_item_propolis.json

@@ -2,6 +2,7 @@ import java.util.Properties
 
 pluginManagement {
     repositories {
+        maven("https://maven.fabricmc.net/") { name = "FabricMC" }
         mavenCentral()
         gradlePluginPortal()
         maven("https://maven.kikugie.dev/releases") { name = "KikuGie Releases" }

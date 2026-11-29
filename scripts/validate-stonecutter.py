@@ -211,7 +211,7 @@ def validate_build_root(generation: str, build_root: Path, targets: list[str], p
             if "id 'net.neoforged.moddev'" not in wrapper_text:
                 fail("NeoForge build must resolve ModDevGradle in its build-root shim")
         elif loader == "fabric":
-            if not any(token in wrapper_text for token in ("id 'net.fabricmc.fabric-loom'", "id 'net.fabricmc.fabric-loom-remap'")):
+            if not any(token in wrapper_text for token in ("id 'net.fabricmc.fabric-loom'", "id 'net.fabricmc.fabric-loom-remap'", "id 'fabric-loom'")):
                 fail("Fabric build must resolve Loom from its build-root shim")
             if "accessWidenerPath" not in adapter_text or "fabricApi" not in adapter_text:
                 fail("Fabric adapter must load native access widener and enable Fabric GameTests")
@@ -246,7 +246,7 @@ def validate_build_root(generation: str, build_root: Path, targets: list[str], p
             fabric = json.loads(metadata.read_text(encoding="utf-8").replace("${version}", "1.0.0"))
             if fabric.get("id") != "buildcraftlib" or fabric.get("accessWidener") != "buildcraft.accesswidener":
                 fail(f"{target}: invalid Fabric loader entrypoint/access widener")
-            if "net.fabricmc.fabric-loom" not in (build_root / "build.fabric.gradle").read_text(encoding="utf-8"):
+            if "fabric-loom" not in (build_root / "build.fabric.gradle").read_text(encoding="utf-8"):
                 fail(f"{target}: missing Fabric plugin")
 
         placeholders = resource_placeholders(target, props)

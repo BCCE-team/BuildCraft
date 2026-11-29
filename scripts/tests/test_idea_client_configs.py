@@ -54,9 +54,9 @@ class IdeaClientConfigTests(unittest.TestCase):
                 self.assertTrue((ROOT / "run-client.ps1").is_file())
 
     def test_gradle_daemon_jvm_criteria_match_each_generation(self):
-        # Both Gradle 8.8 (preview) and 9.8.1 use the same filename.
+        # Both Gradle 8.10.2 and 9.8.1 use the same filename.
         configurations = (
-            ("old", "8.8", 17),
+            ("old", "8.10.2", 17),
             ("1.21.X", "9.8.1", 25),
             ("26.X", "9.8.1", 25),
         )
@@ -67,6 +67,16 @@ class IdeaClientConfigTests(unittest.TestCase):
                 self.assertIn(f"gradle-{gradle_version}-bin.zip", wrapper)
                 criteria = (build_root / "gradle/gradle-daemon-jvm.properties").read_text(encoding="utf-8")
                 self.assertEqual(criteria, f"toolchainVersion={java_major}\n")
+
+    def test_legacy_fabric_loom_supports_dependency_metadata(self):
+        build_root = ROOT / "builds/old"
+        # Loom 1.6 rejected the metadata from a dependency built with 1.8.0-alpha.16.
+        self.assertIn("id 'fabric-loom' version '1.8.13'",
+                      (build_root / "build.fabric.gradle").read_text())
+        self.assertIn("gradle-8.10.2-bin.zip",
+                      (build_root / "gradle/wrapper/gradle-wrapper.properties").read_text())
+        self.assertIn("id 'net.minecraftforge.gradle' version '[6.0,6.2)'",
+                      (build_root / "build.forge.gradle").read_text())
 
     def test_shell_client_uses_correct_loader_for_duplicate_versions(self):
         configs = self.generator.client_configs(self.props)
