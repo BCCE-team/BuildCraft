@@ -242,10 +242,14 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
         }
 
         if (!invSnapshotIn.getStackInSlot(0).isEmpty() && invSnapshotOut.getStackInSlot(0).isEmpty() && isValid) {
-            if (!scanning) {
-                snapshotType = ItemSnapshot.EnumItemSnapshotType.getFromStack(
-                    invSnapshotIn.getStackInSlot(0)
-                ).snapshotType;
+            EnumSnapshotType requestedType = ItemSnapshot.EnumItemSnapshotType.getFromStack(
+                invSnapshotIn.getStackInSlot(0)
+            ).snapshotType;
+            if (!scanning || boxIterator == null || templateScannedBlocks == null || blueprintScannedData == null
+                    || snapshotType != requestedType) {
+                resetScanState();
+                snapshotType = requestedType;
+                deltaProgress.setValue(0);
                 // Snapshot validates its allocation, but the UI progress estimate must
                 // independently avoid int overflow for extreme bounding boxes.
                 double volume = (double) Math.max(0, box.size().getX())
@@ -254,11 +258,12 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
                 int size = (int) Math.max(1.0D, Math.min(Integer.MAX_VALUE - 10.0D, estimatedTicks));
                 deltaProgress.addDelta(0, size, 1);
                 deltaProgress.addDelta(size, size + 10, -1);
-                blueprintScannedPalette.clear();
                 scanning = true;
             }
-        } else {
+        } else if (scanning) {
             scanning = false;
+            resetScanState();
+            deltaProgress.setValue(0);
         }
 
         if (scanning) {
@@ -290,7 +295,8 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
 
     private BlockPos scanSingleBlock() {
         BlockPos size = box.size();
-        if (templateScannedBlocks == null || blueprintScannedData == null) {
+        if (boxIterator == null || templateScannedBlocks == null || blueprintScannedData == null) {
+            resetScanState();
             boxIterator = new BoxIterator(box, EnumAxisOrder.XZY.getMinToMaxOrder(), true);
             templateScannedBlocks = new BitSet(Snapshot.getDataSize(size));
             blueprintScannedData = new int[Snapshot.getDataSize(size)];
@@ -320,6 +326,15 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
             boxIterator = null;
         }
         return levelScanPos;
+    }
+
+    /** Scan buffers and their iterator form one unit; none may survive an abandoned scan. */
+    private void resetScanState() {
+        templateScannedBlocks = null;
+        blueprintScannedData = null;
+        blueprintScannedPalette.clear();
+        blueprintScannedEntities.clear();
+        boxIterator = null;
     }
 
     private ISchematicBlock readSchematicBlock(BlockPos levelScanPos) {
@@ -378,20 +393,19 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
         );
         try {
             // Persist BEFORE consuming the blank blueprint or creating the output item.
-            // Disk failures leave the scan and all input items intact for a later retry.
+            // Disk failures leave all input items intact for a later retry.
             SnapshotCreationPersistence.persist(level, snapshot, header);
         } catch (IllegalStateException failure) {
             BCLog.logger.warn("Cannot save Architect Table blueprint at " + worldPosition, failure);
+            resetScanState();
+            deltaProgress.setValue(0);
             return;
         }
         ItemStack stackIn = invSnapshotIn.getStackInSlot(0).copy();
         stackIn.shrink(1);
         invSnapshotIn.setStackInSlot(0, stackIn.isEmpty() ? ItemStack.EMPTY : stackIn);
         invSnapshotOut.setStackInSlot(0, ItemSnapshot.getUsed(snapshotType, header));
-        templateScannedBlocks = null;
-        blueprintScannedData = null;
-        blueprintScannedEntities.clear();
-        boxIterator = null;
+        resetScanState();
         sendNetworkUpdate(NET_RENDER_DATA);
         AdvancementUtil.unlockAdvancement(getOwner().getId(), ADVANCEMENT);
     }
@@ -451,10 +465,9 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
 		super.load(nbt);
         box.initialize(nbt.getCompound("box"));
         markerBox = nbt.getBoolean("markerBox");
-        if (nbt.contains("iter")) {
-            boxIterator = BoxIterator.readFromNbt(nbt.getCompound("iter"));
-        }
-        scanning = nbt.getBoolean("scanning");
+        // The scan buffers are not persisted, so an old iterator cannot safely resume them.
+        resetScanState();
+        scanning = false;
         snapshotType = NBTUtilBC.readEnum(nbt.get("snapshotType"), EnumSnapshotType.class);
         isValid = nbt.getBoolean("isValid");
         name = nbt.getString("name");
