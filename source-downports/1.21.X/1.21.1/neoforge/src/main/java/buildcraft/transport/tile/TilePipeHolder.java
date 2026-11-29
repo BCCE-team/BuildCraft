@@ -138,6 +138,8 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
     public final WireManager wireManager = new WireManager(this);
     public final PipeEventBus eventBus = new PipeEventBus();
+    private NeighbourCapabilityLookup[] neighbourCapabilities;
+
     private final Map<Direction, PluggableHolder> pluggables = new EnumMap<>(Direction.class);
     private Pipe pipe = Pipe.EMPTY;
     private boolean physicsMassInitialized;
@@ -338,25 +340,33 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
 	@Override
 	public void setRemoved() {
+        neighbourCapabilities = null;
         if (pipe != Pipe.EMPTY) pipe.onChunkUnloaded();
 		super.setRemoved();
-		eventBus.fireEvent(new PipeEventTileState.Invalidate(this));
+		if (eventBus.hasHandlers(PipeEventTileState.Invalidate.class)) {
+            eventBus.fireEvent(new PipeEventTileState.Invalidate(this));
+        }
 		wireManager.invalidate();
 	}
 
 	@Override
     public void clearRemoved() {
         super.clearRemoved();
-        eventBus.fireEvent(new PipeEventTileState.Validate(this));
+        if (eventBus.hasHandlers(PipeEventTileState.Validate.class)) {
+            eventBus.fireEvent(new PipeEventTileState.Validate(this));
+        }
         wireManager.validate();
         if (pipe != Pipe.EMPTY) pipe.onLoad();
     }
 
     @Override
     public void onChunkUnloaded() {
+        neighbourCapabilities = null;
         super.onChunkUnloaded();
         if (pipe != Pipe.EMPTY) pipe.onChunkUnloaded();
-        eventBus.fireEvent(new PipeEventTileState.ChunkUnload(this));
+        if (eventBus.hasHandlers(PipeEventTileState.ChunkUnload.class)) {
+            eventBus.fireEvent(new PipeEventTileState.ChunkUnload(this));
+        }
     }
 
     @Override
@@ -750,43 +760,19 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             }
             Direction targetSide = side.getOpposite();
             BlockPos neighbourPos = worldPosition.relative(side);
-            BlockEntity neighbour = level.getBlockEntity(neighbourPos);
-
-            // NeoForge 1.21.11 standard transfer capabilities are position based and may exist without a
-            // BlockEntity. Adapt them before falling back to BuildCraft/legacy capability lookups.
-            if (capability == CapUtil.CAP_ITEMS) {
-                @SuppressWarnings("unchecked")
-                T value = (T) CapUtil.getItemHandler(level, neighbourPos, targetSide);
-                return value;
-            }
-            if (capability == CapUtil.CAP_FLUIDS) {
-                if (neighbour != null) {
-                    T transformed = CompatCapTransfromer.INSTANCE
-                        .getCap(neighbour, capability, targetSide)
-                        .orElse(null);
-                    if (transformed != null) {
-                        return transformed;
-                    }
+            NeighbourCapabilityLookup lookup;
+            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                    && serverLevel.getServer().isSameThread() && !isRemoved()) {
+                if (neighbourCapabilities == null) neighbourCapabilities = new NeighbourCapabilityLookup[6];
+                lookup = neighbourCapabilities[side.ordinal()];
+                if (lookup == null || !lookup.matches(level)) {
+                    lookup = new NeighbourCapabilityLookup(level, neighbourPos, targetSide);
+                    neighbourCapabilities[side.ordinal()] = lookup;
                 }
-                @SuppressWarnings("unchecked")
-                T value = (T) CapUtil.getFluidHandler(level, neighbourPos, targetSide);
-                return value;
+            } else {
+                lookup = new NeighbourCapabilityLookup(level, neighbourPos, targetSide);
             }
-            if (capability == CapUtil.CAP_FE) {
-                @SuppressWarnings("unchecked")
-                T value = (T) CapUtil.getEnergyStorage(level, neighbourPos, targetSide);
-                return value;
-            }
-
-            if (neighbour != null) {
-                T transformed = CompatCapTransfromer.INSTANCE
-                    .getCap(neighbour, capability, targetSide)
-                    .orElse(null);
-                if (transformed != null) {
-                    return transformed;
-                }
-            }
-            return level.getCapability(capability, neighbourPos, targetSide);
+            return lookup.get(capability);
         }
         return null;
     }
@@ -828,6 +814,12 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     public boolean fireEvent(PipeEvent event) {
         return eventBus.fireEvent(event);
     }
+
+    @Override
+    public boolean hasEventHandlers(Class<? extends PipeEvent> eventClass) {
+        return eventBus.hasHandlers(eventClass);
+    }
+
 
     @Override
     public int getRedstoneInput(Direction side) {

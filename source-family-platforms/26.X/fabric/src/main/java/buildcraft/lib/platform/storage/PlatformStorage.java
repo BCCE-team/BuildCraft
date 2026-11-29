@@ -20,6 +20,9 @@ import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
+import net.fabricmc.fabric.api.lookup.v1.block.BlockApiCache;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
@@ -41,6 +44,60 @@ public final class PlatformStorage {
 
     private PlatformStorage() {}
 
+    /** Bound lookup used by pipes. Fabric invalidates its cached provider/BE; storage results stay live. */
+    public static final class NeighbourLookup {
+        private final Level level;
+        private final BlockPos pos;
+        private BlockApiCache<Storage<ItemVariant>, Direction> items;
+        private BlockApiCache<Storage<net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant>, Direction> fluids;
+        private BlockApiCache<team.reborn.energy.api.EnergyStorage, Direction> energy;
+
+        public NeighbourLookup(Level level, BlockPos pos) {
+            this.level = level;
+            this.pos = pos;
+        }
+
+        public boolean matches(Level level) { return this.level == level; }
+
+        private boolean canCache() {
+            return level instanceof ServerLevel server && server.getServer().isSameThread();
+        }
+
+        private BlockApiCache<Storage<ItemVariant>, Direction> itemCache() {
+            if (items == null) items = BlockApiCache.create(
+                net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED, (ServerLevel) level, pos);
+            return items;
+        }
+
+        public BlockEntity blockEntity() {
+            if (!valid(level, pos)) return null;
+            return canCache() ? itemCache().getBlockEntity() : level.getBlockEntity(pos);
+        }
+
+        public ItemStorage items(Direction face) {
+            if (!valid(level, pos)) return null;
+            return canCache() ? wrapItems(itemCache().find(face)) : PlatformStorage.items(level, pos, face);
+        }
+
+        public FluidStorage<FluidVolume> fluids(Direction face) {
+            if (!valid(level, pos)) return null;
+            if (!canCache()) return PlatformStorage.fluids(level, pos, face);
+            if (fluids == null) fluids = BlockApiCache.create(
+                net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.SIDED, (ServerLevel) level, pos);
+            var nativeStorage = fluids.find(face);
+            return nativeStorage == null ? null : new FabricFluids(nativeStorage, level.registryAccess());
+        }
+
+        public EnergyStorage energy(Direction face) {
+            if (!valid(level, pos)) return null;
+            if (!canCache()) return PlatformStorage.energy(level, pos, face);
+            if (energy == null) energy = BlockApiCache.create(
+                team.reborn.energy.api.EnergyStorage.SIDED, (ServerLevel) level, pos);
+            var nativeStorage = energy.find(face);
+            return nativeStorage == null ? null : new FabricEnergy(nativeStorage);
+        }
+    }
+
     @Nullable
     public static ItemStorage localInventory(@Nullable Container inventory) {
         return inventory == null ? null : new ContainerItems(inventory);
@@ -51,6 +108,10 @@ public final class PlatformStorage {
         if (!valid(level, pos)) return null;
         Storage<ItemVariant> nativeStorage = net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.find(
             level, pos, level.getBlockState(pos), level.getBlockEntity(pos), face);
+        return wrapItems(nativeStorage);
+    }
+
+    private static ItemStorage wrapItems(Storage<ItemVariant> nativeStorage) {
         if (nativeStorage == null) return null;
         if (nativeStorage instanceof SlottedStorage<?> raw) {
             @SuppressWarnings("unchecked")

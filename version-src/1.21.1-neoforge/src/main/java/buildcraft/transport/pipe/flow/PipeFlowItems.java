@@ -702,7 +702,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         item.colour = reachCenter.colour;
         PipeItemTransitRuntime.Result centreEvent = fireTransit(ItemTransitPhase.CENTER, item, null);
         if (finishControlledEvent(item, centreEvent)) return;
-        Direction requestedRoute = centreEvent.redirected();
+        Direction requestedRoute = centreEvent == null ? null : centreEvent.redirected();
 
         PipeEventItem.SideCheck sideCheck = new PipeEventItem.SideCheck(
             holder, this, item.colour, reachCenter.from, item.stack
@@ -752,11 +752,12 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             if (itemEntry.stack.isEmpty()) {
                 continue;
             }
-            PipeEventItem.ModifySpeed modifySpeed = new PipeEventItem.ModifySpeed(holder, this, itemEntry, item.speed);
+            PipeEventItem.ModifySpeed modifySpeed = holder.hasEventHandlers(PipeEventItem.ModifySpeed.class)
+                ? new PipeEventItem.ModifySpeed(holder, this, itemEntry, item.speed) : null;
 
             final double newSpeed;
 
-            if (holder.fireEvent(modifySpeed)) {
+            if (modifySpeed != null && holder.fireEvent(modifySpeed)) {
                 double target = modifySpeed.targetSpeed;
                 double maxDelta = modifySpeed.maxSpeedChange;
                 if (item.speed < target) {
@@ -799,7 +800,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             PipeItemTransitRuntime.Result routeEvent = fireTransit(ItemTransitPhase.ROUTING, routeItem,
                 destinations.isEmpty() ? null : destinations.get(0));
             if (finishControlledEvent(routeItem, routeEvent)) continue;
-            if (routeEvent.redirected() != null) destinations = List.of(routeEvent.redirected());
+            if (routeEvent != null && routeEvent.redirected() != null) destinations = List.of(routeEvent.redirected());
             if (destinations.size() == 0) {
                 if (!dropItem(routeItem.stack, null, item.side.getOpposite(), routeItem.speed)) holdAtCentre(routeItem, 20);
             } else {
@@ -904,11 +905,13 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         }
         int moved = Math.max(0, beforeTransferCount - excess.getCount());
         if (moved > 0 && pipe instanceof Pipe runtimePipe) {
-            ItemStack transferred = item.stack.copy();
-            transferred.setCount(moved);
-            PipeItemTransitRuntime.fire(runtimePipe, ItemTransitPhase.TRANSFERRED,
-                transferred, new ItemTransitData(Optional.ofNullable(item.colour), item.speed),
-                item.side.getOpposite(), item.side, item.apiTransitId, item.apiTransitPayload);
+            if (runtimePipe.hasItemTransitListeners()) {
+                ItemStack transferred = item.stack.copy();
+                transferred.setCount(moved);
+                PipeItemTransitRuntime.fire(runtimePipe, ItemTransitPhase.TRANSFERRED,
+                    transferred, new ItemTransitData(Optional.ofNullable(item.colour), item.speed),
+                    item.side.getOpposite(), item.side, item.apiTransitId, item.apiTransitPayload);
+            }
             if (!excess.isEmpty()) item.apiTransitId = UUID.randomUUID();
         }
         if (excess.isEmpty()) {
@@ -946,11 +949,13 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
 
     private ItemStack fireEventEjectIntoPipe(IFlowItems oFlow, Direction to, ItemStack before, ItemStack excess) {
         IPipeHolder holder = this.pipe.getHolder();
+        if (!holder.hasEventHandlers(PipeEventItem.Ejected.IntoPipe.class)) return excess;
         return fireEventEjected(holder, new PipeEventItem.Ejected.IntoPipe(holder, this, before, excess, to, oFlow));
     }
 
     private ItemStack fireEventEjectIntoTile(BlockEntity tile, Direction to, ItemStack before, ItemStack excess) {
         IPipeHolder holder = this.pipe.getHolder();
+        if (!holder.hasEventHandlers(PipeEventItem.Ejected.IntoTile.class)) return excess;
         return fireEventEjected(holder, new PipeEventItem.Ejected.IntoTile(holder, this, before, excess, to, tile));
     }
 
@@ -978,13 +983,14 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         ent.setDeltaMovement(motion.getStepX() * speed,
         		motion.getStepY() * speed,
         		motion.getStepZ() * speed);
-        PipeEventItem.Drop drop = new PipeEventItem.Drop(holder, this, ent);
-        holder.fireEvent(drop);
+        if (holder.hasEventHandlers(PipeEventItem.Drop.class)) {
+            holder.fireEvent(new PipeEventItem.Drop(holder, this, ent));
+        }
         if (ent.getItem().isEmpty()) return true;
         if (ent.isRemoved()) return false;
 
         if (!world.addFreshEntity(ent)) return false;
-        if (pipe instanceof Pipe runtimePipe) {
+        if (pipe instanceof Pipe runtimePipe && runtimePipe.hasItemTransitListeners()) {
             PipeItemTransitRuntime.fire(runtimePipe, ItemTransitPhase.EJECTED,
                 ent.getItem(), new ItemTransitData(Optional.empty(), Math.max(0.0, speed)),
                 side, motion, null);
@@ -1172,7 +1178,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             item.tried.add(from);
         }
 
-        if (pipe instanceof Pipe runtimePipe) {
+        if (pipe instanceof Pipe runtimePipe && runtimePipe.hasItemTransitListeners()) {
             PipeItemTransitRuntime.Result entered = PipeItemTransitRuntime.fire(runtimePipe, ItemTransitPhase.ENTER,
                 item.stack, new ItemTransitData(Optional.ofNullable(item.colour), item.speed),
                 from, null, item.apiTransitId, item.apiTransitPayload);
@@ -1192,10 +1198,9 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
 
     private PipeItemTransitRuntime.Result fireTransit(ItemTransitPhase phase, TravellingItem item,
                                                         Direction outgoing) {
+        // No listeners: preserve the owned stack and metadata in place, without constructing a context or Result.
+        if (!(pipe instanceof Pipe runtimePipe) || !runtimePipe.hasItemTransitListeners()) return null;
         ItemTransitData metadata = new ItemTransitData(Optional.ofNullable(item.colour), item.speed);
-        if (!(pipe instanceof Pipe runtimePipe)) {
-            return new PipeItemTransitRuntime.Result(item.stack, metadata, item.apiTransitId, null, 0, null, item.apiTransitPayload);
-        }
         PipeItemTransitRuntime.Result action = PipeItemTransitRuntime.fire(runtimePipe, phase,
             item.stack, metadata, item.side, outgoing, item.apiTransitId, item.apiTransitPayload);
         item.stack = action.stack();
@@ -1208,6 +1213,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
 
     private boolean finishControlledEvent(TravellingItem item, PipeItemTransitRuntime.Result action) {
         if (item.stack.isEmpty()) return true;
+        if (action == null) return false;
         if (action.eject() != null) {
             if (!dropItem(item.stack, action.eject(), action.eject(), item.speed)) holdAtCentre(item, 20);
             return true;

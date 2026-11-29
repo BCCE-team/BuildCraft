@@ -36,7 +36,9 @@ public class PipeEventBus {
     private static final Map<Class<?>, List<Handler>> allHandlers = new HashMap<>();
 
     private final List<LocalHandler> currentHandlers = new ArrayList<>();
-    private final Map<Class<?>, Boolean> eventPresence = new HashMap<>();
+    // Immutable, priority-ordered dispatch snapshots, including negative lookups.
+    private static final LocalHandler[] NO_HANDLERS = new LocalHandler[0];
+    private final Map<Class<?>, LocalHandler[]> eventHandlers = new HashMap<>();
 
     private static List<LocalHandler> getAndBindHandlers(Object obj) {
         Class<?> cls = obj instanceof Class ? (Class<?>) obj : obj.getClass();
@@ -149,7 +151,7 @@ public class PipeEventBus {
         }
         currentHandlers.addAll(getAndBindHandlers(obj));
         Collections.sort(currentHandlers);
-        eventPresence.clear();
+        eventHandlers.clear();
     }
 
     public void unregisterHandler(Object obj) {
@@ -158,21 +160,32 @@ public class PipeEventBus {
         }
 
         currentHandlers.removeIf(next -> next.target == obj);
-        eventPresence.clear();
+        eventHandlers.clear();
     }
 
-    /** Sends this event to all of the registered handlers.
-     * 
-     * @return True if at least 1 event handler was called, 0 if no handlers were called. */
+    private LocalHandler[] handlersFor(Class<?> eventClass) {
+        if (currentHandlers.isEmpty()) return NO_HANDLERS;
+        LocalHandler[] cached = eventHandlers.get(eventClass);
+        if (cached != null) return cached;
+        List<LocalHandler> matching = new ArrayList<>();
+        for (LocalHandler handler : currentHandlers) {
+            if (handler.classHandled.isAssignableFrom(eventClass)) matching.add(handler);
+        }
+        cached = matching.isEmpty() ? NO_HANDLERS : matching.toArray(LocalHandler[]::new);
+        eventHandlers.put(eventClass, cached);
+        return cached;
+    }
+
+    /** A class test, not a cancellation test: inherited handlers are included. */
+    public boolean hasHandlers(Class<? extends PipeEvent> eventClass) {
+        return handlersFor(eventClass).length != 0;
+    }
+
+    /** Sends this event to the matching registered handlers in priority order.
+     * @return true if at least one handler was called. */
     public boolean fireEvent(PipeEvent event) {
-        Class<?> eventClass = event.getClass();
-        boolean present = eventPresence.computeIfAbsent(eventClass, cls -> {
-            for (LocalHandler handler : currentHandlers) {
-                if (handler.classHandled.isAssignableFrom(cls)) return true;
-            }
-            return false;
-        });
-        if (!present) return false;
+        LocalHandler[] handlers = handlersFor(event.getClass());
+        if (handlers.length == 0) return false;
 
         boolean handled = false;
         if (DEBUG) {
@@ -182,8 +195,9 @@ public class PipeEventBus {
                     + "(error = " + error + ")");
             }
         }
-        for (LocalHandler handler : currentHandlers) {
-            handled |= handler.handleEvent(event);
+        // Mutations during dispatch affect subsequent events, not this snapshot.
+        for (LocalHandler handler : handlers) {
+            handled |= handler.invokeMatchingEvent(event);
             if (DEBUG) {
                 String error = event.checkStateForErrors();
                 if (error != null) {
@@ -239,19 +253,17 @@ public class PipeEventBus {
         }
 
         public boolean handleEvent(PipeEvent event) {
-            if (!receiveCanceled && event.isCanceled()) {
-                return false;
-            }
+            return classHandled.isAssignableFrom(event.getClass()) && invokeMatchingEvent(event);
+        }
 
-            if (classHandled.isAssignableFrom(event.getClass())) {
-                try {
-                    handle.invoke(event);
-                    return true;
-                } catch (Throwable e) {
-                    throw new IllegalStateException(e);
-                }
+        private boolean invokeMatchingEvent(PipeEvent event) {
+            if (!receiveCanceled && event.isCanceled()) return false;
+            try {
+                handle.invoke(event);
+                return true;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
             }
-            return false;
         }
 
         @Override

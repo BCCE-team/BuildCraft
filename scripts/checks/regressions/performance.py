@@ -517,9 +517,11 @@ require(
 )
 require(
     "source-shared/src/main/java/buildcraft/transport/pipe/PipeEventBus.java",
-    "eventPresence",
-    "computeIfAbsent(eventClass",
-    "if (!present) return false",
+    "Map<Class<?>, LocalHandler[]> eventHandlers",
+    "eventHandlers.get(eventClass)",
+    "if (handlers.length == 0) return false",
+    "handler.invokeMatchingEvent(event)",
+    "eventHandlers.clear()",
 )
 for rel in (
     "version-src/1.19.2-forge/src/main/java/buildcraft/transport/block/BlockPipeHolder.java",

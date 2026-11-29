@@ -28,6 +28,10 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 public enum CompatCapTransfromer {
     INSTANCE;
 
+    public boolean hasFluidAdapters() {
+        return !fluidCapRegistry.isEmpty() || !fluidCapFallbacks.isEmpty();
+    }
+
 //? if mc_26_x && (>=26.3) {
     private final Map<Class<?>, BiFunction<Object, Direction, ResourceHandler<FluidResource>>> fluidCapRegistry = new HashMap<>();
     private final List<BiFunction<Object, Direction, ResourceHandler<FluidResource>>> fluidCapFallbacks = new ArrayList<>();

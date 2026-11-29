@@ -20,6 +20,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 public enum CompatCapTransfromer {
     INSTANCE;
 
+    public boolean hasFluidAdapters() {
+        return !registered.isEmpty() || !fallbacks.isEmpty();
+    }
+
     private final Map<Class<?>, BiFunction<Object, Direction, IFluidHandler>> registered = new HashMap<>();
     private final List<BiFunction<Object, Direction, IFluidHandler>> fallbacks = new ArrayList<>();
 

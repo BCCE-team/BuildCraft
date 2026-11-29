@@ -130,6 +130,8 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
     public final WireManager wireManager = new WireManager(this);
     public final PipeEventBus eventBus = new PipeEventBus();
+    private EnumMap<Direction, NeighbourCapabilityLookup> neighbourCapabilities;
+
     private final Map<Direction, PluggableHolder> pluggables = new EnumMap<>(Direction.class);
     private Pipe pipe = Pipe.EMPTY;
     private boolean scheduleRenderUpdate = true;
@@ -273,25 +275,33 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
 	@Override
 	public void setRemoved() {
+        neighbourCapabilities = null;
         if (pipe != Pipe.EMPTY) pipe.onChunkUnloaded();
 		super.setRemoved();
-		eventBus.fireEvent(new PipeEventTileState.Invalidate(this));
+		if (eventBus.hasHandlers(PipeEventTileState.Invalidate.class)) {
+            eventBus.fireEvent(new PipeEventTileState.Invalidate(this));
+        }
 		wireManager.invalidate();
 	}
 
 	@Override
     public void clearRemoved() {
         super.clearRemoved();
-        eventBus.fireEvent(new PipeEventTileState.Validate(this));
+        if (eventBus.hasHandlers(PipeEventTileState.Validate.class)) {
+            eventBus.fireEvent(new PipeEventTileState.Validate(this));
+        }
         wireManager.validate();
         if (pipe != Pipe.EMPTY) pipe.onLoad();
     }
 
     @Override
     public void onChunkUnloaded() {
+        neighbourCapabilities = null;
         super.onChunkUnloaded();
         if (pipe != Pipe.EMPTY) pipe.onChunkUnloaded();
-        eventBus.fireEvent(new PipeEventTileState.ChunkUnload(this));
+        if (eventBus.hasHandlers(PipeEventTileState.ChunkUnload.class)) {
+            eventBus.fireEvent(new PipeEventTileState.ChunkUnload(this));
+        }
     }
 
     @Override
@@ -305,6 +315,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     
     @Override
 	public void neighbourBlockChanged(BlockState state, BlockPos neighbor, boolean harvest) {
+        neighbourCapabilities = null;
         if (level.isClientSide()) {
             return;
         }
@@ -315,6 +326,8 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
 	@Override
     public void onNeighbourBlockChanged(BlockState state, BlockPos neighbour) {
+        super.onNeighbourBlockChanged(state, neighbour);
+        neighbourCapabilities = null;
 
     }
     
@@ -624,10 +637,20 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
                 }
             }
             BlockEntity neighbour = getNeighbourTile(side);
-            if (neighbour != null) {
-                //return neighbour.getCapability(capability, side.getOpposite());
-            	return CompatCapTransfromer.INSTANCE.getCap(neighbour, capability, side.getOpposite());
+            if (neighbour != null && !neighbour.isRemoved()) {
+                if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel)
+                        || !serverLevel.getServer().isSameThread() || isRemoved()) {
+                    return CompatCapTransfromer.INSTANCE.getCap(neighbour, capability, side.getOpposite());
+                }
+                if (neighbourCapabilities == null) neighbourCapabilities = new EnumMap<>(Direction.class);
+                NeighbourCapabilityLookup lookup = neighbourCapabilities.get(side);
+                if (lookup == null || !lookup.matches(neighbour)) {
+                    lookup = new NeighbourCapabilityLookup(neighbour, side.getOpposite());
+                    neighbourCapabilities.put(side, lookup);
+                }
+                return lookup.get(capability);
             }
+            if (neighbourCapabilities != null) neighbourCapabilities.remove(side);
         }
         return LazyOptional.empty();
     }
@@ -669,6 +692,12 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     public boolean fireEvent(PipeEvent event) {
         return eventBus.fireEvent(event);
     }
+
+    @Override
+    public boolean hasEventHandlers(Class<? extends PipeEvent> eventClass) {
+        return eventBus.hasHandlers(eventClass);
+    }
+
 
     @Override
     public int getRedstoneInput(Direction side) {

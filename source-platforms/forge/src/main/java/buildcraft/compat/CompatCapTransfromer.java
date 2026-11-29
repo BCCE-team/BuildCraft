@@ -16,6 +16,10 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 public enum CompatCapTransfromer {
     INSTANCE;
 
+    public boolean hasFluidAdapters() {
+        return !fluidCapRegistry.isEmpty() || !fluidCapFallbacks.isEmpty();
+    }
+
     private final Map<Class<?>, BiFunction<Object, Direction, IFluidHandler>> fluidCapRegistry = new HashMap<>();
     private final List<BiFunction<Object, Direction, IFluidHandler>> fluidCapFallbacks = new ArrayList<>();
 

@@ -30,6 +30,14 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 public final class PipeItemTransitRuntime {
     private PipeItemTransitRuntime() { }
 
+    /** Component lists are immutable for the lifetime of a Pipe. Called once during construction. */
+    public static boolean hasListeners(java.util.List<PipeComponent> components) {
+        for (PipeComponent component : components) {
+            if (component instanceof ItemTransitComponent) return true;
+        }
+        return false;
+    }
+
     public record Result(ItemStack stack, ItemTransitData transit, UUID id,
                          Direction redirected, int delay, Direction eject, ItemTransitPayload payload) {
         public Result {
@@ -53,11 +61,7 @@ public final class PipeItemTransitRuntime {
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(transit, "transit");
-        boolean hasListener = false;
-        for (PipeComponent component : pipe.components()) {
-            if (component instanceof ItemTransitComponent) { hasListener = true; break; }
-        }
-        if (!hasListener) return new Result(stack, transit, id, null, 0, null, payload);
+        if (!pipe.hasItemTransitListeners()) return new Result(stack, transit, id, null, 0, null, payload);
         Context context = new Context(pipe, phase, stack, transit, input, output, id, payload);
         try {
             for (PipeComponent component : pipe.components()) {

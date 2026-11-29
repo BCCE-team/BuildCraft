@@ -69,6 +69,28 @@ public final class CapUtil {
             ? provider.getCapability(cap, side) : null;
     }
 
+    /** Pipe-local cached lookup: retain the Fabric transaction and owned-capability fallback rules. */
+    @Nullable @SuppressWarnings("unchecked")
+    public static <T> T getNeighbourCapability(PlatformStorage.NeighbourLookup lookup,
+        BlockCapability<T, Direction> capability, Direction side) {
+        if (capability == CAP_ITEMS) {
+            var storage = lookup.items(side);
+            if (storage != null) return (T) StorageAdapters.toNativeItems(storage);
+            if (TransferJournal.active()) return null;
+        } else if (capability == CAP_FLUIDS) {
+            var storage = lookup.fluids(side);
+            if (storage != null) return (T) StorageAdapters.fromVolumeFluids(storage);
+            if (TransferJournal.active()) return null;
+        } else if (capability == CAP_FE) {
+            var storage = lookup.energy(side);
+            if (storage != null) return (T) StorageAdapters.toNativeEnergy(storage);
+            if (TransferJournal.active()) return null;
+        }
+        BlockEntity tile = lookup.blockEntity();
+        return tile instanceof IBCCapabilityProvider provider && !tile.isRemoved()
+            ? provider.getCapability(capability, side) : null;
+    }
+
     @Nullable @SuppressWarnings("unchecked")
     public static <T, C> T getCapability(Level level, BlockPos pos,
         BlockCapability<T, C> capability, C context) {

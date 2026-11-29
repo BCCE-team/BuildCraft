@@ -23,7 +23,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
-import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
@@ -191,7 +190,10 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
 
     private List<AABB> collisionBoxes = ImmutableList.of();
     private Vec3 collisionDrillPos;
-    private Vec3 lastCollisionBlocksDrillPos;
+    private static final long COLLISION_RECHECK_TICKS = 20L;
+    private BlockPos lastCollisionBlocksDrillBlock;
+    private boolean collisionBlocksCurrent;
+    private long nextCollisionBlocksCheckTick;
     private final Set<BlockPos> collisionBlockPoses = new HashSet<>();
 
 	private final BlockPositionSource blockPosSource = new BlockPositionSource(this.worldPosition);
@@ -793,7 +795,8 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         revisitPending = false;
         lastRevisitFruitless = false;
         pumpWantsPowerUntil = Long.MIN_VALUE;
-        lastCollisionBlocksDrillPos = null;
+        collisionBlocksCurrent = false;
+        lastCollisionBlocksDrillBlock = null;
         deniedBreakUntil.clear();
         BlockState state = level.getBlockState(worldPosition);
         if (state.getBlock() == BCBuildersBlocks.QUARRY.get() && frameBox.isInitialized()) {
@@ -833,22 +836,36 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     }
 
     private void updateCollisionBlocksIfNeeded() {
-        // The quarry itself performs one O(N) reconciliation per tick. Collision BlockEntities must
-        // never rebuild this map themselves, otherwise N children each doing O(N) work becomes O(N^2).
-        updateQuarryCollisionBlocks();
-        lastCollisionBlocksDrillPos = drillPos;
+        if (level == null || level.isClientSide) return;
+        // Collision block masks use integer coordinates, not the fractional drill position.
+        // Periodic reconciliation also repairs blocks removed or obstructed by external changes.
+        long now = level.getGameTime();
+        if (!isCollisionDrillBlockCurrent() || now >= nextCollisionBlocksCheckTick) {
+            reconcileCollisionBlocks(now);
+        }
     }
 
-    /**
-     * Rebuilds the collision mask only when the drill position changes. Collision block entities call
-     * shouldKeepCollisionBlock every tick, so rebuilding the complete X/Z/drill map from each child
-     * turns a large quarry into O(N^2) work.
-     */
+    private boolean isCollisionDrillBlockCurrent() {
+        if (!collisionBlocksCurrent) return false;
+        BlockPos last = lastCollisionBlocksDrillBlock;
+        if (drillPos == null || !frameBox.isInitialized()) return last == null;
+        return last != null && last.getX() == floorToBlock(drillPos.x)
+            && last.getY() == floorToBlock(drillPos.y)
+            && last.getZ() == floorToBlock(drillPos.z);
+    }
+
+    private void reconcileCollisionBlocks(long now) {
+        updateQuarryCollisionBlocks();
+        lastCollisionBlocksDrillBlock = drillPos == null || !frameBox.isInitialized() ? null
+            : new BlockPos(floorToBlock(drillPos.x), floorToBlock(drillPos.y), floorToBlock(drillPos.z));
+        collisionBlocksCurrent = true;
+        nextCollisionBlocksCheckTick = now + COLLISION_RECHECK_TICKS;
+    }
+
+    /** Collision children may validate before the quarry ticks, but must never rebuild the same mask repeatedly. */
     private void ensureCollisionBlocksCurrent() {
-        if (!Objects.equals(lastCollisionBlocksDrillPos, drillPos)) {
-            updateQuarryCollisionBlocks();
-            lastCollisionBlocksDrillPos = drillPos;
-        }
+        if (level == null || level.isClientSide) return;
+        if (!isCollisionDrillBlockCurrent()) reconcileCollisionBlocks(level.getGameTime());
     }
 
     private boolean mayStartBreakTask(BlockPos pos) {
@@ -1308,14 +1325,16 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     }
 
     private void clearQuarryCollisionBlocks() {
-        if (level == null || level.isClientSide || collisionBlockPoses.isEmpty()) {
-            return;
+        if (level == null || level.isClientSide) return;
+        if (!collisionBlockPoses.isEmpty() || lastCollisionBlocksDrillBlock != null) {
+            collisionBlocksCurrent = false;
+            lastCollisionBlocksDrillBlock = null;
         }
+        if (collisionBlockPoses.isEmpty()) return;
         for (BlockPos pos : new HashSet<>(collisionBlockPoses)) {
             removeCollisionBlock(pos);
         }
         collisionBlockPoses.clear();
-        lastCollisionBlocksDrillPos = null;
     }
 
     private void removeCollisionBlock(BlockPos pos) {
@@ -1377,6 +1396,8 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         setPlacedQuarryItem(ItemStackUtil.parseOptional(registries, bcData.readCompound("placedQuarryItem")));
         miningBox.initialize(bcData.readCompound("box"));
         frameBox.initialize(bcData.readCompound("frame"));
+        collisionBlocksCurrent = false;
+        lastCollisionBlocksDrillBlock = null;
         boxIterator = BoxIterator.readFromNbt(bcData.readCompound("boxIterator"));
         battery.deserializeNBT(registries, bcData.readCompound("battery"));
         pendingTaskPowerRefund = Math.max(0, bcData.readLong("pendingTaskPowerRefund"));

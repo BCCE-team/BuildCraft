@@ -50,6 +50,11 @@ public interface IPipeHolder extends IRedstoneStatementContainer {
     /** @return True if at least 1 handler received this event, false if not. */
     boolean fireEvent(PipeEvent event);
 
+    /** Custom holders may conservatively report true. */
+    default boolean hasEventHandlers(Class<? extends PipeEvent> eventClass) {
+        return true;
+    }
+
     void scheduleRenderUpdate();
 
     /** @param parts The parts that want to send a network update. */

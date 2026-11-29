@@ -140,6 +140,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     public final PipeBehaviour behaviour;
     public final PipeFlow flow;
     private final List<PipeComponent> apiComponents;
+    private final boolean itemTransitListeners;
     private final PipeComponentRuntime apiRuntime;
     private boolean apiEnvironmentActive;
     private boolean apiEnvironmentInvalidated;
@@ -158,6 +159,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         this.flow = definition.flowType.creator.createFlow(this);
         this.apiRuntime = createApiRuntime(null);
         this.apiComponents = apiRuntime.components();
+        this.itemTransitListeners = buildcraft.transport.api2.PipeItemTransitRuntime.hasListeners(apiComponents);
     }
     
     /**Only use for {@link IPipe#EMPTY}*/
@@ -168,6 +170,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 		this.flow = null;
         this.apiRuntime = null;
         this.apiComponents = List.of();
+        this.itemTransitListeners = false;
     }
 
     // read + write
@@ -185,6 +188,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             ? value.getAsByteArray() : null;
         this.apiRuntime = createApiRuntime(savedComponents);
         this.apiComponents = apiRuntime.components();
+        this.itemTransitListeners = buildcraft.transport.api2.PipeItemTransitRuntime.hasListeners(apiComponents);
 
         int connectionData = nbt.getInt("con");
         for (Direction face : Direction.values()) {
@@ -247,6 +251,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         this.flow = definition.flowType.creator.createFlow(this);
         this.apiRuntime = createApiRuntime(null);
         this.apiComponents = apiRuntime.components();
+        this.itemTransitListeners = buildcraft.transport.api2.PipeItemTransitRuntime.hasListeners(apiComponents);
         this.flow.readPayload(PipeFlow.NET_ID_FULL_STATE, buffer, BCNetworkSide.CLIENT);
         apiRuntime.readSync(buffer);
     }
@@ -478,7 +483,9 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
                     if (neighbourPipe != Pipe.EMPTY) {
                         neighbourPipe.markForUpdate();
                     }
-                    holder.fireEvent(new PipeEventConnectionChange(holder, face));
+                    if (holder.hasEventHandlers(PipeEventConnectionChange.class)) {
+                        holder.fireEvent(new PipeEventConnectionChange(holder, face));
+                    }
                     apiRuntime.connectionsChanged(new PipeConnectionChange(face,
                         oldType == null ? PipeEndpointKind.NONE
                             : oldType == ConnectedType.PIPE ? PipeEndpointKind.PIPE : PipeEndpointKind.BLOCK,
@@ -574,6 +581,10 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             if (attachment != null) result.put(side, attachment);
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    public boolean hasItemTransitListeners() {
+        return itemTransitListeners;
     }
 
     public List<PipeComponent> components() {

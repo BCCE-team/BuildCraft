@@ -117,6 +117,9 @@ public class Pipe implements PipeView {
     public int dirtied;
     public Pipe(Level level) { this.holder=new Holder(level); }
     public List<PipeComponent> components() { return registered; }
+    public boolean hasItemTransitListeners() {
+        return registered.stream().anyMatch(c -> c instanceof ItemTransitComponent);
+    }
     public Holder getHolder() { return holder; }
     public BlockPos position() { return new BlockPos(0,0,0); }
     public boolean isConnected(Direction side) { return side!=Direction.UP; }
@@ -188,7 +191,13 @@ public class Fixture {
         Pipe source=new Pipe(a), dest=new Pipe(b);
         PipeFlowItems receiver=new PipeFlowItems(); dest.flow=receiver;
         b.tile=new TilePipeHolder(dest);
+        UUID untouched = UUID.randomUUID();
+        var before = invoke(source,ItemTransitPhase.CENTER,5,untouched);
+        check(!source.hasItemTransitListeners() && before.stack().getCount()==5
+            && untouched.equals(before.id()) && before.delay()==0 && before.redirected()==null,
+            "no listeners preserve transit data");
         Listener listener=new Listener(); source.registered.add(listener); listener.target=b;
+        check(source.hasItemTransitListeners(), "listener presence");
 
         listener.action="replace";
         var r=invoke(source,ItemTransitPhase.CENTER,5,null);
@@ -281,7 +290,8 @@ class ItemTransitTest(unittest.TestCase):
             self.assertIsNotNone(src, target)
             text = src.read_text(encoding='utf-8')
             for fragment in ('ItemTransitPhase.CENTER','ItemTransitPhase.ROUTING','ItemTransitPhase.EXIT',
-                             'injectTransitStack(', 'apiTransferReceipts', 'finishControlledEvent('):
+                             'injectTransitStack(', 'apiTransferReceipts', 'finishControlledEvent(',
+                             '!runtimePipe.hasItemTransitListeners()) return null;', 'if (action == null) return false;'):
                 self.assertIn(fragment,text,f'{target}: {fragment}')
 
 
