@@ -603,6 +603,7 @@
   "itemGroup.buildcraft.main": "BuildCraft",
   "itemGroup.buildcraft.pipes": "BuildCraft Pipes",
   "itemGroup.buildcraft.plugs": "BuildCraft Pluggables",
+  "buildcraft.architect.save_failed": "Cannot save the blueprint at %s. Change a blueprint slot to retry.",
   "tile.architect.excavate": "Excavate: On",
   "tile.architect.noexcavate": "Excavate: Off",
   "tile.architect.norotate": "Rotate: Off",

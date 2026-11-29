@@ -105,6 +105,8 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
     private BoxIterator boxIterator;
     private boolean isValid = false;
     private boolean scanning = false;
+    // Runtime-only latch: changing either blueprint slot or reloading the tile permits a new attempt.
+    private boolean saveFailed;
     public String name = "<unnamed>";
     public final DeltaInt deltaProgress = deltaManager.addDelta(
         "progress",
@@ -143,6 +145,18 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
     
     public TileArchitectTable(BlockPos pos, BlockState state) {
 		super(BCBuildersBlocks.ARCHITECT_TILE_BC8.get(), pos, state);
+        invSnapshotIn.setCallback((handler, slot, before, after) -> {
+            if (!ItemStack.matches(before, after)) {
+                saveFailed = false;
+            }
+            itemManager.callback.onStackChange(handler, slot, before, after);
+        });
+        invSnapshotOut.setCallback((handler, slot, before, after) -> {
+            if (!ItemStack.matches(before, after)) {
+                saveFailed = false;
+            }
+            itemManager.callback.onStackChange(handler, slot, before, after);
+        });
 	}
 
     public static boolean canPlayerUseCreativeBlueprintMode(Player player) {
@@ -241,7 +255,8 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
             return;
         }
 
-        if (!invSnapshotIn.getStackInSlot(0).isEmpty() && invSnapshotOut.getStackInSlot(0).isEmpty() && isValid) {
+        if (!saveFailed && !invSnapshotIn.getStackInSlot(0).isEmpty()
+                && invSnapshotOut.getStackInSlot(0).isEmpty() && isValid) {
             EnumSnapshotType requestedType = ItemSnapshot.EnumItemSnapshotType.getFromStack(
                 invSnapshotIn.getStackInSlot(0)
             ).snapshotType;
@@ -395,8 +410,14 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
             // Persist BEFORE consuming the blank blueprint or creating the output item.
             // Disk failures leave all input items intact for a later retry.
             SnapshotCreationPersistence.persist(level, snapshot, header);
-        } catch (IllegalStateException failure) {
-            BCLog.logger.warn("Cannot save Architect Table blueprint at " + worldPosition, failure);
+        } catch (RuntimeException failure) {
+            saveFailed = true;
+            BCLog.logger.warn("Cannot save Architect Table blueprint at " + worldPosition
+                + "; change a blueprint slot to retry", failure);
+            Player owner = level.getPlayerByUUID(header.owner);
+            if (owner != null) {
+                owner.sendSystemMessage(Component.translatable("buildcraft.architect.save_failed", worldPosition.toShortString()));
+            }
             resetScanState();
             deltaProgress.setValue(0);
             return;
@@ -468,6 +489,7 @@ public class TileArchitectTable extends TileBC_Neptune implements IDebuggable, M
         // The scan buffers are not persisted, so an old iterator cannot safely resume them.
         resetScanState();
         scanning = false;
+        saveFailed = false;
         snapshotType = NBTUtilBC.readEnum(nbt.get("snapshotType"), EnumSnapshotType.class);
         isValid = nbt.getBoolean("isValid");
         name = nbt.getString("name");
