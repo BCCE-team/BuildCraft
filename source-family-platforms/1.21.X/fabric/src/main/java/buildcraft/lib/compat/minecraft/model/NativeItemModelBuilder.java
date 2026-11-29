@@ -1,5 +1,8 @@
 package buildcraft.lib.compat.minecraft.model;
 
+import static buildcraft.lib.client.model.QuadRenderValues.argb;
+import static buildcraft.lib.client.model.QuadRenderValues.lightEmission;
+
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Vector3f;
@@ -90,21 +93,6 @@ public final class NativeItemModelBuilder {
 
     private static Vector3f position(MutableVertex vertex) {
         return new Vector3f(vertex.position_x, vertex.position_y, vertex.position_z);
-    }
-
-    private static int argb(MutableVertex vertex) {
-        return ((vertex.colour_a & 0xFF) << 24)
-            | ((vertex.colour_r & 0xFF) << 16)
-            | ((vertex.colour_g & 0xFF) << 8)
-            | (vertex.colour_b & 0xFF);
-    }
-
-    private static int lightEmission(MutableQuad quad) {
-        int max = 0;
-        for (MutableVertex vertex : quad.vertexs) {
-            max = Math.max(max, vertex.light_block & 0xFFFF);
-        }
-        return Math.min(15, max);
     }
 
     private static Direction actualFace(MutableQuad quad) {

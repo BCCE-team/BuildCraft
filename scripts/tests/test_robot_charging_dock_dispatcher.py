@@ -189,6 +189,8 @@ class ChargingDockDispatcherTests(unittest.TestCase):
                 source = SOURCE_ROOT / rel
                 self.assertTrue(source.is_file(), str(source))
                 sources.append(str(source))
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(sources, root, '1.20.1-forge')
             compiled = subprocess.run(['javac', '--release', '17', '-d', str(root / 'classes'), *sources],
                                       capture_output=True, text=True, timeout=45)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)

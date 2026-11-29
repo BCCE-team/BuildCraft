@@ -13,7 +13,7 @@ PREFIX = 'src/main/java/buildcraft/robotics/'
 TARGETS = ('1.19.2-forge', '1.20.1-forge', '1.21.1-neoforge', '1.21.11-neoforge',
            '26.1.2-neoforge', '26.2-neoforge', '26.3-neoforge', '26.3-fabric')
 HELPERS = ('internal/legacy/robots/RobotIdentityLedger.java', 'internal/legacy/robots/RobotHomeLinks.java',
-           'item/RobotItemIdentity.java')
+           'item/RobotItemIdentity.java', 'item/RobotItemData.java')
 STUBS = {
     'com/mojang/authlib/GameProfile.java': '''package com.mojang.authlib;
 import java.util.UUID; public record GameProfile(UUID id,String name) {

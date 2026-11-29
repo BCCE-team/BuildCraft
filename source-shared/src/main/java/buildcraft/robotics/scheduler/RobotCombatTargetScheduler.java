@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.lang.ref.WeakReference;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -200,16 +202,6 @@ public final class RobotCombatTargetScheduler {
                         sizes.get(chosen.getRobotId()), panel.getMaxExecutionQueue());
             }
         }
-    }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
     }
 
     private static RobotCombatTargetScheduler controller(EntityRobotBase robot, WorldState state) {

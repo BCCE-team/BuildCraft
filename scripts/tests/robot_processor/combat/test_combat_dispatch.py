@@ -279,6 +279,8 @@ class CombatIntegrationTests(unittest.TestCase):
                     p.write_text(text);sources.append(str(p))
                 fixture=base/'fixture/CombatPanelFixture.java'
                 fixture.parent.mkdir(parents=True,exist_ok=True);fixture.write_text(FIXTURE);sources.append(str(fixture))
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, base, version + '-' + loader)
                 proc=subprocess.run(['javac','--release','17','-d',str(base/'classes'),*sources],
                                     capture_output=True,text=True,timeout=60)
                 self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)

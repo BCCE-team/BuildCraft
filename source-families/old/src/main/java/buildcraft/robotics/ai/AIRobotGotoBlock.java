@@ -1,5 +1,11 @@
 package buildcraft.robotics.ai;
 
+import static buildcraft.robotics.internal.RobotPathChecks.isSoft;
+
+import static buildcraft.robotics.internal.RobotPathChecks.distanceSqr;
+
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -18,7 +24,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Picker-level pathing that travels through soft or non-colliding blocks. */
@@ -278,19 +283,6 @@ public class AIRobotGotoBlock extends AIRobotGoto {
         return null;
     }
 
-    private static double distanceSqr(BlockPos a, BlockPos b) {
-        double dx = a.getX() - b.getX();
-        double dy = a.getY() - b.getY();
-        double dz = a.getZ() - b.getZ();
-        return dx * dx + dy * dy + dz * dz;
-    }
-
-    private static boolean isSoft(Level level, BlockPos pos) {
-        if (!level.isLoaded(pos)) return false;
-        BlockState state = level.getBlockState(pos);
-        return state.isAir() || state.getCollisionShape(level, pos).isEmpty();
-    }
-
     private static LinkedList<BlockIndex> reconstruct(BlockPos start, BlockPos target, Map<BlockPos, BlockPos> parent) {
         List<BlockPos> reversed = new ArrayList<>();
         BlockPos cur = target;
@@ -341,13 +333,7 @@ public class AIRobotGotoBlock extends AIRobotGoto {
 
     // The old family includes both 1.19.2 (field) and 1.20.1 (method).
     private Level robotLevel() {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     @Override

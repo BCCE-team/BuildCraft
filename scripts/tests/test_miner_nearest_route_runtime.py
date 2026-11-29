@@ -643,6 +643,8 @@ class NearestOreRuntimeTest(unittest.TestCase):
                 inputs.append(str(path))
                 classes = dest / 'classes'
                 classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(inputs, dest, '1.20.1-forge' if name == 'forge' else name.removeprefix('neoforge-') + '-neoforge')
                 result = subprocess.run(['javac','-encoding','UTF-8','-d',str(classes),*inputs],
                                         capture_output=True,text=True,timeout=45)
                 self.assertEqual(result.returncode,0,f'{name}: {result.stderr}')

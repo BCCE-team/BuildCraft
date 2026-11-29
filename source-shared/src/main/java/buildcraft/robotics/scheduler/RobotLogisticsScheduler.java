@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -111,16 +113,6 @@ public final class RobotLogisticsScheduler {
     }
 
     private long panelId() { return panel.getBlockPos().asLong(); }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
-    }
 
     private static RobotLogisticsQueue.Kind role(EntityRobotBase robot) {
         if (robot == null) return null;

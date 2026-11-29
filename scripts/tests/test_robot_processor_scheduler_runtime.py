@@ -439,6 +439,8 @@ class SchedulerMinecraftCompatibilityTests(unittest.TestCase):
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(code)
                     sources.append(str(dest))
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, output, version + ('-forge' if version == '1.19.2' else '-neoforge'))
                 compile_run = subprocess.run(['javac', '--release', '17', '-d', str(output), *sources],
                     text=True, capture_output=True, timeout=45)
                 self.assertEqual(compile_run.returncode, 0, compile_run.stdout + compile_run.stderr)

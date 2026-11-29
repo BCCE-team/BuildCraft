@@ -395,7 +395,7 @@ public class RobotRechargeHarness {
 }
 
 
-def execute(main: Path, recharge: Path, sleep: Path, search: Path, search_and_go: Path, *, queue: Path | None = None) -> str:
+def execute(main: Path, recharge: Path, sleep: Path, search: Path, search_and_go: Path, *, queue: Path | None = None, target: str = '1.20.1-forge') -> str:
     with tempfile.TemporaryDirectory(prefix='bc-robot-recharge-java-') as td:
         src=Path(td)/'src'
         files=[]
@@ -413,6 +413,8 @@ def execute(main: Path, recharge: Path, sleep: Path, search: Path, search_and_go
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(charging_queue.read_bytes())
         files.append(str(dest))
+        from scripts.tests.shared_source_fixture import include_shared_sources
+        include_shared_sources(files, src, target)
         compilation=subprocess.run(['javac','--release','21','-encoding','UTF-8','-d',str(Path(td)/'classes'),*files],capture_output=True,text=True,timeout=50)
         if compilation.returncode:
             raise AssertionError('Robot AI Java compilation failed:\n'+compilation.stdout+compilation.stderr)

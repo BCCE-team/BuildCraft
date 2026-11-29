@@ -236,6 +236,8 @@ class PickupExecutionQueueTests(unittest.TestCase):
                 paths.append(str(fixture))
                 classes = out / 'classes'
                 classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(paths, out, version + '-' + platform)
                 compile_result = subprocess.run(['javac', '--release', '17', '-d', str(classes), *paths],
                                                 text=True, capture_output=True, timeout=40)
                 self.assertEqual(compile_result.returncode, 0, compile_result.stderr)

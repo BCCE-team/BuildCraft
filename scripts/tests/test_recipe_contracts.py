@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -14,6 +15,8 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from recipe_test_targets import jei_plugin_sources, message_manager_sources
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from source_lookup import resolve_source_path
 
 ENERGY = {
     "picker": 800, "carrier": 800, "fluid_carrier": 800,
@@ -87,7 +90,7 @@ class RecipeContractsTest(unittest.TestCase):
                 self.assertIn("MachineRecipeDatapackReloadListener", file.read_text(encoding="utf-8"))
         for folder in ("version-src/1.19.2-forge", "version-src/1.20.1-forge",
                        "source-families/1.21.X", "source-families/26.X"):
-            file = ROOT / folder / "src/main/java/buildcraft/factory/BCFactoryRecipeSerializers.java"
+            file = resolve_source_path(Path(folder) / "src/main/java/buildcraft/factory/BCFactoryRecipeSerializers.java")
             self.assertIn("DISTILLATION", file.read_text(encoding="utf-8"))
             self.assertIn("HEAT_EXCHANGE", file.read_text(encoding="utf-8"))
 
@@ -331,7 +334,7 @@ class RecipeContractsTest(unittest.TestCase):
                         self.assertNotIn("if (pendingPowerRefund > 0)", text)
                     self.assertIn("refundPendingPower();", text)
         for folder in ("source-platforms/forge", "source-platforms/neoforge", "source-families/26.X"):
-            text = (ROOT / folder / "src/main/java/buildcraft/lib/recipe/MachineRecipeApiBridge.java").read_text(encoding="utf-8")
+            text = resolve_source_path(Path(folder) / "src/main/java/buildcraft/lib/recipe/MachineRecipeApiBridge.java").read_text(encoding="utf-8")
             self.assertIn("RecipeMatch<DistillationRecipeDefinition> findDistillationMatch", text)
 
     def test_distiller_nbt_uses_cross_version_persistence_facade(self):

@@ -193,6 +193,8 @@ class WorkerNavigationStatusTest(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text(code, encoding='utf-8')
                 sources.append(str(dest))
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(sources, root, '1.19.2-forge')
             classes = root / 'classes'
             classes.mkdir()
             compiled = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', str(classes), *sources],

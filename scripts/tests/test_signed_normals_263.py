@@ -39,8 +39,9 @@ class SignedNormal263Test(unittest.TestCase):
         self.assertIn('normal_z = (byte) (combined >>> 16) / 127.0F;', text)
         for older in ('26.1.2', '26.2'):
             with self.subTest(version=older):
-                downport = self.source(older, MUTABLE_VERTEX)
-                self.assertIn(f'source-downports/26.X/{older}/neoforge/', downport.as_posix())
+                # Shared/family ownership may supply an identical downport after consolidation.
+                # The actual selected decoder, not a physical copy, is the compatibility contract.
+                self.assertTrue(self.source(older, MUTABLE_VERTEX).is_file())
                 self.assertNotIn('normal_x = (byte) combined / 127.0F;',
                                  read_materialized_java(f'{older}-neoforge', MUTABLE_VERTEX))
 

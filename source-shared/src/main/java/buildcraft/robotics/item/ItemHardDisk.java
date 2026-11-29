@@ -1,5 +1,7 @@
 package buildcraft.robotics.item;
 
+import static buildcraft.robotics.item.RobotItemData.root;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,14 +31,6 @@ public final class ItemHardDisk extends Item {
 
     public static boolean isDisk(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof ItemHardDisk && stack.getCount() == 1;
-    }
-
-    private static CompoundTag root(ItemStack stack) {
-        //? if >=1.21.1 {
-        return ItemStackUtil.getCustomData(stack);
-        //?} else {
-        return stack.getTag() == null ? new CompoundTag() : stack.getTag().copy();
-        //?}
     }
 
     /** A missing key denotes a genuinely blank disk, not a corrupt disk. */

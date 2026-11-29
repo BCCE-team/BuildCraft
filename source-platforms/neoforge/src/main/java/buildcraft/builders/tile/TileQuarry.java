@@ -6,6 +6,8 @@
 
 package buildcraft.builders.tile;
 
+import static buildcraft.lib.misc.SaturatingAmounts.saturatingAdd;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.energy.MjAmount;
@@ -1599,12 +1601,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     private static long readSerializedTaskReservedPower(CompoundTag nbt) {
         if (nbt == null) return 0;
         return Math.max(0, nbt.contains("reservedPower") ? nbt.getLong("reservedPower") : nbt.getLong("power"));
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        if (right <= 0) return Math.max(0, left);
-        if (left >= Long.MAX_VALUE - right) return Long.MAX_VALUE;
-        return Math.max(0, left) + right;
     }
 
     private enum EnumTaskType {

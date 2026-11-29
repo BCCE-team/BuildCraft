@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -72,16 +74,6 @@ public final class RobotAreaActionScheduler {
         if (robot.getBoard() instanceof BoardRobotStripes) return RobotAreaActionQueue.Kind.STRIPES;
         if (robot.getBoard() instanceof BoardRobotBomber) return RobotAreaActionQueue.Kind.BOMBER;
         return null;
-    }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
     }
 
     private static boolean interested(EntityRobotBase robot) {

@@ -226,6 +226,8 @@ class AreaActionSchedulerTests(unittest.TestCase):
                 scenario=folder/'fixture/AreaSchedulerFixture.java'
                 scenario.parent.mkdir(parents=True,exist_ok=True);scenario.write_text(FIXTURE);sources.append(str(scenario))
                 classes=folder/'classes';classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, folder, version + '-' + platform)
                 result=subprocess.run(['javac','--release','17','-d',str(classes),*sources],
                                       capture_output=True,text=True,timeout=40)
                 self.assertEqual(result.returncode,0,result.stderr)

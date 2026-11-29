@@ -634,6 +634,7 @@ PRODUCTION = [
     'buildcraft/transport/internal/pipe/PipeFaceTex.java',
     'buildcraft/transport/internal/pipe/EnumPipeColourType.java',
     'buildcraft/lib/compat/minecraft/model/NativeItemModelBuilder.java',
+    'buildcraft/lib/client/model/QuadRenderValues.java',
     'buildcraft/compat/jei/PipeCraftingCategoryExtension.java',
     'buildcraft/compat/jei/CraftingPhantomTransfer.java',
     'buildcraft/compat/jei/AutoWorkbenchRecipeTransferHandler.java',

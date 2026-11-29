@@ -1,5 +1,9 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.robotics.internal.RobotBlockTargetReader;
+
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.robotics.scheduler.RobotProcessorWorkScheduler;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
@@ -256,11 +260,7 @@ public class AIRobotSearchAndGotoBlock extends AIRobot {
 
     @Override
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("indexStored", tag);
-        }
+        RobotBlockTarget.write(nbt, "indexStored", blockFound);
     }
 
     @Override
@@ -268,7 +268,7 @@ public class AIRobotSearchAndGotoBlock extends AIRobot {
         // Ownership is transferred only in the success callback, never in NBT.
         keepReservationForBoard = false;
         if (nbt.contains("indexStored")) {
-            blockFound = new BlockIndex(nbt.getCompound("indexStored"));
+            blockFound = RobotBlockTargetReader.read(nbt, "indexStored");
         }
     }
 }

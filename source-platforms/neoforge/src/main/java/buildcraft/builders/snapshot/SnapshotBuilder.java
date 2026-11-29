@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.misc.SaturatingAmounts;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -802,9 +804,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
     }
 
     static long saturatingAdd(long left, long right) {
-        if (right <= 0) return Math.max(0, left);
-        if (left >= Long.MAX_VALUE - right) return Long.MAX_VALUE;
-        return Math.max(0, left) + right;
+        return SaturatingAmounts.saturatingAdd(left, right);
     }
 
     private static long ceilDiv(long value, long divisor) {

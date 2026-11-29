@@ -453,6 +453,8 @@ class RobotTaskRuntimeTest(unittest.TestCase):
             sources.extend(str(SRC / rel) for rel in JAVA)
             classes = root / "classes"
             classes.mkdir()
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(sources, root, "1.20.1-forge")
             compile_result = subprocess.run(
                 ["javac", "-encoding", "UTF-8", "-d", str(classes), *sources],
                 capture_output=True, text=True, timeout=60,

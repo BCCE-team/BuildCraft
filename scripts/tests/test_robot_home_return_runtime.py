@@ -533,17 +533,14 @@ class HomeReturnRuntime(unittest.TestCase):
                     sources.append(str(dst))
                 rel = 'buildcraft/robotics/ai/AIRobotGotoBlock.java'
                 raw = (source_root / rel).read_text(encoding='utf-8')
-                if version == 'legacy-1201':
-                    original = ('        return robot.level;\n        //?} else {\n'
-                                '        /*?\n        return robot.level();\n        ?*/\n        //?}')
-                    self.assertIn(original, raw)
-                    raw = raw.replace(original, '        return robot.level();')
                 dst = root / version / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text(raw, encoding='utf-8')
                 sources.append(str(dst))
                 classes = root / ('classes-' + version)
                 classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, root / version, {'legacy-1192': '1.19.2-forge', 'legacy-1201': '1.20.1-forge', 'modern': '1.21.1-neoforge'}[version])
                 compiled = subprocess.run(['javac','-encoding','UTF-8','-d',str(classes),*sources],
                                           capture_output=True,text=True,timeout=90)
                 self.assertEqual(compiled.returncode, 0, version + ': ' + compiled.stderr[-12000:])

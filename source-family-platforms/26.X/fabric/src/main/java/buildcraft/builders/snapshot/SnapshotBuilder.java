@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.misc.SaturatingAmounts;
+
 import buildcraft.lib.compat.NbtCompat;
 
 import buildcraft.api.v2.OperationMode;
@@ -803,9 +805,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
     }
 
     static long saturatingAdd(long left, long right) {
-        if (right <= 0) return Math.max(0, left);
-        if (left >= Long.MAX_VALUE - right) return Long.MAX_VALUE;
-        return Math.max(0, left) + right;
+        return SaturatingAmounts.saturatingAdd(left, right);
     }
 
     private static long ceilDiv(long value, long divisor) {

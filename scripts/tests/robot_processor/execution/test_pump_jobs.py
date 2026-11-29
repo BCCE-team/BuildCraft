@@ -249,6 +249,8 @@ class PumpProfessionTests(unittest.TestCase):
                 f.parent.mkdir(parents=True,exist_ok=True)
                 f.write_text(SCENARIO.replace('FLUID',fluid))
                 sources.append(str(f))
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, out, name)
                 comp = subprocess.run(['javac','--release','17','-d',str(out/'classes'),*sources],
                           capture_output=True,text=True,timeout=45)
                 self.assertEqual(comp.returncode,0,comp.stdout+comp.stderr)

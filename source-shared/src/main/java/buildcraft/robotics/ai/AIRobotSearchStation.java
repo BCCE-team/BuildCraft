@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -26,16 +28,6 @@ public class AIRobotSearchStation extends AIRobot {
     private static final Map<Level, ChargingDockQueue<StationKey>> CHARGING_WAITERS = new WeakHashMap<>();
 
     /** 1.19.2 exposes Entity.level as a field; newer Minecraft versions use level(). */
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        /*?
-        return robot.level;
-        ?*/
-        //?} else {
-        return robot.level();
-        //?}
-    }
-
     private static ChargingDockQueue<StationKey> queueFor(EntityRobotBase robot) {
         return CHARGING_WAITERS.computeIfAbsent(robotLevel(robot), ignored -> new ChargingDockQueue<>());
     }

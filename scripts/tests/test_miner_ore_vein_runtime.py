@@ -317,6 +317,8 @@ class MinerVeinRuntimeTest(unittest.TestCase):
                 paths.append(str(board))
                 classes = root / "classes"
                 classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(paths, root, "1.20.1-forge" if name == "forge" else name.removeprefix("neoforge-") + "-neoforge")
                 compiled = subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(classes), *paths],
                                           capture_output=True, text=True, timeout=40)
                 self.assertEqual(compiled.returncode, 0, f"{name}: {compiled.stderr}")

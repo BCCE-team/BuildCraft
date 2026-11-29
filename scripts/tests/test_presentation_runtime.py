@@ -211,26 +211,27 @@ class PresentationRuntimeTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'scripts'))
         from source_config import load_properties, target_ids, target_layout
         from source_layout import resolve_effective_source
+        from source_lookup import read_materialized_java
         props = load_properties()
-        selected = set()
+        selected = {}
         relative = Path('src/main/java/buildcraft/lib/internal/api/v2/ClientPresentationServiceImpl.java')
         for target in target_ids(props):
             if not target.startswith('26.'):
                 continue
             owner = resolve_effective_source(target_layout(target, props), props, relative)
             self.assertIsNotNone(owner, target)
-            selected.add(owner)
+            # A common physical source can emit different target Java. Compile the selected
+            # implementation rather than assuming it is already native to this Minecraft version.
+            selected.setdefault(read_materialized_java(target, relative), target)
         self.assertTrue(selected, 'No 26.X presentation source resolved')
-        for implementation in selected:
-            with self.subTest(implementation=str(implementation)):
+        for implementation, target in selected.items():
+            with self.subTest(target=target):
                 with tempfile.TemporaryDirectory(prefix='bcce-presentation-native-') as directory:
                     temp = Path(directory)
                     paths = []
                     for relative in PRODUCTION:
-                        src = implementation if relative.endswith('/ClientPresentationServiceImpl.java') else BASE / relative
-                        text = src.read_text(encoding='utf-8')
-                        if src != implementation:
-                            text = text.replace('ResourceLocation', 'Identifier')
+                        text = (implementation if relative.endswith('/ClientPresentationServiceImpl.java')
+                                else (BASE / relative).read_text(encoding='utf-8').replace('ResourceLocation', 'Identifier'))
                         output = temp / 'prod' / relative
                         output.parent.mkdir(parents=True, exist_ok=True)
                         output.write_text(text, encoding='utf-8')

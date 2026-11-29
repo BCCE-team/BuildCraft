@@ -210,6 +210,8 @@ class RobotGateSignalRuntime(unittest.TestCase):
             target.parent.mkdir(parents=True,exist_ok=True)
             target.write_text(FIXTURE,encoding='utf-8')
             sources.append(str(target))
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(sources, root, '1.19.2-forge')
             compiled = subprocess.run(['javac','-encoding','UTF-8','-d',str(root/'classes'),*sources],
                                        capture_output=True,text=True,timeout=50)
             self.assertEqual(compiled.returncode,0,compiled.stderr[-10000:])

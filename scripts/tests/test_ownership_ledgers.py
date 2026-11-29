@@ -67,7 +67,7 @@ class OwnershipLedgers(unittest.TestCase):
         for target in TARGETS:
             with self.subTest(target=target):
                 tile = self.java(target, "buildcraft/lib/tile/TileBC_Neptune.java")
-                self.assertIn('map(TileBC_Neptune::readGameProfile).orElse(null)', tile)
+                self.assertIn('map(LegacyGameProfileNbt::readGameProfile).orElse(null)', tile)
                 self.assertIn("if (hasProfileIdentity(owner))", tile)
                 self.assertIn('output.put("owner", writeGameProfile(owner))', tile)
                 # Explicit unknown/system attribution must survive a save. Passive getOwner() no longer
@@ -75,7 +75,8 @@ class OwnershipLedgers(unittest.TestCase):
                 write_start = tile.index("protected void writeCommonData(")
                 write_end = tile.index("protected void migrateOldNBT", write_start)
                 self.assertNotIn("owner != FakePlayerProvider.NULL_PROFILE", tile[write_start:write_end])
-                self.assertIn('id == null && (name == null || name.isBlank())', tile)
+                codec = self.java(target, 'buildcraft/lib/nbt/LegacyGameProfileNbt.java')
+                self.assertIn('id == null && (name == null || name.isBlank())', codec)
 
                 msg = self.java(target, "buildcraft/lib/misc/MessageUtil.java")
                 profile_start = msg.index("public static void writeGameProfile")

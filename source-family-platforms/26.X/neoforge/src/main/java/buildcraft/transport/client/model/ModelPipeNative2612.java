@@ -5,6 +5,9 @@
  */
 package buildcraft.transport.client.model;
 
+import static buildcraft.lib.client.model.QuadRenderValues.argb;
+import static buildcraft.lib.client.model.QuadRenderValues.lightEmission;
+
 import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -332,21 +335,6 @@ public final class ModelPipeNative2612 implements DynamicBlockStateModel {
 
     private static Vector3f position(MutableVertex vertex) {
         return new Vector3f(vertex.position_x, vertex.position_y, vertex.position_z);
-    }
-
-    private static int argb(MutableVertex vertex) {
-        return ((vertex.colour_a & 0xFF) << 24)
-            | ((vertex.colour_r & 0xFF) << 16)
-            | ((vertex.colour_g & 0xFF) << 8)
-            | (vertex.colour_b & 0xFF);
-    }
-
-    private static int lightEmission(MutableQuad quad) {
-        int max = 0;
-        for (MutableVertex vertex : quad.vertexs) {
-            max = Math.max(max, vertex.light_block & 0xFFFF);
-        }
-        return Math.min(15, max);
     }
 
     /** Use the real vertex normal. Inner pipe faces deliberately point opposite to the nominal generated face. */

@@ -1,5 +1,7 @@
 package buildcraft.robotics.item;
 
+import static buildcraft.robotics.item.RobotItemData.root;
+
 import buildcraft.api.v2.robot.RobotEventKind;
 import buildcraft.lib.misc.FakePlayerProvider;
 import buildcraft.robotics.entity.EntityRobot;
@@ -62,13 +64,6 @@ public final class RobotItemIdentity {
                 && !RobotEventSupport.denied(RobotEventKind.INTERACT, robot, player, held);
     }
 
-    private static CompoundTag root(ItemStack stack) {
-        //? if >=1.21.1 {
-        return ItemStackUtil.getCustomData(stack);
-        //?} else {
-        return stack.getTag() == null ? new CompoundTag() : stack.getTag().copy();
-        //?}
-    }
     private static CompoundTag data(CompoundTag root) {
         //? if >=1.21.11 {
         return buildcraft.lib.compat.NbtCompat.getCompound(root, KEY);

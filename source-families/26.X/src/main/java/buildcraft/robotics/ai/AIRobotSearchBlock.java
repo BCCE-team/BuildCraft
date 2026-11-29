@@ -1,6 +1,14 @@
 //? source if >=26.1.2
 package buildcraft.robotics.ai;
 
+import buildcraft.robotics.internal.RobotBlockTargetReader;
+
+import static buildcraft.robotics.internal.RobotPathChecks.isSoft;
+
+import static buildcraft.robotics.internal.RobotPathChecks.distanceSqr;
+
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -24,9 +32,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import buildcraft.lib.compat.NbtCompat;
 import buildcraft.lib.compat.LevelCompat;
 
 /**
@@ -364,21 +370,8 @@ public class AIRobotSearchBlock extends AIRobot {
         return out;
     }
 
-    private static boolean isSoft(Level level, BlockPos pos) {
-        if (!level.isLoaded(pos)) return false;
-        BlockState state = level.getBlockState(pos);
-        return state.isAir() || state.getCollisionShape(level, pos).isEmpty();
-    }
-
     private static Vec3 center(BlockPos pos) {
         return new Vec3(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
-    }
-
-    private static double distanceSqr(BlockPos a, BlockPos b) {
-        double dx = a.getX() - b.getX();
-        double dy = a.getY() - b.getY();
-        double dz = a.getZ() - b.getZ();
-        return dx * dx + dy * dy + dz * dz;
     }
 
     private static double heuristic(BlockPos a, BlockPos b) {
@@ -397,16 +390,12 @@ public class AIRobotSearchBlock extends AIRobot {
     }
 
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("blockFound", tag);
-        }
+        RobotBlockTarget.write(nbt, blockFound);
     }
 
     public void loadSelfFromNBT(CompoundTag nbt) {
         if (nbt.contains("blockFound")) {
-            blockFound = new BlockIndex(NbtCompat.getCompound(nbt, "blockFound"));
+            blockFound = RobotBlockTargetReader.read(nbt, "blockFound");
         }
     }
 

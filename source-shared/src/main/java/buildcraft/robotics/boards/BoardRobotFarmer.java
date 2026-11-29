@@ -1,5 +1,10 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotBlockTargetReader;
+
+import buildcraft.robotics.internal.RobotBlockTarget;
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.BlockIndex;
@@ -106,13 +111,7 @@ public class BoardRobotFarmer extends RedstoneBoardRobot implements ProcessorCan
     }
 
     private Level robotLevel() {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     private boolean isExpectedBlock(Level level, BlockPos pos) {
@@ -139,26 +138,20 @@ public class BoardRobotFarmer extends RedstoneBoardRobot implements ProcessorCan
 
     private void releaseBlockFound() {
         if (blockFound != null) {
-            if (robot.getRegistry() != null) {
-                robot.getRegistry().release(new ResourceIdBlock(blockFound));
-            }
+            RobotBlockTarget.releaseReservation(robot, blockFound);
             blockFound = null;
         }
     }
 
     @Override
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("blockFound", tag);
-        }
+        RobotBlockTarget.write(nbt, blockFound);
     }
 
     @Override
     public void loadSelfFromNBT(CompoundTag nbt) {
         if (nbt.contains("blockFound")) {
-            blockFound = new BlockIndex(nbt.getCompound("blockFound"));
+            blockFound = RobotBlockTargetReader.read(nbt, "blockFound");
         }
     }
 

@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
@@ -34,11 +36,7 @@ public class BoardRobotMiner extends BoardRobotGenericBreakBlock {
 
     /** Minecraft 1.19.2 exposes Entity.level as a field; later versions use level(). */
     private Level robotLevel() {
-        //? if <1.20.1 {
-        return robot.level;
-        //?} else {
-        return robot.level();
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     @Override

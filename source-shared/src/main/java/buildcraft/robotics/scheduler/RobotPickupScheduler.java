@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -206,16 +208,6 @@ public final class RobotPickupScheduler {
         Level level = panel.getLevel();
         WorldState state = level == null ? null : WORLDS.get(level);
         return state == null ? 0 : state.jobs.size(panelId(), robotId);
-    }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
     }
 
     private static RobotPickupScheduler controller(EntityRobotBase robot, WorldState state) {

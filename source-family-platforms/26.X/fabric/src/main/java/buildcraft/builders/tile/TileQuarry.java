@@ -6,6 +6,8 @@
 
 package buildcraft.builders.tile;
 
+import static buildcraft.lib.misc.SaturatingAmounts.saturatingAdd;
+
 import buildcraft.lib.compat.NbtCompat;
 
 import buildcraft.lib.compat.LevelCompat;
@@ -1625,12 +1627,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     private static long readSerializedTaskReservedPower(CompoundTag nbt) {
         if (nbt == null) return 0;
         return Math.max(0, nbt.contains("reservedPower") ? NbtCompat.getLong(nbt, "reservedPower") : NbtCompat.getLong(nbt, "power"));
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        if (right <= 0) return Math.max(0, left);
-        if (left >= Long.MAX_VALUE - right) return Long.MAX_VALUE;
-        return Math.max(0, left) + right;
     }
 
     private enum EnumTaskType {

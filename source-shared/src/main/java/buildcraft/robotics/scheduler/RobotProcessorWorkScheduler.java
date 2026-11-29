@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1299,14 +1301,6 @@ public final class RobotProcessorWorkScheduler {
             return !(ai instanceof AIRobotBreak || ai instanceof AIRobotGotoBlock);
         }
         return false;
-    }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        return robot.level();
-        //?}
     }
 
     public static void releaseHint(EntityRobotBase robot, SuggestedWork hint) {

@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -397,11 +399,7 @@ public class AIRobotSearchBlock extends AIRobot {
 
     @Override
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("blockFound", tag);
-        }
+        RobotBlockTarget.write(nbt, blockFound);
     }
 
     @Override

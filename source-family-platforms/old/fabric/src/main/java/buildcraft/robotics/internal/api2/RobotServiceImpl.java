@@ -1,5 +1,7 @@
 package buildcraft.robotics.internal.api2;
 
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import buildcraft.api.v2.BuildCraftApi;
 import buildcraft.api.v2.BuildCraftRegistries;
 import buildcraft.api.v2.OperationMode;
@@ -166,7 +168,7 @@ public final class RobotServiceImpl implements RobotService {
 
 
     static Level level(EntityRobotBase robot) {
-        return robot.level();
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     static AutomationActor actorForTask(EntityRobotBase robot) { return actor(robot); }

@@ -278,6 +278,8 @@ class RobotReservationRuntime(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(data, encoding='utf-8')
                 sources.append(target)
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(sources, temp, '1.19.2-forge')
             classes = temp / 'classes'
             classes.mkdir()
             compiled = subprocess.run(

@@ -150,7 +150,7 @@ def world_stubs():
 
 class EnergyPlannerTests(unittest.TestCase):
     @staticmethod
-    def compile_run(sources, classname, directory):
+    def compile_run(sources, classname, directory, target='1.20.1-forge'):
         files=[]
         for path,contents in sources.items():
             file=directory/path
@@ -159,6 +159,8 @@ class EnergyPlannerTests(unittest.TestCase):
             files.append(str(file))
         classes=directory/'classes'
         classes.mkdir()
+        from scripts.tests.shared_source_fixture import include_shared_sources
+        include_shared_sources(files, directory, target)
         comp=subprocess.run(['javac','--release','17','-d',str(classes),*files],
                             capture_output=True,text=True,timeout=55)
         if comp.returncode:return comp.returncode,comp.stderr
@@ -191,7 +193,7 @@ class EnergyPlannerTests(unittest.TestCase):
                 sources[rel]=preprocess_text(ADAPTER.read_text(),
                       minecraft=version,family=family,platform=loader,source=str(source))
                 sources['fixture/EnergyDispatchRuntime.java']=WORLD_FIXTURE
-                code,log=self.compile_run(sources,'fixture.EnergyDispatchRuntime',Path(tmp))
+                code,log=self.compile_run(sources,'fixture.EnergyDispatchRuntime',Path(tmp), version + '-' + loader)
                 self.assertEqual(code,0,log)
 
     def test_production_main_ai_recharge_gate_and_active_movement(self):

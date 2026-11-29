@@ -228,8 +228,9 @@ class EnergyConformanceTest(unittest.TestCase):
                 ("26.x", "source-families/26.X/src/main/java/buildcraft/lib/internal/api/v2"),
             ):
                 with self.subTest(family=family):
-                    backend = [ROOT/base/"EnergyServiceImpl.java",
-                        ROOT/base/"energy/MjStorageImpl.java",
+                    from source_lookup import resolve_source_path
+                    backend = [resolve_source_path(Path(base)/"EnergyServiceImpl.java"),
+                        resolve_source_path(Path(base)/"energy/MjStorageImpl.java"),
                         ROOT/"source-shared/src/main/java/buildcraft/lib/internal/api/v2/energy/MjRuntimeLookup.java"]
                     classdir = root/(family+"-classes"); classdir.mkdir()
                     energy_call("javac","--release","17","-encoding","UTF-8","-sourcepath","",
@@ -403,27 +404,27 @@ def pipe_resources_write(root, name, data):
 
 class PipeResourceEventTest(unittest.TestCase):
     def test_real_native_wiring(self):
-        files = [p for p in ROOT.glob('source-*/**/buildcraft/transport/pipe/flow/PipeFlowFluids.java')]
-        self.assertEqual(7, len(files))
-        self.assertIn(ROOT / "source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/pipe/flow/PipeFlowFluids.java", files)
-        for f in files:
-            with self.subTest(f=str(f)):
+        from source_config import target_ids
+        from source_lookup import resolve_target_source
+
+        # Physical copy counts are not a gameplay contract: one maintained
+        # implementation may supply several targets after source consolidation.
+        for target in target_ids():
+            with self.subTest(target=target):
+                f = resolve_target_source(target, 'src/main/java/buildcraft/transport/pipe/flow/PipeFlowFluids.java')
                 s = f.read_text(encoding='utf-8')
                 for phase in ('BEFORE_CENTRE', 'TO_CENTRE', 'FROM_CENTRE', 'OUTPUT', 'INSERT', 'PIPE_TRANSFER'):
                     self.assertIn('FluidMovementPhase.' + phase, s)
                 self.assertIn('PipeFlowEventRuntime.fluidLimit', s)
                 self.assertLess(s.index('FluidMovementPhase.BEFORE_CENTRE'), s.index('FluidMovementPhase.TO_CENTRE'))
-        for name in ('PipeFlowPower', 'PipeFlowForgeEnergy'):
-            files = [p for p in ROOT.glob('source-*/**/buildcraft/transport/pipe/flow/' + name + '.java')]
-            self.assertEqual(7, len(files))
-            self.assertIn(ROOT / ("source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/pipe/flow/" + name + ".java"), files)
-            for f in files:
-                with self.subTest(f=str(f)):
-                    s = f.read_text(encoding='utf-8')
-                    for phase in ('REQUEST', 'EXTRACT', 'SEND', 'RECEIVE', 'PIPE_TRANSFER'):
-                        self.assertIn('PowerMovementPhase.' + phase, s)
-                    self.assertIn('PipeFlowEventRuntime.configure', s)
-                    self.assertIn('target.apiPowerLimit', s)
+                for name in ('PipeFlowPower', 'PipeFlowForgeEnergy'):
+                    with self.subTest(flow=name):
+                        f = resolve_target_source(target, 'src/main/java/buildcraft/transport/pipe/flow/' + name + '.java')
+                        s = f.read_text(encoding='utf-8')
+                        for phase in ('REQUEST', 'EXTRACT', 'SEND', 'RECEIVE', 'PIPE_TRANSFER'):
+                            self.assertIn('PowerMovementPhase.' + phase, s)
+                        self.assertIn('PipeFlowEventRuntime.configure', s)
+                        self.assertIn('target.apiPowerLimit', s)
 
     def test_independent_addon_and_callback_sandbox(self):
         with tempfile.TemporaryDirectory(prefix='bcce-pipe-resources-') as temp:

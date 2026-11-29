@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.BlockIndex;
@@ -188,9 +190,7 @@ public class BoardRobotPump extends RedstoneBoardRobot implements ProcessorCandi
 
     private void releaseBlockFound() {
         if (blockFound != null) {
-            if (robot.getRegistry() != null) {
-                robot.getRegistry().release(new ResourceIdBlock(blockFound));
-            }
+            RobotBlockTarget.releaseReservation(robot, blockFound);
             blockFound = null;
         }
     }
@@ -219,11 +219,7 @@ public class BoardRobotPump extends RedstoneBoardRobot implements ProcessorCandi
     @Override
 //?}
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("blockFound", tag);
-        }
+        RobotBlockTarget.write(nbt, blockFound);
     }
 
 //? if mc_26_x && (>=26.3) {

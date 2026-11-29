@@ -117,7 +117,7 @@ class GuiRegressions(unittest.TestCase):
             self.assertIn('level.isClientSide()', method)
             self.assertRegex(method, r'owner = profile;\s*setChanged\(\);')
         self.assertIn('output.put("owner", writeGameProfile(owner))', java_method(tile, 'protected void writeCommonData('))
-        self.assertIn('map(TileBC_Neptune::readGameProfile).orElse(null)', tile)
+        self.assertIn('map(LegacyGameProfileNbt::readGameProfile).orElse(null)', tile)
         self.assertIn('MessageUtil.writeGameProfile(buffer, owner)', tile)
         self.assertIn('owner = MessageUtil.readGameProfile(buffer)', tile)
         ownership = self.src('lib/gui/ledger/LedgerOwnership.java')
@@ -204,8 +204,10 @@ class GuiRegressions(unittest.TestCase):
         guide = java_method(self.src('lib/client/guide/GuiGuide.java'), 'public boolean keyPressed(KeyEvent event)')
         tile = self.src('lib/tile/TileBC_Neptune.java')
         owner = '\n'.join(java_method(tile,sig) for sig in ['public void onPlacedBy(', 'public void onPlayerOpen(',
-            'public GameProfile getKnownOwner()', 'public GameProfile getOwner()',
-            'private static GameProfile readGameProfile(', 'private static CompoundTag writeGameProfile('])
+            'public GameProfile getKnownOwner()', 'public GameProfile getOwner()'])
+        profile_codec = self.src('lib/nbt/LegacyGameProfileNbt.java')
+        owner += '\n' + '\n'.join(java_method(profile_codec,sig) for sig in [
+            'public static GameProfile readGameProfile(', 'public static CompoundTag writeGameProfile('])
         (probe_root/'GuiPortProbe.java').write_text(PROBE.replace('/* GUIDE_METHOD */',guide).replace('/* OWNER_METHODS */',owner))
         paths=[str(p) for p in probe_root.rglob('*.java')]
         proc=subprocess.run(['javac','--release','21','-d',str(probe_root/'classes'),*paths],capture_output=True,text=True,timeout=30)

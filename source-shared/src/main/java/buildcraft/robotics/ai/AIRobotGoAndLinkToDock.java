@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.robotics.RobotTrace;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
@@ -28,11 +30,7 @@ public class AIRobotGoAndLinkToDock extends AIRobot {
 
     /** Minecraft 1.19.2 exposes Entity.level as a field; later versions use level(). */
     private Level robotLevel() {
-        //? if <1.20.1 {
-        return robot.level;
-        //?} else {
-        return robot.level();
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     /** Called by AIRobotMain for every matching activation of the same Gate command. */

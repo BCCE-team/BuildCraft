@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import buildcraft.api.v2.BuildCraftApi;
 import buildcraft.api.v2.BuildCraftServices;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
@@ -31,13 +33,7 @@ public class BoardRobotHarvester extends BoardRobotGenericSearchBlock {
     }
 
     private Level robotLevel() {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     @Override

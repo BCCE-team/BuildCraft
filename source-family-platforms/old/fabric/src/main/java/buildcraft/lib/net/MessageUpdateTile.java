@@ -6,6 +6,8 @@
 
 package buildcraft.lib.net;
 
+import static buildcraft.lib.net.PacketPayloads.copyAndRelease;
+
 import java.io.IOException;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -63,19 +65,6 @@ public class MessageUpdateTile {
         }
         buf.writeMedium(length);
         buf.writeBytes(msg.payload);
-    }
-
-    private static byte[] copyAndRelease(FriendlyByteBuf source) {
-        if (source == null) {
-            return new byte[0];
-        }
-        try {
-            byte[] bytes = new byte[source.readableBytes()];
-            source.getBytes(source.readerIndex(), bytes);
-            return bytes;
-        } finally {
-            source.release();
-        }
     }
 
     public static final BiConsumer<MessageUpdateTile, Supplier<BCPacketContext>> HANDLER = (message, ctx) -> {

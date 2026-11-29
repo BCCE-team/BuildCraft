@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.builders.snapshot.SnapshotRegistryIds.parseRegistryId;
+
 import java.util.Optional;
 
 import net.minecraft.nbt.IntTag;
@@ -49,11 +51,4 @@ public class FluidStackRef {
         return new FluidStack(value, resolvedAmount);
     }
 
-    private static ResourceLocation parseRegistryId(String type, String id) {
-        try {
-            return new ResourceLocation(id);
-        } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Invalid " + type + " registry ID '" + id + "'", e);
-        }
-    }
 }

@@ -129,5 +129,10 @@ def read_materialized_java(target: str, logical: str | Path) -> str:
             minecraft=props[f"target.{target}.deps.minecraft"],
             family=layout.family, platform=layout.platform,
             preprocess=True, native_source=native,
+            native_passthrough=(layout.platform == "fabric" and any(
+                source.is_relative_to(root) for root in (
+                    layout.family_platform_root, layout.family_platform_base_root,
+                    layout.family_platform_downport_root,
+                ) if root is not None)),
         )
         return result.read_text(encoding="utf-8")

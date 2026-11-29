@@ -1,5 +1,9 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotBlockTargetReader;
+
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -137,17 +141,13 @@ public abstract class BoardRobotGenericSearchBlock extends RedstoneBoardRobot im
 
     @Override
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("indexStored", tag);
-        }
+        RobotBlockTarget.write(nbt, "indexStored", blockFound);
     }
 
     @Override
     public void loadSelfFromNBT(CompoundTag nbt) {
         if (nbt.contains("indexStored")) {
-            blockFound = new BlockIndex(nbt.getCompound("indexStored"));
+            blockFound = RobotBlockTargetReader.read(nbt, "indexStored");
         }
     }
 }

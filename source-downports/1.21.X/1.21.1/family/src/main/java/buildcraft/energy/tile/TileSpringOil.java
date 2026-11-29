@@ -1,11 +1,14 @@
 package buildcraft.energy.tile;
 
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.writeGameProfile;
+
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.readGameProfile;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.lib.compat.minecraft.persistence.BCBlockEntity;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
@@ -122,25 +125,5 @@ public class TileSpringOil extends BCBlockEntity implements IDebuggable, ITileOi
             return nbt;
         }
 
-        @Nullable
-        private static GameProfile readGameProfile(CompoundTag nbt) {
-            UUID id = nbt.hasUUID("Id") ? nbt.getUUID("Id") : null;
-            String name = nbt.contains("Name", Tag.TAG_STRING) ? nbt.getString("Name") : null;
-            if (id == null && (name == null || name.isBlank())) {
-                return null;
-            }
-            return new GameProfile(id, name);
-        }
-
-        private static CompoundTag writeGameProfile(GameProfile profile) {
-            CompoundTag nbt = new CompoundTag();
-            if (profile.getId() != null) {
-                nbt.putUUID("Id", profile.getId());
-            }
-            if (profile.getName() != null) {
-                nbt.putString("Name", profile.getName());
-            }
-            return nbt;
-        }
     }
 }

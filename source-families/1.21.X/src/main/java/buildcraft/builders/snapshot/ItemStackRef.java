@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.builders.snapshot.SnapshotRegistryIds.parseRegistryId;
+
 import java.util.Optional;
 
 import buildcraft.lib.misc.ItemStackUtil;
@@ -67,11 +69,4 @@ public class ItemStackRef {
         ItemStackUtil.setCustomData(stack, remaining);
     }
 
-    private static ResourceLocation parseRegistryId(String type, String id) {
-        try {
-            return ResourceLocation.parse(id);
-        } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Invalid " + type + " registry ID '" + id + "'", e);
-        }
-    }
 }

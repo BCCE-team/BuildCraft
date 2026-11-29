@@ -1,12 +1,15 @@
 //? source if >=1.21.1
 package buildcraft.energy.tile;
 
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.writeGameProfile;
+
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.readGameProfile;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.lib.compat.minecraft.persistence.BCBlockEntity;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
@@ -120,25 +123,5 @@ public class TileSpringOil extends BCBlockEntity implements IDebuggable, ITileOi
             return nbt;
         }
 
-        @Nullable
-        private static GameProfile readGameProfile(CompoundTag nbt) {
-            UUID id = NbtCompat.hasUUID(nbt, "Id") ? NbtCompat.getUUID(nbt, "Id") : null;
-            String name = NbtCompat.contains(nbt, "Name", Tag.TAG_STRING) ? NbtCompat.getString(nbt, "Name") : null;
-            if (id == null && (name == null || name.isBlank())) {
-                return null;
-            }
-            return new GameProfile(id, name);
-        }
-
-        private static CompoundTag writeGameProfile(GameProfile profile) {
-            CompoundTag nbt = new CompoundTag();
-            if (GameProfileCompat.id(profile) != null) {
-                NbtCompat.putUUID(nbt, "Id", GameProfileCompat.id(profile));
-            }
-            if (GameProfileCompat.name(profile) != null) {
-                nbt.putString("Name", GameProfileCompat.name(profile));
-            }
-            return nbt;
-        }
     }
 }

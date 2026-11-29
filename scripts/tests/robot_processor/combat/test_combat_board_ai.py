@@ -191,6 +191,8 @@ class CombatBoardAndAttackTests(unittest.TestCase):
      code=preprocess_text((ROOT/rel).read_text(),minecraft=version,family=family,platform=platform,source=rel)
      dest.write_text(code);files.append(str(dest))
     f=base/'fixture/CombatBoardsFixture.java';f.parent.mkdir(parents=True,exist_ok=True);f.write_text(FIXTURE);files.append(str(f))
+    from scripts.tests.shared_source_fixture import include_shared_sources
+    include_shared_sources(files, base, version + '-' + platform)
     result=subprocess.run(['javac','--release','17','-d',str(base/'classes'),*files],capture_output=True,text=True,timeout=60)
     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
     result=subprocess.run(['java','-cp',str(base/'classes'),'fixture.CombatBoardsFixture'],capture_output=True,text=True,timeout=20)

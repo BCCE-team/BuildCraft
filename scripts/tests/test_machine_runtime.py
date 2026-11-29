@@ -312,7 +312,7 @@ class MachineHostTests(unittest.TestCase):
         logical = 'src/main/java/buildcraft/lib/internal/api/v2/MachineServiceImpl.java'
         former = 'source-family-platforms/26.X/neoforge/' + logical
         resolved = resolve_source_path(former)
-        self.assertEqual(ROOT / 'source-families/26.X' / logical, resolved)
+        self.assertEqual(ROOT / 'source-shared' / logical, resolved)
         self.assertIn('MachineHostProvider', resolved.read_text())
 
         props = load_properties()

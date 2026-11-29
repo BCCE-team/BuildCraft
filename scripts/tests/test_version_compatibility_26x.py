@@ -799,9 +799,17 @@ class Fabric2612CompilerRegressions(unittest.TestCase):
             with self.subTest(name=name):
                 path = resolve_effective_source(self.layout, self.props, relative)
                 self.assertEqual(ROOT / 'source-families/26.X' / relative, path)
-                # The existing NeoForge 26.1.2 target retains its explicit overrides.
+                # Only genuinely distinct NeoForge 26.1.2 overrides remain.
                 neo = target_layout('26.1.2-neoforge', self.props)
-                self.assertEqual(ROOT / 'version-src/26.1.2-neoforge' / relative,
+                shared_native = {
+                    'robotics/gui/GuiRequester.java',
+                    'robotics/zone/ZonePlannerMapChunk.java',
+                    'robotics/zone/ZonePlannerMapChunkKey.java',
+                    'robotics/zone/MessageZoneMapRequest.java',
+                    'robotics/zone/ZonePlannerMapDataServer.java',
+                }
+                owner = 'source-families/26.X' if name in shared_native else 'version-src/26.1.2-neoforge'
+                self.assertEqual(ROOT / owner / relative,
                                  resolve_effective_source(neo, self.props, relative))
 
     def test_chunk_records_and_container_input(self):

@@ -6,12 +6,16 @@
  */
 package buildcraft.lib.tile;
 
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.writeGameProfile;
+
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.readGameProfile;
+import buildcraft.lib.nbt.LegacyGameProfileNbt;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.lib.compat.minecraft.persistence.BCBlockEntity;
 import java.io.IOException;
 import java.util.Set;
-import java.util.UUID;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -59,7 +63,6 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
@@ -957,7 +960,7 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
     protected void readCommonData(BCValueInput input) {
         redstoneControlModuleInstalled = input.readBoolean("redstoneControlModuleInstalled");
         deltaManager.readFromNBT(input.readCompound("deltas"));
-        owner = input.findCompound("owner").map(TileBC_Neptune::readGameProfile).orElse(null);
+        owner = input.findCompound("owner").map(LegacyGameProfileNbt::readGameProfile).orElse(null);
         input.findCompound("items").ifPresent(tag -> itemManager.deserializeNBT(input.registries(), tag));
         input.findCompound("tanks").ifPresent(tag -> tankManager.deserializeNBT(input.registries(), tag));
     }
@@ -986,27 +989,6 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
             tanks.put("tank", tankComp);
             nbt.put("tanks", tanks);
         }
-    }
-
-    @Nullable
-    private static GameProfile readGameProfile(CompoundTag nbt) {
-        UUID id = NbtCompat.hasUUID(nbt, "Id") ? NbtCompat.getUUID(nbt, "Id") : null;
-        String name = NbtCompat.contains(nbt, "Name", Tag.TAG_STRING) ? NbtCompat.getString(nbt, "Name") : null;
-        if (id == null && (name == null || name.isBlank())) {
-            return null;
-        }
-        return new GameProfile(id, name);
-    }
-
-    private static CompoundTag writeGameProfile(GameProfile profile) {
-        CompoundTag nbt = new CompoundTag();
-        if (GameProfileCompat.id(profile) != null) {
-            NbtCompat.putUUID(nbt, "Id", GameProfileCompat.id(profile));
-        }
-        if (GameProfileCompat.name(profile) != null) {
-            nbt.putString("Name", GameProfileCompat.name(profile));
-        }
-        return nbt;
     }
 
     public void requestModelDataUpdate() {

@@ -1,5 +1,9 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.robotics.internal.RobotBlockTargetReader;
+
+import buildcraft.robotics.internal.RobotBlockTarget;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.BlockIndex;
@@ -23,7 +27,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import buildcraft.lib.compat.NbtCompat;
 
 public class BoardRobotPump extends RedstoneBoardRobot implements ProcessorCandidateBoard {
     private BlockIndex blockFound;
@@ -168,9 +171,7 @@ public class BoardRobotPump extends RedstoneBoardRobot implements ProcessorCandi
 
     private void releaseBlockFound() {
         if (blockFound != null) {
-            if (robot.getRegistry() != null) {
-                robot.getRegistry().release(new ResourceIdBlock(blockFound));
-            }
+            RobotBlockTarget.releaseReservation(robot, blockFound);
             blockFound = null;
         }
     }
@@ -191,16 +192,12 @@ public class BoardRobotPump extends RedstoneBoardRobot implements ProcessorCandi
     }
 
     public void writeSelfToNBT(CompoundTag nbt) {
-        if (blockFound != null) {
-            CompoundTag tag = new CompoundTag();
-            blockFound.writeTo(tag);
-            nbt.put("blockFound", tag);
-        }
+        RobotBlockTarget.write(nbt, blockFound);
     }
 
     public void loadSelfFromNBT(CompoundTag nbt) {
         if (nbt.contains("blockFound")) {
-            blockFound = new BlockIndex(NbtCompat.getCompound(nbt, "blockFound"));
+            blockFound = RobotBlockTargetReader.read(nbt, "blockFound");
         }
     }
 }

@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import static buildcraft.lib.inventory.RequirementStacks.mergeRequirement;
+
 import buildcraft.lib.compat.NbtCompat;
 
 import buildcraft.builders.tile.IRobotBuildActor;
@@ -576,19 +578,6 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
                 }
             }
         }
-    }
-
-    private void mergeRequirement(List<ItemStack> merged, ItemStack requirement) {
-        if (requirement == null || requirement.isEmpty()) {
-            return;
-        }
-        for (ItemStack existing : merged) {
-            if (ItemStack.isSameItemSameComponents(existing, requirement)) {
-                existing.grow(requirement.getCount());
-                return;
-            }
-        }
-        merged.add(requirement.copy());
     }
 
     private List<ItemStack> splitRequirements(List<ItemStack> merged) {

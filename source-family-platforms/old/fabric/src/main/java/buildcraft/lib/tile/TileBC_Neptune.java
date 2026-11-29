@@ -6,6 +6,11 @@
  */
 package buildcraft.lib.tile;
 
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.writeGameProfile;
+
+import static buildcraft.lib.nbt.LegacyGameProfileNbt.readGameProfile;
+import buildcraft.lib.nbt.LegacyGameProfileNbt;
+
 import buildcraft.lib.block.RedstoneModuleState;
 
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
@@ -13,7 +18,6 @@ import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.lib.compat.minecraft.persistence.BCBlockEntity;
 import java.io.IOException;
 import java.util.Set;
-import java.util.UUID;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -876,7 +880,7 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
     protected void readCommonData(BCValueInput input) {
         redstoneControlModuleInstalled = input.readBoolean("redstoneControlModuleInstalled");
         deltaManager.readFromNBT(input.readCompound("deltas"));
-        owner = input.findCompound("owner").map(TileBC_Neptune::readGameProfile).orElse(null);
+        owner = input.findCompound("owner").map(LegacyGameProfileNbt::readGameProfile).orElse(null);
         input.findCompound("items").ifPresent(tag -> itemManager.deserializeNBT(input.registries(), tag));
         input.findCompound("tanks").ifPresent(tag -> tankManager.deserializeNBT(input.registries(), tag));
     }
@@ -906,27 +910,6 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
             tanks.put("tank", tankComp);
             nbt.put("tanks", tanks);
         }
-    }
-
-    @Nullable
-    private static GameProfile readGameProfile(CompoundTag nbt) {
-        UUID id = nbt.hasUUID("Id") ? nbt.getUUID("Id") : null;
-        String name = nbt.contains("Name", Tag.TAG_STRING) ? nbt.getString("Name") : null;
-        if (id == null && (name == null || name.isBlank())) {
-            return null;
-        }
-        return new GameProfile(id, name);
-    }
-
-    private static CompoundTag writeGameProfile(GameProfile profile) {
-        CompoundTag nbt = new CompoundTag();
-        if (profile.getId() != null) {
-            nbt.putUUID("Id", profile.getId());
-        }
-        if (profile.getName() != null) {
-            nbt.putString("Name", profile.getName());
-        }
-        return nbt;
     }
 
 	public void requestModelDataUpdate() {

@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from source_lookup import read_materialized_java
+from source_lookup import read_materialized_java, resolve_source_path
 
 import shutil
 import subprocess
@@ -100,7 +100,7 @@ class LaserReceiverConformanceTest(unittest.TestCase):
      str(base/'buildcraft/api/v2/machine/LaserTarget.java'),
      str(base/'buildcraft/api/v2/machine/LaserTargetProvider.java'),
      str(base/'buildcraft/api/v2/machine/LaserTargetService.java'),
-     str(ROOT/family/'src/main/java/buildcraft/lib/internal/api/v2/LaserTargetServiceImpl.java'),
+     str(resolve_source_path(Path(family)/'src/main/java/buildcraft/lib/internal/api/v2/LaserTargetServiceImpl.java')),
      str(addon),str(main)]
     compiled=subprocess.run(['javac','-d',str(temp/'classes'),*sources],text=True,capture_output=True,timeout=40)
     self.assertEqual(compiled.returncode,0,compiled.stderr)
@@ -184,7 +184,8 @@ class NativeMachineConformanceTest(unittest.TestCase):
  }'''
     file=root/'buildcraft/lib/misc/CapUtil.java';file.parent.mkdir(parents=True,exist_ok=True);file.write_text(cap)
     check=root/'check/NativeWorkCheck.java';check.parent.mkdir(parents=True,exist_ok=True);check.write_text(MACHINE_MAIN)
-    native=ROOT/family/'src/main/java/buildcraft/lib/platform/capability/PlatformCapabilities.java'
+    from source_lookup import resolve_source_path
+    native=resolve_source_path(Path(family)/'src/main/java/buildcraft/lib/platform/capability/PlatformCapabilities.java')
     sources=[str(root/name) for name in MACHINE_STUBS]+[str(file),str(check),str(native)]
     result=subprocess.run(['javac','-d',str(root/'classes'),*sources],capture_output=True,text=True,timeout=40)
     self.assertEqual(result.returncode,0,result.stderr)

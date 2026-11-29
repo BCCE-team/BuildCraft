@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.robotics.internal.RobotWorldAccess;
+
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -53,13 +55,7 @@ public final class RobotBuilderMaterialScheduler {
     private RobotBuilderMaterialScheduler() { }
 
     private static Level level(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
+        return RobotWorldAccess.robotLevel(robot);
     }
 
     private static RobotBuilderMaterialLeaseBook<Long, Material> book(Level world) {

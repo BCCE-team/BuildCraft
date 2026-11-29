@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -59,13 +61,4 @@ public final class RobotWorkEnergyPlanner {
                 BalanceConfig.robot(key, "energy_cost_multiplier", 1.0));
     }
 
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        return robot.level;
-        //?} else {
-        /*?
-        return robot.level();
-        ?*/
-        //?}
-    }
 }

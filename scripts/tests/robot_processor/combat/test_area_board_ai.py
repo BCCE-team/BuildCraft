@@ -296,6 +296,8 @@ class AreaActionBoardTests(unittest.TestCase):
                 path=folder/'fixture/AreaBoardFixture.java';path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text(FIXTURE);files.append(str(path))
                 classes=folder/'classes';classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(files, folder, minecraft + '-' + platform)
                 compile=subprocess.run(['javac','--release','17','-d',str(classes),*files],
                                        capture_output=True,text=True,timeout=45)
                 self.assertEqual(compile.returncode,0,compile.stderr)

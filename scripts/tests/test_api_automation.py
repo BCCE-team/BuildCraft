@@ -175,7 +175,8 @@ class StatementConformanceTest(unittest.TestCase):
             for hook in ("nativeExternalTriggers", "nativeExternalActions", "nativeInternalSidedTriggers", "nativeInternalSidedActions"):
                 self.assertIn("StatementApi2Bridge."+hook,manager, (family,hook))
         for where in ("source-shared", "source-families/26.X"):
-            bridge=(ROOT/where/"src/main/java/buildcraft/lib/internal/statement/api2/StatementApi2Bridge.java").read_text()
+            from source_lookup import resolve_source_path
+            bridge=resolve_source_path(Path(where)/"src/main/java/buildcraft/lib/internal/statement/api2/StatementApi2Bridge.java").read_text()
             for cls in ("NativeExternalTriggerAdapter", "NativeExternalActionAdapter", "NativeSidedTriggerAdapter", "NativeSidedActionAdapter"):
                 self.assertIn(cls,bridge)
             self.assertIn("StatementContexts.EXTERNAL_TARGET",bridge)

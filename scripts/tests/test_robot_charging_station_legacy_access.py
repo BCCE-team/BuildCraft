@@ -32,8 +32,11 @@ class ChargingStationVersionCompatibilityTests(unittest.TestCase):
                 processed = preprocess_text(original, minecraft=minecraft,
                                             family=family, platform=platform,
                                             source=str(SOURCE))
-                self.assertIn('return robot.level;' if legacy else 'return robot.level();', processed)
-                self.assertNotIn('return robot.level();' if legacy else 'return robot.level;', processed)
+                from scripts.tests.shared_source_fixture import read_materialized_java
+                access = read_materialized_java(minecraft + '-' + platform,
+                    'src/main/java/buildcraft/robotics/internal/RobotWorldAccess.java')
+                self.assertIn('return robot.level;' if legacy else 'return robot.level();', access)
+                self.assertNotIn('return robot.level();' if legacy else 'return robot.level;', access)
                 with tempfile.TemporaryDirectory(prefix='bc-charge-compat-') as tmp:
                     directory = Path(tmp)
                     sources = []
@@ -51,6 +54,8 @@ class ChargingStationVersionCompatibilityTests(unittest.TestCase):
                     ai.parent.mkdir(parents=True, exist_ok=True)
                     ai.write_text(processed, encoding='utf-8')
                     sources.extend((str(ai), str(QUEUE)))
+                    from scripts.tests.shared_source_fixture import include_shared_sources
+                    include_shared_sources(sources, directory, minecraft + '-' + platform)
                     result = subprocess.run(['javac', '--release', '17', '-d', str(directory / 'classes'),
                                              *sources], capture_output=True, text=True, timeout=40)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

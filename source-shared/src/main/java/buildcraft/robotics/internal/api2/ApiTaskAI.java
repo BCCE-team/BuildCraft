@@ -1,5 +1,7 @@
 package buildcraft.robotics.internal.api2;
 
+import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
+
 import buildcraft.api.v2.BuildCraftApi;
 import buildcraft.api.v2.BuildCraftRegistries;
 import buildcraft.api.v2.BuildCraftServices;
@@ -94,16 +96,6 @@ public final class ApiTaskAI extends AIRobot {
         }
         owner.leases.add(new TrackedLease(lease, new StoredLease(encoded.get(), lease.amount())));
         return true;
-    }
-
-    private static Level robotLevel(EntityRobotBase robot) {
-        //? if <1.20 {
-        /*?
-        return robot.level;
-        ?*/
-        //?} else {
-        return robot.level();
-        //?}
     }
 
     private RobotTaskContext context() {
