@@ -57,6 +57,25 @@ public final class PureLogicProbe {
         huge.put("a", Long.MAX_VALUE); huge.put("b", 100L);
         check(WeightedOrder.order(huge, () -> Long.MAX_VALUE - 1).size() == 2, "weighted order overflow safe");
 
+        // Default fluid routes must consume exactly the same random draws and preserve tie order.
+        for (int mask = 0; mask < 64; mask++) {
+            Set<Integer> candidates = new LinkedHashSet<>();
+            Map<Integer, Long> unitWeights = new LinkedHashMap<>();
+            for (int side = 0; side < 6; side++) {
+                if ((mask & (1 << side)) != 0) {
+                    candidates.add(side);
+                    unitWeights.put(side, 1L);
+                }
+            }
+            for (int seed = 0; seed < 100; seed++) {
+                Random weightedRng = new Random(seed);
+                Random uniformRng = new Random(seed);
+                check(WeightedOrder.order(unitWeights, weightedRng::nextLong).equals(
+                    WeightedOrder.uniformOrder(candidates, uniformRng::nextLong)), "uniform fluid routing");
+                eq(weightedRng.nextLong(), uniformRng.nextLong(), "uniform routing RNG state");
+            }
+        }
+
         WeightedAllocation allocation = new WeightedAllocation();
         allocation.add(10, 1); allocation.add(30, 1);
         check(allocation.hasDemand(), "allocation has demand");

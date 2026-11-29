@@ -28,6 +28,8 @@ import org.jetbrains.annotations.NotNull;
 import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.lib.internal.core.EnumPipePart;
 import buildcraft.lib.logic.distribution.EqualFlowMath;
+import buildcraft.lib.logic.routing.WeightedOrder;
+import buildcraft.api.v2.pipe.FluidRouteComponent;
 import buildcraft.lib.internal.core.IFluidFilter;
 import buildcraft.lib.internal.core.SafeTimeTracker;
 import buildcraft.lib.internal.tiles.IDebuggable;
@@ -116,6 +118,8 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
     private FluidStack currentFluid = FluidStack.EMPTY;
     // Server-side block-light cache. Fluid brightness can change without replacing the pipe block.
     private int lastEmittedLight = -1;
+    private boolean serverIdle;
+    private boolean clientIdle;
     private int currentDelay;
     private final SafeTimeTracker tracker = new SafeTimeTracker(BCCoreConfig.networkUpdateRate, 4);
     private final AverageInt throughputAverage = new AverageInt(10);
@@ -226,7 +230,11 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
     }
 
     public boolean requiresPeriodicSave() {
-        return sections.values().stream().anyMatch(section -> section.amount > 0 || section.incomingTotalCache > 0);
+        for (EnumPipePart part : EnumPipePart.VALUES) {
+            Section section = sections.get(part);
+            if (section.amount > 0 || section.incomingTotalCache > 0) return true;
+        }
+        return false;
     }
 
     @Override
@@ -610,6 +618,7 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
     }
 
     private void setFluid(FluidStack fluid) {
+        serverIdle = false;
         currentFluid = FluidCompatRegistry.canonicalize(fluid);
         fluid = currentFluid;
         if (fluid.isEmpty()) {
@@ -619,7 +628,11 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
             currentDelay = (int) transferDelayTicks;
         }
         for (Section section : sections.values()) {
-            section.incoming = new int[currentDelay];
+            if (section.incoming.length == currentDelay) {
+                Arrays.fill(section.incoming, 0);
+            } else {
+                section.incoming = new int[currentDelay];
+            }
             section.incomingTotalCache = 0;
             section.currentTime = 0;
             section.ticksInDirection = 0;
@@ -630,11 +643,19 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
     public void onTick() {
         Level world = pipe.getHolder().getPipeWorld();
         if (world.isClientSide()) {
+            if (clientIdle) return;
+            boolean idle = true;
             for (EnumPipePart part : EnumPipePart.VALUES) {
-                sections.get(part).tickClient();
+                Section section = sections.get(part);
+                section.tickClient();
+                idle &= section.target == 0 && section.clientAmountThis == 0
+                    && section.clientAmountLast == 0 && section.ticksInDirection == 0;
             }
+            clientIdle = idle;
             return;
         }
+        // Keep ticking until the final empty-state packet and rolling throughput have settled.
+        if (serverIdle && currentFluid.isEmpty()) return;
 
         int movedFromCentre = 0;
         int movedToCentre = 0;
@@ -648,7 +669,7 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
                 section.currentTime = (section.currentTime + 1) % currentDelay;
                 section.advanceForMovement();
                 totalFluid += section.amount;
-                if (section.getCurrentDirection().canOutput()) {
+                if (part.face != null && section.getCurrentDirection().canOutput() && section.getMaxDrained() > 0) {
                     canOutput = true;
                 }
             }
@@ -711,6 +732,7 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
             // send a net update
             sendPayload(NET_FLUID_AMOUNTS);
         }
+        serverIdle = !send && currentFluid.isEmpty() && throughputAverage.isEmpty();
     }
 
     private void moveFromPipe() {
@@ -721,10 +743,14 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
                 if (maxDrain <= 0) {
                     continue;
                 }
-                PipeEventFluid.SideCheck sideCheck = new PipeEventFluid.SideCheck(pipe.getHolder(), this, currentFluid);
-                sideCheck.disallowAllExcept(part.face);
-                pipe.getHolder().fireEvent(sideCheck);
-                if (sideCheck.getOrder().size() == 1) {
+                boolean allowed = true;
+                if (pipe.getHolder().hasEventHandlers(PipeEventFluid.SideCheck.class)) {
+                    PipeEventFluid.SideCheck sideCheck = new PipeEventFluid.SideCheck(pipe.getHolder(), this, currentFluid);
+                    sideCheck.disallowAllExcept(part.face);
+                    pipe.getHolder().fireEvent(sideCheck);
+                    allowed = sideCheck.getOrder().size() == 1;
+                }
+                if (allowed) {
                     maxDrain = apiFluidLimit(buildcraft.api.v2.pipe.FluidMovementPhase.OUTPUT,
                         part.face, maxDrain, transferPerTick, false);
                     if (maxDrain <= 0) continue;
@@ -772,8 +798,9 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
         Set<Direction> realDirections = EnumSet.noneOf(Direction.class);
 
         // Move liquid from the center to the output sides
-        for (Direction direction : Direction.values()) {
-            Section section = sections.get(EnumPipePart.fromFacing(direction));
+        for (EnumPipePart part : EnumPipePart.FACES) {
+            Direction direction = part.face;
+            Section section = sections.get(part);
             if (!section.getCurrentDirection().canOutput()) {
                 continue;
             }
@@ -786,24 +813,30 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
         }
 
         if (realDirections.size() > 0) {
-            PipeEventFluid.SideCheck sideCheck = new PipeEventFluid.SideCheck(pipe.getHolder(), this, currentFluid);
-            sideCheck.disallowAllExcept(realDirections);
-            pipe.getHolder().fireEvent(sideCheck);
-
-            EnumSet<Direction> set = sideCheck.getOrder();
+            Set<Direction> set = realDirections;
+            if (pipe.getHolder().hasEventHandlers(PipeEventFluid.SideCheck.class)) {
+                PipeEventFluid.SideCheck sideCheck = new PipeEventFluid.SideCheck(pipe.getHolder(), this, currentFluid);
+                sideCheck.disallowAllExcept(realDirections);
+                pipe.getHolder().fireEvent(sideCheck);
+                set = sideCheck.getOrder();
+            }
 
             List<Direction> random;
             if (pipe instanceof Pipe runtimePipe) {
-                EnumSet<Direction> inputs = EnumSet.noneOf(Direction.class);
-                for (Direction input : Direction.values()) {
-                    Section inputSection = sections.get(EnumPipePart.fromFacing(input));
-                    if (inputSection.getCurrentDirection().canInput()) inputs.add(input);
+                if (runtimePipe.componentsOfType(FluidRouteComponent.class).isEmpty()) {
+                    // Default routing uses unit weights. Preserve its RNG and stable tie order without maps.
+                    random = WeightedOrder.uniformOrder(set, () -> pipe.getHolder().getPipeWorld().getRandom().nextLong());
+                } else {
+                    EnumSet<Direction> inputs = EnumSet.noneOf(Direction.class);
+                    for (EnumPipePart part : EnumPipePart.FACES) {
+                        if (sections.get(part).getCurrentDirection().canInput()) inputs.add(part.face);
+                    }
+                    random = runtimePipe.applyFluidRouting(
+                        inputs,
+                        FuelApiBridge.volumeOf(currentFluid.copyWithAmount(totalAvailable)),
+                        set
+                    );
                 }
-                random = runtimePipe.applyFluidRouting(
-                    inputs,
-                    FuelApiBridge.volumeOf(currentFluid.copyWithAmount(totalAvailable)),
-                    set
-                );
             } else {
                 random = new ArrayList<>(set);
                 Collections.shuffle(random);
@@ -842,35 +875,43 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
         }
         int flowRate = transferPerTick;
 
-        List<EnumPipePart> faces = new ArrayList<>();
-        Collections.addAll(faces, EnumPipePart.FACES);
-        Collections.shuffle(faces);
-
-        int[] inputPerTick = new int[6];
-        for (EnumPipePart part : faces) {
+        // Gathering offers does not change any section; only the later ordered loop moves fluid.
+        int[] inputPerTick = null;
+        for (EnumPipePart part : EnumPipePart.FACES) {
             Section section = sections.get(part);
-            inputPerTick[part.getIndex()] = 0;
             if (section.getCurrentDirection().canInput()) {
-                inputPerTick[part.getIndex()] = section.drainInternal(flowRate, false);
-                if (inputPerTick[part.getIndex()] > 0) {
+                int offered = section.drainInternal(flowRate, false);
+                if (offered > 0) {
+                    if (inputPerTick == null) inputPerTick = new int[6];
+                    inputPerTick[part.getIndex()] = offered;
                     transferInCount++;
                 }
             }
         }
 
-        int[] totalOffered = Arrays.copyOf(inputPerTick, 6);
-        PreMoveToCentre preMove = new PreMoveToCentre(
-            pipe.getHolder(), this, currentFluid, Math.min(flowRate, spaceAvailable), totalOffered, inputPerTick
-        );
-        // Event handlers edit the array in-place
-        pipe.getHolder().fireEvent(preMove);
-        for (Direction side : Direction.values()) {
+        boolean hasPreMove = pipe.getHolder().hasEventHandlers(PreMoveToCentre.class);
+        if (inputPerTick == null) {
+            if (!hasPreMove && !pipe.getHolder().hasEventHandlers(OnMoveToCentre.class)) return 0;
+            inputPerTick = new int[6];
+        }
+        int[] totalOffered = inputPerTick;
+        if (hasPreMove) {
+            totalOffered = Arrays.copyOf(inputPerTick, 6);
+            PreMoveToCentre preMove = new PreMoveToCentre(
+                pipe.getHolder(), this, currentFluid, Math.min(flowRate, spaceAvailable), totalOffered, inputPerTick
+            );
+            // Event handlers edit the array in-place.
+            pipe.getHolder().fireEvent(preMove);
+        }
+        for (EnumPipePart part : EnumPipePart.FACES) {
+            Direction side = part.face;
             int index = side.ordinal();
             inputPerTick[index] = apiFluidLimit(buildcraft.api.v2.pipe.FluidMovementPhase.BEFORE_CENTRE,
                 side, Math.max(0, Math.min(totalOffered[index], inputPerTick[index])), spaceAvailable, false);
         }
 
-        int[] fluidLeavingSide = new int[6];
+        // Never reuse arrays that were exposed to event handlers.
+        int[] fluidLeavingSide = hasPreMove ? new int[6] : inputPerTick;
 
         // Work out how much fluid should leave
         int left = Math.min(flowRate, spaceAvailable);
@@ -878,8 +919,10 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
             Section section = sections.get(part);
             // Move liquid from input sides to the centre
             int i = part.getIndex();
-            if (inputPerTick[i] > 0) {
-                int amountToDrain = EqualFlowMath.share(inputPerTick[i], flowRate, transferInCount, spaceAvailable);
+            int offered = inputPerTick[i];
+            fluidLeavingSide[i] = 0;
+            if (offered > 0) {
+                int amountToDrain = EqualFlowMath.share(offered, flowRate, transferInCount, spaceAvailable);
                 if (amountToDrain > left) {
                     amountToDrain = left;
                 }
@@ -891,12 +934,17 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
             }
         }
 
-        int[] fluidEnteringCentre = Arrays.copyOf(fluidLeavingSide, 6);
-        OnMoveToCentre move = new OnMoveToCentre(
-            pipe.getHolder(), this, currentFluid, fluidLeavingSide, fluidEnteringCentre
-        );
-        pipe.getHolder().fireEvent(move);
-        for (Direction side : Direction.values()) {
+        int[] fluidEnteringCentre = fluidLeavingSide;
+        // Check again after pre-move/API callbacks, which may change the subscriptions.
+        if (pipe.getHolder().hasEventHandlers(OnMoveToCentre.class)) {
+            fluidEnteringCentre = Arrays.copyOf(fluidLeavingSide, 6);
+            OnMoveToCentre move = new OnMoveToCentre(
+                pipe.getHolder(), this, currentFluid, fluidLeavingSide, fluidEnteringCentre
+            );
+            pipe.getHolder().fireEvent(move);
+        }
+        for (EnumPipePart part : EnumPipePart.FACES) {
+            Direction side = part.face;
             int index = side.ordinal();
             int leaving = Math.max(0, fluidLeavingSide[index]);
             int entering = Math.max(0, fluidEnteringCentre[index]);
@@ -986,6 +1034,7 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
     public void readPayload(int id, FriendlyByteBuf buffer, BCNetworkSide side) throws IOException {
         if (side == BCNetworkSide.CLIENT) {
             if (id == NET_FLUID_AMOUNTS || id == NET_ID_FULL_STATE) {
+                clientIdle = false;
                 boolean full = id == NET_ID_FULL_STATE;
                 if (buffer.readBoolean()) {
                     int fluidId = buffer.readInt();

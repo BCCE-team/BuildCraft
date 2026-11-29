@@ -5,6 +5,7 @@
 package buildcraft.lib.logic.routing;
 
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,22 @@ public final class WeightedOrder {
             }
             ordered.add(selected);
             remaining.remove(selected);
+        }
+        return List.copyOf(ordered);
+    }
+
+    /** Equivalent to unit-weight ordering, without building or copying weight maps. */
+    public static <T> List<T> uniformOrder(Set<T> candidates, LongSupplier randomLong) {
+        Objects.requireNonNull(candidates, "candidates");
+        Objects.requireNonNull(randomLong, "randomLong");
+        if (candidates.isEmpty()) return List.of();
+        List<T> ordered = new ArrayList<>(candidates);
+        for (int i = 0; i < ordered.size(); i++) {
+            int selected = i + (int) Math.floorMod(randomLong.getAsLong(), (long) (ordered.size() - i));
+            T value = ordered.get(selected);
+            // Preserve the iteration order of unselected candidates, including the final RNG draw.
+            for (int j = selected; j > i; j--) ordered.set(j, ordered.get(j - 1));
+            ordered.set(i, value);
         }
         return List.copyOf(ordered);
     }

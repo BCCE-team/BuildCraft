@@ -47,10 +47,7 @@ public class FluidUtilBC {
 
     public static void pushFluidAround(BlockGetter world, BlockPos pos, Tank tank) {
         for (Direction side : Direction.values()) {
-            FluidStack available = tank.drainInternal(tank.getFluidAmount(), FluidAction.SIMULATE);
-            if (available.isEmpty() || available.getAmount() <= 0) {
-                return;
-            }
+            if (tank.getFluidAmount() <= 0) return;
 
             BlockEntity target = world.getBlockEntity(pos.relative(side));
             if (target == null) {
@@ -63,6 +60,9 @@ public class FluidUtilBC {
                 continue;
             }
 
+            // Only allocate the simulated drain snapshot for a real destination.
+            FluidStack available = tank.drainInternal(tank.getFluidAmount(), FluidAction.SIMULATE);
+            if (available.isEmpty() || available.getAmount() <= 0) return;
             int accepted = Math.min(available.getAmount(), Math.max(0,
                 handler.fill(available.copy(), true)));
             if (accepted <= 0) {
@@ -71,7 +71,8 @@ public class FluidUtilBC {
 
             // Drain the source before filling the destination so a handler change between simulation and execution
             // cannot create fluid.
-            FluidStack drained = tank.drainInternal(new FluidStack(available, accepted), FluidAction.EXECUTE);
+            FluidStack requested = accepted == available.getAmount() ? available : new FluidStack(available, accepted);
+            FluidStack drained = tank.drainInternal(requested, FluidAction.EXECUTE);
             if (drained.isEmpty() || drained.getAmount() <= 0) {
                 continue;
             }
