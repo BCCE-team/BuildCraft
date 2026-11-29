@@ -310,13 +310,18 @@ public class RobotStationPluggable extends PipePluggable implements IDockingStat
 
     @Override
     public void writePayload(FriendlyByteBuf buffer, BCNetworkSide side) {
-        refreshRenderState();
-        buffer.writeByte(getRenderState().ordinal());
+        if (side == BCNetworkSide.SERVER) {
+            refreshRenderState();
+            buffer.writeByte(getRenderState().ordinal());
+        }
     }
 
     @Override
     public void readPayload(FriendlyByteBuf buffer, BCNetworkSide side, BCPacketContext ctx) throws IOException {
-        readState(buffer);
+        // Render state is computed from the server registry, never supplied by a client.
+        if (side == BCNetworkSide.CLIENT) {
+            readState(buffer);
+        }
     }
 
     public static RobotStationPluggable readFromNbt(PluggableDefinition definition, IPipeHolder holder, Direction side, net.minecraft.nbt.CompoundTag tag) {
