@@ -133,6 +133,7 @@ import buildcraft.lib.net.BCNetworkSide;
 import buildcraft.lib.net.BCPacketContext;
 
 public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
+    private static final Direction[] CACHED_DIRECTIONS = Direction.values();
     private static final float DEFAULT_CONNECTION_DISTANCE = 0.25f;
     
     public final static Pipe EMPTY = new Pipe();
@@ -193,7 +194,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         this.itemTransitListeners = buildcraft.transport.api2.PipeItemTransitRuntime.hasListeners(apiComponents);
 
         int connectionData = nbt.getInt("con");
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             int data = (connectionData >>> (face.ordinal() * 2)) & 0b11;
             // The only important aspect of this is the pipe type
             // as the texture index is just used at the client (which is updated in the first tick)
@@ -228,7 +229,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         if (components.length != 0) nbt.putByteArray("apiComponents", components);
 
         int connectionData = 0;
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             ConnectedType type = types.get(face);
             if (type != null) {
                 int data = type == ConnectedType.PIPE ? 0b01 : 0b10;
@@ -268,7 +269,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     public void writePayload(FriendlyByteBuf buffer, BCNetworkSide side) {
         if (side == BCNetworkSide.SERVER) {
             buffer.writeByte(colour == null ? 0 : colour.getId() + 1);
-            for (Direction face : Direction.values()) {
+            for (Direction face : CACHED_DIRECTIONS) {
                 Float con = connected.get(face);
                 if (con != null) {
                     buffer.writeBoolean(true);
@@ -289,7 +290,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             int nColour = buffer.readUnsignedByte();
             colour = nColour == 0 ? null : DyeColor.byId(nColour - 1);
 
-            for (Direction face : Direction.values()) {
+            for (Direction face : CACHED_DIRECTIONS) {
                 if (buffer.readBoolean()) {
                     float dist = buffer.readFloat();
                     connected.put(face, dist);
@@ -417,7 +418,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 
         Level level = holder.getPipeWorld();
         BlockPos pipePos = holder.getPipePos();
-        for (Direction facing : Direction.values()) {
+        for (Direction facing : CACHED_DIRECTIONS) {
             PipePluggable plug = getHolder().getPluggable(facing);
             if (plug != PipePluggable.EMPTY && plug.isBlocking()) {
                 continue;
@@ -475,7 +476,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         }
         boolean topologyChanged = !old.equals(connected) || !oldTypes.equals(types);
         if (topologyChanged) {
-            for (Direction face : Direction.values()) {
+            for (Direction face : CACHED_DIRECTIONS) {
                 boolean oldConnected = old.containsKey(face);
                 boolean newConnected = connected.containsKey(face);
                 ConnectedType oldType = oldTypes.get(face);
@@ -577,7 +578,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     @Override
     public Map<Direction, PipeAttachment> attachments() {
         EnumMap<Direction, PipeAttachment> result = new EnumMap<>(Direction.class);
-        for (Direction side : Direction.values()) {
+        for (Direction side : CACHED_DIRECTIONS) {
             PipeAttachment attachment = PipeAttachmentBridge.attachment(holder.getPluggable(side), side);
             if (attachment != null) result.put(side, attachment);
         }
@@ -1131,7 +1132,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     public PipeModelKey getModel() {
         PipeFaceTex[] sides = new PipeFaceTex[6];
         float[] mc = new float[6];
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             int i = face.ordinal();
             sides[i] = behaviour.getTextureData(face);
             mc[i] = getConnectedDist(face);
@@ -1199,7 +1200,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         } else {
             left.add("Flow = " + flow.getClass());
         }
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             right.add(face + " = " + types.get(face) + ", " + getConnectedDist(face));
         }
     }
@@ -1210,7 +1211,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 		Map<Direction, ConnectedType> copyTypes = new EnumMap<Direction, ConnectedType>(types);
 		connected.clear();
 		types.clear();
-		for(Direction dir : Direction.values()) {
+		for(Direction dir : CACHED_DIRECTIONS) {
 			Direction targetDir = rot.rotate(dir);
 			Float distance = copyConnected.get(dir);
 			ConnectedType type = copyTypes.get(dir);

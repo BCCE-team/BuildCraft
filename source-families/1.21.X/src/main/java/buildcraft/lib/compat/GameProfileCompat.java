@@ -14,7 +14,7 @@ public final class GameProfileCompat {
         if (profile == null) {
             return null;
         }
-        Object value = call(profile, "id", "getId");
+        Object value = call(profile, ID);
         return value instanceof UUID uuid ? uuid : null;
     }
 
@@ -22,17 +22,41 @@ public final class GameProfileCompat {
         if (profile == null) {
             return null;
         }
-        Object value = call(profile, "name", "getName");
+        Object value = call(profile, NAME);
         return value instanceof String name ? name : null;
     }
 
-    private static Object call(GameProfile profile, String first, String fallback) {
-        for (String methodName : new String[] { first, fallback }) {
+    // Resolve both spellings once per concrete class. Keep the invocation fallback: even a
+    // present primary accessor may fail on a particular instance. Cache methods, never profile values.
+    private static final ClassValue<Method[]> ID = accessors("id", "getId");
+    private static final ClassValue<Method[]> NAME = accessors("name", "getName");
+
+    private static ClassValue<Method[]> accessors(String first, String fallback) {
+        return new ClassValue<>() {
+            @Override
+            protected Method[] computeValue(Class<?> type) {
+                Method primary = find(type, first);
+                Method secondary = find(type, fallback);
+                if (primary == null) return secondary == null ? new Method[0] : new Method[] { secondary };
+                return secondary == null ? new Method[] { primary } : new Method[] { primary, secondary };
+            }
+        };
+    }
+
+    private static Method find(Class<?> type, String name) {
+        try {
+            return type.getMethod(name);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
+    }
+
+    private static Object call(GameProfile profile, ClassValue<Method[]> accessors) {
+        for (Method method : accessors.get(profile.getClass())) {
             try {
-                Method method = profile.getClass().getMethod(methodName);
                 return method.invoke(profile);
             } catch (ReflectiveOperationException ignored) {
-                // Try the next spelling.
+                // Preserve fallback on invocation failure, not just on missing methods.
             }
         }
         return null;

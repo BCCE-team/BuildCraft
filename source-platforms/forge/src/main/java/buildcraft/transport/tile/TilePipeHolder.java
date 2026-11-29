@@ -85,6 +85,7 @@ import buildcraft.lib.net.BCNetworkSide;
 import buildcraft.lib.net.BCPacketContext;
 
 public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebuggable{
+    private static final Direction[] CACHED_DIRECTIONS = Direction.values();
 
     protected static final IdAllocator IDS = TileBC_Neptune.IDS.makeChild("pipe");
 
@@ -148,7 +149,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
     public TilePipeHolder(BlockPos pos, BlockState bs) {
     	super(BCTransportBlocks.PIPE_HOLDER_BE.get(), pos, bs);
-        for (Direction side : Direction.values()) {
+        for (Direction side : CACHED_DIRECTIONS) {
             pluggables.put(side, new PluggableHolder(this, side));
         }
         caps.addCapabilityInstance(PipeApi.CAP_PIPE_HOLDER, this, EnumPipePart.values());
@@ -171,7 +172,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             nbt.put("pipe", unknownData.copy());
         }
         CompoundTag plugs = new CompoundTag();
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             CompoundTag plugTag = pluggables.get(face).writeToNbt();
             if (!plugTag.isEmpty()) {
                 plugs.put(face.getName(), plugTag);
@@ -203,7 +204,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             }
         }
         CompoundTag plugs = nbt.getCompound("plugs");
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             pluggables.get(face).readFromNbt(plugs.getCompound(face.getName()));
         }
         wireManager.readFromNbt(nbt.getCompound("wireManager"));
@@ -260,7 +261,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     public void onRemove(boolean dropSelf) {
         super.onRemove(dropSelf);
         if (level != null && !level.isClientSide) {
-            for (Direction face : Direction.values()) {
+            for (Direction face : CACHED_DIRECTIONS) {
                 PipePluggable pluggable = getPluggable(face);
                 if (pluggable != PipePluggable.EMPTY) {
                     pluggable.onRemove();
@@ -339,7 +340,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         if (pipe != Pipe.EMPTY) {
             pipe.onTick();
         }
-        for (Direction face : Direction.values()) {
+        for (Direction face : CACHED_DIRECTIONS) {
             pluggables.get(face).onTick();
         }
         if (pipe != Pipe.EMPTY) pipe.onApiPostAttachmentTick();
@@ -368,7 +369,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             Block block = level.getBlockState(worldPosition).getBlock();
             level.updateNeighborsAt(worldPosition, block);
             for (int i = 0; i < 6; i++) {
-                Direction face = Direction.values()[i];
+                Direction face = CACHED_DIRECTIONS[i];
                 if (oldRedstoneValues[i] != redstoneValues[i]) {
                     level.updateNeighborsAt(worldPosition.offset(face.getNormal()), block);
                 }
@@ -435,7 +436,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
                     buffer.writeBoolean(true);
                     pipe.writeCreationPayload(buffer);
                 }
-                for (Direction face : Direction.values()) {
+                for (Direction face : CACHED_DIRECTIONS) {
                     pluggables.get(face).writeCreationPayload(buffer);
                 }
                 wireManager.writePayload(buffer, side);
@@ -493,7 +494,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
                     eventBus.unregisterHandler(FilterEventHandler.class);
                     pipe = Pipe.EMPTY;
                 }
-                for (Direction face : Direction.values()) {
+                for (Direction face : CACHED_DIRECTIONS) {
                     pluggables.get(face).readCreationPayload(buffer);
                 }
                 wireManager.readPayload(buffer, side, ctx);
@@ -711,7 +712,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     @Override
     public boolean setRedstoneOutput(Direction side, int value) {
         if (side == null) {
-            for (Direction facing : Direction.values()) {
+            for (Direction facing : CACHED_DIRECTIONS) {
                 redstoneValues[facing.ordinal()] = value;
             }
         } else {
@@ -738,7 +739,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
 
         wireManager.rotate(axis);
         int[] newRedstione = new int[6];
-        for(Direction face : Direction.values())
+        for(Direction face : CACHED_DIRECTIONS)
         	newRedstione[axis.rotate(face).ordinal()] = redstoneValues[face.ordinal()];
         System.arraycopy(newRedstione, 0, redstoneValues, 0, redstoneValues.length);
         pipe.rotate(axis);

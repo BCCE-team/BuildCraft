@@ -113,17 +113,19 @@ public final class BCLog {
         return BuildCraftAPI.getVersion();
     }
     
+    /** Capture the caller only when the selected logging profile allows debug output. */
     public static void d(String s) {
-    	logger.debug(new Exception().getStackTrace()[1].getClassName() + " : " + s);
+        if (!logger.isDebugEnabled()) return;
+        logger.debug(new Exception().getStackTrace()[1].getClassName() + " : " + s);
     }
     
     public static void d(boolean flag) {
-    	if(flag)
-    		logger.debug(new Exception().getStackTrace()[1].getClassName() + " : Catched!");
+        if (!flag || !logger.isDebugEnabled()) return;
+        logger.debug(new Exception().getStackTrace()[1].getClassName() + " : Catched!");
     }
     
     public static void d(boolean flag, String msg) {
-    	if(flag)
-    		logger.debug(new Exception().getStackTrace()[1].getClassName() + " : "+msg);
+        if (!flag || !logger.isDebugEnabled()) return;
+        logger.debug(new Exception().getStackTrace()[1].getClassName() + " : " + msg);
     }
 }

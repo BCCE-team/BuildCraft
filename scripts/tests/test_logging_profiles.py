@@ -45,6 +45,7 @@ public interface Message {String getFormattedMessage();}
         "org/apache/logging/log4j/Logger.java": """package org.apache.logging.log4j;
 public interface Logger {
  Object getMessageFactory();
+ default boolean isDebugEnabled(){return true;}
  void info(String text, Object... args); void info(Marker marker, String text, Object... args);
  void warn(String text, Object... args); void error(String text, Object... args);
  void debug(String text, Object... args); void trace(String text, Object... args);
@@ -90,6 +91,10 @@ public final class Probe {
   BCLog.logger.error("real-error"); BCLog.logger.warn("real-warning");
   BCLog.logger.info("routine-info"); BCLog.logger.debug("ordinary-debug");
   BCLog.logger.trace("network-trace");
+  int before=org.apache.logging.log4j.spi.ExtendedLoggerWrapper.DEBUG_CALLS;
+  BCLog.d("helper-string"); BCLog.d(true); BCLog.d(true,"helper-flag");
+  BCLog.d(false); BCLog.d(false,"helper-suppressed");
+  System.out.println("HELPER_DEBUG_CALLS="+(org.apache.logging.log4j.spi.ExtendedLoggerWrapper.DEBUG_CALLS-before));
   BCLog.diagnostic("fallback-case"); BCLog.event("task-started");
   BCLog.explicitEvent("explicit-robot-trace");
   for (int i=0;i<130;i++) BCLog.diagnosticSampled("tile-race", "tile-race-occurrence");
@@ -106,6 +111,7 @@ public final class Probe {
     specs["org/apache/logging/log4j/spi/ExtendedLoggerWrapper.java"] = """package org.apache.logging.log4j.spi;
 import org.apache.logging.log4j.*; import org.apache.logging.log4j.message.Message;
 public class ExtendedLoggerWrapper implements ExtendedLogger {
+ public static int DEBUG_CALLS;
  protected final ExtendedLogger logger;
  private static String format(String t,Object[] a){return t+"|"+java.util.Arrays.toString(a);}
  public ExtendedLoggerWrapper(ExtendedLogger l,String n,Object factory){logger=l;}
@@ -116,7 +122,8 @@ public class ExtendedLoggerWrapper implements ExtendedLogger {
  public void info(Marker m,String t,Object...a){if(isEnabled(Level.INFO,m,t,a))logMessage("",Level.INFO,m,()->format(t,a),null);}
  public void warn(String t,Object...a){if(isEnabled(Level.WARN,null,t,a))logMessage("",Level.WARN,null,()->format(t,a),null);}
  public void error(String t,Object...a){if(isEnabled(Level.ERROR,null,t,a))logMessage("",Level.ERROR,null,()->format(t,a),null);}
- public void debug(String t,Object...a){if(isEnabled(Level.DEBUG,null,t,a))logMessage("",Level.DEBUG,null,()->format(t,a),null);}
+ public boolean isDebugEnabled(){return isEnabled(Level.DEBUG,null,"");}
+ public void debug(String t,Object...a){DEBUG_CALLS++;if(isEnabled(Level.DEBUG,null,t,a))logMessage("",Level.DEBUG,null,()->format(t,a),null);}
  public void trace(String t,Object...a){if(isEnabled(Level.TRACE,null,t,a))logMessage("",Level.TRACE,null,()->format(t,a),null);}
 """ + methods + "\n}\n"
     paths=[]
@@ -177,6 +184,20 @@ class BuildCraftLoggingProfilesTest(unittest.TestCase):
         self.assertEqual(text.count('tile-race-occurrence'),4)
         self.assertNotIn('routine-info',text);self.assertNotIn('task-started',text)
         self.assertIn('HOOKS=false:false',lines)
+
+    def test_debug_helpers_skip_disabled_logger_and_keep_caller_tag(self):
+        logs, lines, _ = self.launch('default')
+        self.assertIn('HELPER_DEBUG_CALLS=0', lines)
+        self.assertNotIn('helper-string', '\n'.join(logs))
+        for profile in ('debug', 'hard debugging', 'verbose'):
+            with self.subTest(profile=profile):
+                logs, lines, _ = self.launch(profile)
+                self.assertIn('HELPER_DEBUG_CALLS=3', lines)
+                text = '\n'.join(logs)
+                self.assertIn('Probe : helper-string', text)
+                self.assertIn('Probe : Catched!', text)
+                self.assertIn('Probe : helper-flag', text)
+                self.assertNotIn('helper-suppressed', text)
 
     def test_hard_debugging_has_lifecycle_and_log_hooks(self):
         logs,lines,_=self.launch('hard debugging')

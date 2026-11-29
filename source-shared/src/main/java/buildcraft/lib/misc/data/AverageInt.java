@@ -7,18 +7,19 @@
 package buildcraft.lib.misc.data;
 
 public class AverageInt {
-    private int[] data;
-    private int pos, precise;
+    private final int[] data;
+    private final int precise;
+    private int pos;
     private int averageRaw, tickValue;
     private int nonZeroSamples;
 
     public AverageInt(int precise) {
         this.precise = precise;
-        clear();
+        this.data = new int[precise];
     }
 
     public void clear() {
-        this.data = new int[precise];
+        if (nonZeroSamples != 0) java.util.Arrays.fill(data, 0);
         this.pos = 0;
         this.averageRaw = 0;
         this.tickValue = 0;
@@ -45,7 +46,8 @@ public class AverageInt {
     }
 
     private void internalTick(int value) {
-        pos = ++pos % precise;
+        if (precise == 0) throw new ArithmeticException("/ by zero");
+        if (++pos == precise) pos = 0;
         int oldValue = data[pos];
         data[pos] = value;
         if (oldValue == 0 && value != 0) {
@@ -53,14 +55,9 @@ public class AverageInt {
         } else if (oldValue != 0 && value == 0) {
             nonZeroSamples--;
         }
-        if (pos == 0) {
-            averageRaw = 0;
-            for (int iValue : data) {
-                averageRaw += iValue;
-            }
-        } else {
-            averageRaw = averageRaw - oldValue + value;
-        }
+        // Integer addition/subtraction has the same wraparound as a full int sum.
+        // Every replacement maintains the invariant, including when the ring wraps.
+        averageRaw = averageRaw - oldValue + value;
     }
 
     public void push(int value) {
