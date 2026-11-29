@@ -62,6 +62,11 @@ public abstract class StatementWrapper implements IStatement, Comparable<Stateme
         return this.delegate.createParameter(index);
     }
 
+    @Override
+    public IStatementParameter createParameter(IStatementParameter old, int index) {
+        return delegate.createParameter(old, index);
+    }
+
     /** @see buildcraft.lib.internal.statement.IStatement#rotateLeft() */
     @Override
     public StatementWrapper rotateLeft() {

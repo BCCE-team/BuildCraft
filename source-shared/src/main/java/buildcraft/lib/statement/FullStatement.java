@@ -41,7 +41,7 @@ public class FullStatement<S extends IStatement> implements IReference<S> {
         } else {
             for (int p = 0; p < params.length; p++) {
                 CompoundTag pNbt = nbt.getCompound(Integer.toString(p));
-                params[p] = StatementTypeParam.INSTANCE.readFromNbt(pNbt);
+                params[p] = validateParameter(statement, p, StatementTypeParam.INSTANCE.readFromNbt(pNbt));
             }
         }
     }
@@ -60,13 +60,24 @@ public class FullStatement<S extends IStatement> implements IReference<S> {
         return nbt;
     }
 
+    /** Validate parameters received from NBT, packets and programmatic setters. The statement
+     * owns the validation (API2 parameters can share a wrapper class but have different type IDs).
+     * An empty slot remains empty; a non-empty incompatible value is replaced by the default.
+     */
+    private static IStatementParameter validateParameter(IStatement statement, int index, IStatementParameter param) {
+        if (statement == null || index < 0 || index >= statement.maxParameters() || param == null) {
+            return null;
+        }
+        return statement.createParameter(param, index);
+    }
+
     // Networking
 
     public void readFromBuffer(FriendlyByteBuf buffer) throws IOException {
         if (buffer.readBoolean()) {
             statement = type.readFromBuffer(buffer);
             for (int p = 0; p < params.length; p++) {
-                params[p] = StatementTypeParam.INSTANCE.readFromBuffer(buffer);
+                params[p] = validateParameter(statement, p, StatementTypeParam.INSTANCE.readFromBuffer(buffer));
             }
         } else {
             statement = type.defaultStatement;
@@ -102,7 +113,7 @@ public class FullStatement<S extends IStatement> implements IReference<S> {
             return;
         }
         for (int i = 0; i < params.length; i++) {
-            if (i > statement.maxParameters()) {
+            if (i >= statement.maxParameters()) {
                 params[i] = null;
             } else {
                 params[i] = statement.createParameter(params[i], i);
@@ -150,13 +161,13 @@ public class FullStatement<S extends IStatement> implements IReference<S> {
 
         @Override
         public void set(IStatementParameter to) {
-            array[index] = to;
+            array[index] = validateParameter(statementRef.get(), index, to);
         }
 
         @Override
         public boolean canSet(IStatementParameter value) {
             IStatement statement = statementRef.get();
-            if (statement == null) {
+            if (statement == null || index < 0 || index >= statement.maxParameters()) {
                 return false;
             }
             return statement.createParameter(value, index) == value;
