@@ -119,13 +119,15 @@ for platform in ("forge", "neoforge"):
 require(
     "source-platforms/forge/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
     "caps.addEnergyStorage(side -> side == currentDirection ? feStorage : null,",
-    "PlatformStorage.energy(tile, side.getOpposite())",
+    "PlatformStorage.energy(level, pos, side.getOpposite())",
+    "caps.getCapability(capability, side)",
 )
 require(
     "source-platforms/neoforge/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
     "caps.addEnergyStorage(side -> side == currentDirection ? feStorage : null,",
     "PlatformStorage.energy(",
-    "level, tile.getBlockPos(), side.getOpposite()",
+    "level, pos, side.getOpposite()",
+    "caps.getCapability(capability, side)",
 )
 
 # Jade must treat the standalone Dynamo as a Dynamo rather than the generic engine block.

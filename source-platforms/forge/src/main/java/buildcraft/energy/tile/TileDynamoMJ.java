@@ -26,13 +26,13 @@ import org.jetbrains.annotations.NotNull;
 
 import buildcraft.lib.internal.mj.IMjConnector;
 import buildcraft.lib.internal.mj.MjBattery;
-import buildcraft.lib.internal.mj.MjCapabilityHelper;
 import buildcraft.transport.internal.pipe.IItemPipe;
 import buildcraft.core.BCCoreItems;
 import buildcraft.energy.BCEnergyBlocks;
 import buildcraft.energy.menu.ContainerDynamoMJ;
 import buildcraft.lib.engine.TileEngineBase_BC8;
 import buildcraft.lib.misc.EntityUtil;
+import buildcraft.lib.misc.CapUtil;
 import buildcraft.lib.internal.mj.MjBatteryReceiver;
 import buildcraft.lib.tile.item.ItemHandlerManager.EnumAccess;
 import buildcraft.lib.tile.item.IItemHandlerAdv;
@@ -73,7 +73,6 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     /* Assigned by createConnector(), which is invoked by TileEngineBase_BC8 during base initialization. */
     private MjBattery mjBattery;
     private MjBatteryReceiver mjReceiver;
-    private final MjCapabilityHelper inputMjCaps = new MjCapabilityHelper(mjReceiver);
 
     public final ItemHandlerSimple invUpgrades;
     private int currentFe;
@@ -102,6 +101,15 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
         invUpgrades = itemManager.addInvHandler("upgrades",
             new ConverterUpgradeInventory(TileDynamoMJ::isValidUpgrade, itemManager.callback), EnumAccess.NONE);
         caps.addProvider(itemManager);
+        registerEnergyCapabilities();
+    }
+
+    private void registerEnergyCapabilities() {
+        // Forge's LazyOptional handles must expire when their exposed side changes. The
+        // tile's capability manager owns per-side handles and invalidates them on replacement/unload.
+        caps.addCapabilityInstance(MjCapabilities.CAP_CONNECTOR, mjReceiver, buildcraft.lib.internal.core.EnumPipePart.VALUES);
+        caps.addCapabilityInstance(MjCapabilities.CAP_RECEIVER, mjReceiver, buildcraft.lib.internal.core.EnumPipePart.VALUES);
+        caps.addCapabilityInstance(MjCapabilities.CAP_READABLE, mjReceiver, buildcraft.lib.internal.core.EnumPipePart.VALUES);
         caps.addEnergyStorage(side -> side == currentDirection ? feStorage : null,
             buildcraft.lib.internal.core.EnumPipePart.VALUES);
     }
@@ -244,6 +252,28 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     }
 
     @Override
+    protected boolean isMjChainLink() {
+        // MJ terminates here and is converted into FE; never forward it through an engine chain.
+        return false;
+    }
+
+    @Override
+    protected void onEnergyDirectionChanged() {
+        registerEnergyCapabilities();
+        // The narrow trunk is inset on lateral faces. Even an input that remains connected can
+        // need a new length when the output axis changes, not just the old and new output sides.
+        if (level == null) return;
+        for (Direction side : Direction.values()) {
+            BlockPos pos = worldPosition.relative(side);
+            if (!level.hasChunkAt(pos)) continue;
+            if (level.getBlockEntity(pos) instanceof buildcraft.transport.tile.TilePipeHolder holder
+                && holder.getPipe() != buildcraft.transport.pipe.Pipe.EMPTY) {
+                holder.getPipe().markForUpdate();
+            }
+        }
+    }
+
+    @Override
     protected boolean isFacingReceiver(Direction side) {
         return getFeReceiver(side) != null;
     }
@@ -288,26 +318,30 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     }
 
     private EnergyStorage getFeReceiver(BlockEntity tile, Direction side) {
-        if (tile == null) return null;
-        EnergyStorage receiver = PlatformStorage.energy(tile, side.getOpposite());
+        return tile == null || tile.isRemoved() ? null : getFeReceiver(tile.getBlockPos(), side);
+    }
+
+    private EnergyStorage getFeReceiver(BlockPos pos, Direction side) {
+        if (level == null || side == null || !level.hasChunkAt(pos)) return null;
+        EnergyStorage receiver = PlatformStorage.energy(level, pos, side.getOpposite());
         return receiver != null && receiver.canReceive() ? receiver : null;
     }
 
     private EnergyStorage getFeReceiver(Direction side) {
-        TileDynamoMJ dynamo = this;
-        BlockEntity next = null;
+        if (level == null || side == null) return null;
+        BlockPos target = worldPosition.relative(side);
         for (int len = 0; len <= getMaxChainLength(); len++) {
-            next = dynamo.getTileBuffer(side).getTile();
-            if (next == null) return null;
+            if (!level.hasChunkAt(target)) return null;
+            BlockEntity next = level.getBlockEntity(target);
             if (next instanceof TileDynamoMJ other) {
-                if (other.currentDirection != side) return null;
-                dynamo = other;
+                if (other.isRemoved() || other.currentDirection != side || len == getMaxChainLength()) return null;
+                target = target.relative(side);
             } else {
-                break;
+                // Modern FE capabilities can be provided by a block without a block entity.
+                return getFeReceiver(target, side);
             }
         }
-        if (next == null || next instanceof TileDynamoMJ) return null;
-        return getFeReceiver(next, side);
+        return null;
     }
 
     @Override public net.minecraft.resources.ResourceLocation typeId() { return BuildCraftContentIds.Engines.MJ_DYNAMO; }
@@ -409,11 +443,13 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
 
     @Override
     public <T> @NotNull LazyOptional<T> getCapability(@Nonnull Capability<T> capability, Direction side) {
-        if (side != currentDirection) {
-            LazyOptional<T> mj = inputMjCaps.getCapability(capability, side);
-            if (mj.isPresent()) return mj;
-        } else if (isMjCapability(capability)) {
-            return LazyOptional.empty();
+        if (isMjCapability(capability)) {
+            return side != currentDirection ? caps.getCapability(capability, side) : LazyOptional.empty();
+        }
+        // Bypass the engine's generic MJ-to-FE bridge. Dedicated converters expose real FE
+        // only at the output, in every power mode, and never an automatically converted input.
+        if (capability == CapUtil.CAP_FE) {
+            return side != null && side == currentDirection ? caps.getCapability(capability, side) : LazyOptional.empty();
         }
         return super.getCapability(capability, side);
     }

@@ -308,6 +308,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                         level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
                     }
                     level.neighborChanged(worldPosition.relative(current), sourceBlock, null);
+                    onEnergyDirectionChanged();
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.FAIL;
@@ -336,6 +337,16 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
         }
         level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, null);
+        onEnergyDirectionChanged();
+    }
+
+    /** A converter can be an MJ destination without being a link in an MJ engine chain. */
+    protected boolean isMjChainLink() {
+        return true;
+    }
+
+    /** Called after a server-side orientation change and its energy-side notifications. */
+    protected void onEnergyDirectionChanged() {
     }
 
     protected boolean isFacingReceiver(Direction dir) {
@@ -775,12 +786,12 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
     /** Returns true when the final receiver reached through an engine chain uses redstone/piston pulses. */
     private boolean isPulsedPowerReceiver(Direction side) {
-        if (level == null || side == null) return false;
+        if (!isMjChainLink() || level == null || side == null) return false;
         TileEngineBase_BC8 engine = this;
         BlockPos targetPos = engine.worldPosition.relative(side);
         for (int len = 0; len <= getMaxChainLength(); len++) {
             BlockEntity next = level.getBlockEntity(targetPos);
-            if (!(next instanceof TileEngineBase_BC8 nextEngine)) {
+            if (!(next instanceof TileEngineBase_BC8 nextEngine) || !nextEngine.isMjChainLink()) {
                 break;
             }
             if (len >= getMaxChainLength()) return false;
@@ -800,7 +811,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
     /** Returns the API2 MJ endpoint reached through a valid same-engine chain. */
     public MjPort getPortToPower(Direction side) {
-        if (level == null || side == null) {
+        if (!isMjChainLink() || level == null || side == null) {
             return null;
         }
 
@@ -810,7 +821,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             // Endpoint availability is capability-driven, so resolve the block entity directly instead
             // of using a neighbour cache that may be stale.
             BlockEntity next = level.getBlockEntity(targetPos);
-            if (!(next instanceof TileEngineBase_BC8 nextEngine)) {
+            if (!(next instanceof TileEngineBase_BC8 nextEngine) || !nextEngine.isMjChainLink()) {
                 break;
             }
             // Preserve the original BC8 chain limit: len==max is reserved for the final non-engine endpoint.

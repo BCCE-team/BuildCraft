@@ -266,6 +266,27 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     }
 
     @Override
+    protected boolean isMjChainLink() {
+        // MJ terminates here and is converted into FE; never forward it through an engine chain.
+        return false;
+    }
+
+    @Override
+    protected void onEnergyDirectionChanged() {
+        // The narrow trunk is inset on lateral faces. Even an input that remains connected can
+        // need a new length when the output axis changes, not just the old and new output sides.
+        if (level == null) return;
+        for (Direction side : Direction.values()) {
+            BlockPos pos = worldPosition.relative(side);
+            if (!level.hasChunkAt(pos)) continue;
+            if (level.getBlockEntity(pos) instanceof buildcraft.transport.tile.TilePipeHolder holder
+                && holder.getPipe() != buildcraft.transport.pipe.Pipe.EMPTY) {
+                holder.getPipe().markForUpdate();
+            }
+        }
+    }
+
+    @Override
     protected boolean isFacingReceiver(Direction side) {
         return getFeReceiver(side) != null;
     }
@@ -442,11 +463,13 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
     @Nullable
     @SuppressWarnings("unchecked")
     public <T> T getCapability(BlockCapability<T, Direction> capability, @Nullable Direction side) {
-        if (side != currentDirection) {
-            T mj = inputMjCaps.getCapability(capability, side);
-            if (mj != null) return mj;
-        } else if (isMjCapability(capability)) {
-            return null;
+        if (isMjCapability(capability)) {
+            return side != currentDirection ? inputMjCaps.getCapability(capability, side) : null;
+        }
+        // Bypass the engine's generic MJ-to-FE bridge. Dedicated converters expose real FE
+        // only at the output, in every power mode, and never an automatically converted input.
+        if (capability == CapUtil.CAP_FE) {
+            return side != null && side == currentDirection ? caps.getCapability(capability, side) : null;
         }
         return super.getCapability(capability, side);
     }

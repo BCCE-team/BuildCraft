@@ -83,6 +83,7 @@ class TileEngineBase_BC8 extends TileBase {
  static final int NET_RENDER_DATA=1;BlockState getBlockState(){return new BlockState();}
  void sendNetworkUpdate(int id){updates++;}void redrawBlock(){redrawn++;}void markChunkDirty(){dirty++;}void capturePersistedState(){}
  boolean isFacingReceiver(Direction d){return false;} long getPowerToExtract(boolean extract){return 0;}
+ void onEnergyDirectionChanged(){}
 ''' + '\n'.join(method(engine, sig) for sig in (
  'public InteractionResult attemptRotation()', 'public InteractionResult attemptManualRotation()',
  'private InteractionResult attemptRotation(boolean manual)', 'public void preferDirectionOnPlacement(',

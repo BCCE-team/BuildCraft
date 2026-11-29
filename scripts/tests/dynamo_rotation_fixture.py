@@ -62,6 +62,7 @@ def execute(source: Path) -> str:
        int renderUpdates, redrawn, dirty, persisted;
        static final int NET_RENDER_DATA=7;
        boolean isFacingReceiver(Direction d){return d==receiver;}
+       void onEnergyDirectionChanged(){}
        void sendNetworkUpdate(int id){renderUpdates++;}
        void redrawBlock(){redrawn++;}
        void markChunkDirty(){dirty++;}

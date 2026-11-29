@@ -324,6 +324,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                         level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
                     }
                     level.neighborChanged(worldPosition.relative(current), sourceBlock, worldPosition);
+                    onEnergyDirectionChanged();
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.FAIL;
@@ -351,6 +352,16 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
         }
         level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, worldPosition);
+        onEnergyDirectionChanged();
+    }
+
+    /** A converter can be an MJ destination without being a link in an MJ engine chain. */
+    protected boolean isMjChainLink() {
+        return true;
+    }
+
+    /** Called after a server-side orientation change and its energy-side notifications. */
+    protected void onEnergyDirectionChanged() {
     }
 
     protected boolean isFacingReceiver(Direction dir) {
@@ -820,7 +831,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
     /** Returns true when the final receiver reached through an engine chain uses redstone/piston pulses. */
     private boolean isPulsedPowerReceiver(Direction side) {
-        if (level == null || side == null) return false;
+        if (!isMjChainLink() || level == null || side == null) return false;
         TileEngineBase_BC8 engine = this;
         BlockEntity next = null;
 
@@ -828,19 +839,15 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             next = engine.getTileBuffer(side).getTile();
             if (next == null) return false;
 
-            if (next.getClass() == getClass()) {
-                if (side != ((TileEngineBase_BC8) next).currentDirection) return false;
-            }
-
-            if (next instanceof TileEngineBase_BC8) {
-                if (next.getClass() != getClass()) return false;
-                engine = (TileEngineBase_BC8) next;
-            } else {
+            if (!(next instanceof TileEngineBase_BC8 nextEngine) || !nextEngine.isMjChainLink()) {
                 break;
             }
+            if (len >= getMaxChainLength() || nextEngine.getClass() != getClass()
+                || side != nextEngine.currentDirection) return false;
+            engine = nextEngine;
         }
 
-        if (next == null || next instanceof TileEngineBase_BC8) return false;
+        if (next == null) return false;
         return BuildCraftApi.service(BuildCraftServices.ENERGY)
             .descriptor(level, next.getBlockPos(), side.getOpposite())
             .map(descriptor -> descriptor.has(MjPortRole.REDSTONE_RECEIVER))
@@ -849,6 +856,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
     /** Returns the API2 MJ endpoint reached through a valid same-engine chain. */
     public MjPort getPortToPower(Direction side) {
+        if (!isMjChainLink() || level == null || side == null) return null;
         TileEngineBase_BC8 engine = this;
         BlockEntity next = null;
 
@@ -856,19 +864,15 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             next = engine.getTileBuffer(side).getTile();
             if (next == null) return null;
 
-            if (next.getClass() == getClass()) {
-                if (side != ((TileEngineBase_BC8) next).currentDirection) return null;
-            }
-
-            if (next instanceof TileEngineBase_BC8) {
-                if (next.getClass() != getClass()) return null;
-                engine = (TileEngineBase_BC8) next;
-            } else {
+            if (!(next instanceof TileEngineBase_BC8 nextEngine) || !nextEngine.isMjChainLink()) {
                 break;
             }
+            if (len >= getMaxChainLength() || nextEngine.getClass() != getClass()
+                || side != nextEngine.currentDirection) return null;
+            engine = nextEngine;
         }
 
-        if (next == null || next instanceof TileEngineBase_BC8) return null;
+        if (next == null) return null;
         var energy = BuildCraftApi.service(BuildCraftServices.ENERGY);
         MjPort remotePort = energy.port(level, next.getBlockPos(), side.getOpposite()).orElse(null);
         if (remotePort == null) return null;

@@ -3,6 +3,7 @@ package buildcraft.energy.block;
 import buildcraft.energy.tile.TileDynamoMJ;
 import buildcraft.lib.block.BlockBCTile_Neptune;
 import buildcraft.lib.internal.block.ICustomRotationHandler;
+import buildcraft.transport.internal.pipe.ICustomPipeConnection;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,7 +19,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** MJ -> Forge Energy converter block. */
-public class BlockDynamoMJ extends BlockBCTile_Neptune implements EntityBlock, ICustomRotationHandler {
+public class BlockDynamoMJ extends BlockBCTile_Neptune implements EntityBlock, ICustomRotationHandler, ICustomPipeConnection {
     private static final VoxelShape UP = Shapes.or(
         Block.box(0, 0, 0, 16, 4, 16), Block.box(4, 4, 4, 12, 16, 12)
     );
@@ -73,6 +74,16 @@ public class BlockDynamoMJ extends BlockBCTile_Neptune implements EntityBlock, I
     @Override public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) { return Shapes.empty(); }
     @Override public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return getEngineShape(level, pos); }
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return getEngineShape(level, pos); }
+
+    @Override
+    public float getExtension(Level world, BlockPos pos, Direction face, BlockState state) {
+        BlockEntity tile = world.getBlockEntity(pos);
+        Direction facing = tile instanceof TileDynamoMJ dynamo ? dynamo.getCurrentFacing() : Direction.UP;
+        if (facing == null) facing = Direction.UP;
+        // The base and piston end meet the block boundary. The 8/16-wide central trunk
+        // starts 4/16 inside the block on each lateral face; extend the pipe to touch it.
+        return face.getAxis() == facing.getAxis() ? 0f : 4f / 16f;
+    }
 
     private static VoxelShape getEngineShape(BlockGetter level, BlockPos pos) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
