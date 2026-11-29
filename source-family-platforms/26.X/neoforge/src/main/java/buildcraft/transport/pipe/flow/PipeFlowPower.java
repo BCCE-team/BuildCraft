@@ -67,6 +67,7 @@ import buildcraft.lib.net.BCNetworkSide;
 import buildcraft.lib.compat.NbtCompat;
 
 public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
+    private static final Direction[] DIRECTIONS = Direction.values();
     private long apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase phase,
                                  Direction side, long offered, boolean simulate) {
         if (offered <= 0) return 0;
@@ -114,14 +115,16 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
     private final EnumMap<Direction, Section> sections;
 
     private final SafeTimeTracker networkTracker = new SafeTimeTracker(BCCoreConfig.networkUpdateRate, 2);
-    private final EnumFlow[] lastObservedFlows = new EnumFlow[Direction.values().length];
-    private final int[] lastObservedDisplayPower = new int[Direction.values().length];
+    private final EnumFlow[] lastObservedFlows = new EnumFlow[DIRECTIONS.length];
+    private final int[] lastObservedDisplayPower = new int[DIRECTIONS.length];
     private boolean networkUpdatePending;
+    // Lazily allocated: a pipe which never carries demand needs no scratch array.
+    private long[] transferQueries;
 
     public PipeFlowPower(IPipe pipe) {
         super(pipe);
         sections = new EnumMap<>(Direction.class);
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             sections.put(face, new Section(face));
         }
     }
@@ -130,11 +133,11 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         super(pipe, nbt);
         isReceiver = NbtCompat.getBoolean(nbt, "isReceiver");
         sections = new EnumMap<>(Direction.class);
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             sections.put(face, new Section(face));
         }
         CompoundTag energyBuffers = NbtCompat.getCompound(nbt, "energyBuffers");
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             CompoundTag sectionNbt = NbtCompat.getCompound(energyBuffers, Integer.toString(face.ordinal()));
             Section section = sections.get(face);
             section.internalPower = Math.max(0L, NbtCompat.getLong(sectionNbt, "power"));
@@ -146,7 +149,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         CompoundTag nbt = super.writeToNbt();
         nbt.putBoolean("isReceiver", isReceiver);
         CompoundTag energyBuffers = new CompoundTag();
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             Section section = sections.get(face);
             CompoundTag sectionNbt = new CompoundTag();
             sectionNbt.putLong("power", Math.max(0L, section.internalPower));
@@ -158,14 +161,18 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
     }
 
     public boolean requiresPeriodicSave() {
-        return sections.values().stream().anyMatch(section -> section.internalPower > 0 || section.internalNextPower > 0);
+        for (Direction face : DIRECTIONS) {
+            Section section = sections.get(face);
+            if (section.internalPower > 0 || section.internalNextPower > 0) return true;
+        }
+        return false;
     }
 
     public void writePayload(int id, FriendlyByteBuf buffer, BCNetworkSide side) {
         super.writePayload(id, buffer, side);
         if (side == BCNetworkSide.SERVER) {
             if (id == NET_POWER_AMOUNTS || id == NET_ID_FULL_STATE) {
-                for (Direction face : Direction.values()) {
+                for (Direction face : DIRECTIONS) {
                     Section s = sections.get(face);
                     buffer.writeInt(s.displayPower);
                     buffer.writeEnum(s.displayFlow);
@@ -178,7 +185,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         super.readPayload(id, buffer, side);
         if (side == BCNetworkSide.CLIENT) {
             if (id == NET_POWER_AMOUNTS || id == NET_ID_FULL_STATE) {
-                for (Direction face : Direction.values()) {
+                for (Direction face : DIRECTIONS) {
                     Section s = sections.get(face);
                     s.displayPower = buffer.readInt();
                     s.displayFlow = buffer.readEnum(EnumFlow.class);
@@ -457,7 +464,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
 
     private String arrayToString(ToLongFunction<Section> getter) {
         long[] arr = new long[6];
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             arr[face.ordinal()] = getter.applyAsLong(sections.get(face)) / MjAmount.MICRO_MJ_PER_MJ;
         }
         return Arrays.toString(arr);
@@ -469,7 +476,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         }
         if (pipe.getHolder().getPipeWorld().isClientSide()) {
             clientDisplayFlowCentreLast = clientDisplayFlowCentre;
-            for (Direction face : Direction.values()) {
+            for (Direction face : DIRECTIONS) {
                 Section s = sections.get(face);
                 s.clientDisplayFlowLast = s.clientDisplayFlow;
                 double diff = s.displayFlow.value * 2.4 * face.getAxisDirection().getStep();
@@ -486,33 +493,76 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
 
         step();
 
+        // The zero-state check deliberately reads live buffers rather than a persistent sleeping flag:
+        // capability transfers, API transfers and transaction rollback can all change them between ticks.
+        boolean idle = isIdle();
+        if (!idle) {
+            distributePower();
+            updatePowerDisplay();
+        }
+        pollLocalConsumers();
+        // Local consumers (including MJ pluggables) must be polled even while idle.
+        // Recheck because a consumer or API callback can have queued power or a new request.
+        if (idle && isIdle()) return;
+        propagatePowerRequests();
+        syncPowerDisplay();
+    }
 
-        for (Direction face : Direction.values()) {
+    private boolean isIdle() {
+        if (networkUpdatePending) return false;
+        for (Direction face : DIRECTIONS) {
+            Section section = sections.get(face);
+            int index = face.ordinal();
+            if (section.hasPendingState() || !section.powerAverage.isEmpty() || section.displayPower != 0
+                || lastObservedDisplayPower[index] != 0 || lastObservedFlows[index] != section.displayFlow) return false;
+        }
+        return true;
+    }
+
+    private void distributePower() {
+        Pipe runtimePipe = pipe instanceof Pipe p ? p : null;
+        boolean customRouting = false;
+        boolean routingChecked = runtimePipe == null;
+        for (Direction face : DIRECTIONS) {
             Section s = sections.get(face);
             if (s.internalPower > 0) {
-                EnumSet<Direction> routeCandidates = EnumSet.noneOf(Direction.class);
-                for (Direction face2 : Direction.values()) {
-                    if (face != face2 && sections.get(face2).powerQuery > 0) routeCandidates.add(face2);
+                int candidates = 0;
+                for (Direction face2 : DIRECTIONS) {
+                    if (face != face2 && sections.get(face2).powerQuery > 0) candidates |= 1 << face2.ordinal();
                 }
-                Map<Direction, Long> routeWeights = new EnumMap<>(Direction.class);
-                if (pipe instanceof Pipe runtimePipe) {
-                    routeWeights.putAll(runtimePipe.applyMjRouting(face, MjAmount.ofMicro(s.internalPower), routeCandidates));
-                } else {
-                    for (Direction candidate : routeCandidates) routeWeights.put(candidate, 1L);
+                if (candidates == 0) continue;
+                if (!routingChecked) {
+                    // Do not inspect API components when there is no energy to route.
+                    routingChecked = true;
+                    for (var component : runtimePipe.components()) {
+                        if (component instanceof buildcraft.api.v2.pipe.MjRouteComponent) {
+                            customRouting = true;
+                            break;
+                        }
+                    }
+                }
+                Map<Direction, Long> routeWeights = null;
+                if (customRouting) {
+                    EnumSet<Direction> routeCandidates = EnumSet.noneOf(Direction.class);
+                    for (Direction candidate : DIRECTIONS) {
+                        if ((candidates & (1 << candidate.ordinal())) != 0) routeCandidates.add(candidate);
+                    }
+                    routeWeights = runtimePipe.applyMjRouting(face, MjAmount.ofMicro(s.internalPower), routeCandidates);
                 }
 
                 WeightedAllocation allocation = new WeightedAllocation();
-                for (Direction face2 : routeCandidates) {
-                    allocation.add(sections.get(face2).powerQuery, routeWeights.getOrDefault(face2, 0L));
+                for (Direction face2 : DIRECTIONS) {
+                    if ((candidates & (1 << face2.ordinal())) == 0) continue;
+                    allocation.add(sections.get(face2).powerQuery, routeWeights == null ? 1L : routeWeights.getOrDefault(face2, 0L));
                 }
 
                 if (allocation.hasDemand()) {
-                    for (Direction face2 : Direction.values()) {
-                        if (face == face2) {
+                    for (Direction face2 : DIRECTIONS) {
+                        if ((candidates & (1 << face2.ordinal())) == 0) {
                             continue;
                         }
                         Section s2 = sections.get(face2);
-                        long routeWeight = routeWeights.getOrDefault(face2, 0L);
+                        long routeWeight = routeWeights == null ? 1L : routeWeights.getOrDefault(face2, 0L);
                         if (s2.powerQuery > 0 && routeWeight > 0) {
                             long offeredInput = Math.min(allocation.offer(s.internalPower, s2.powerQuery, routeWeight),
                                 grossForLoss(s2.powerQuery));
@@ -565,18 +615,25 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                 }
             }
         }
+    }
+
+    private void updatePowerDisplay() {
         // Render compute goes here
-        for (Section s : sections.values()) {
+        for (Direction face : DIRECTIONS) {
+            Section s = sections.get(face);
+            if (s.powerAverage.isEmpty() && s.displayPower == 0) continue;
             s.powerAverage.tick();
             double value = s.powerAverage.getAverage() / maxPower;
             value = Math.sqrt(value);
             s.displayPower = (int) (value * MjAmount.MICRO_MJ_PER_MJ);
         }
+    }
 
+    private void pollLocalConsumers() {
         // Compute local consumers requesting power. This includes both external tiles and internal pluggables such as
         // robot stations. A robot station blocks the pipe side, so it never appears as ConnectedType.TILE, but it still
         // must contribute a request to the power network to preserve pluggable energy-receiver semantics.
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             IMjReceiver recv = getPowerSink(face);
             if (recv != null && recv.canReceive()) {
                 long requested = recv.getPowerRequested();
@@ -585,24 +642,30 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                 }
             }
         }
+    }
 
-        // Sum the amount of power requested on each side
-        long[] transferQueryTemp = new long[6];
-        for (Direction face : Direction.values()) {
+    private void propagatePowerRequests() {
+        if (disabled) return;
+        long total = 0;
+        for (Direction face : DIRECTIONS) {
+            total = saturatingAdd(total, sections.get(face).powerQuery);
+        }
+        if (total <= 0) return;
+        if (transferQueries == null) transferQueries = new long[DIRECTIONS.length];
+        long[] transferQueryTemp = transferQueries;
+        for (Direction face : DIRECTIONS) {
             if (!pipe.isConnected(face)) {
+                transferQueryTemp[face.ordinal()] = 0;
                 continue;
             }
-            long query = 0;
-            for (Direction face2 : Direction.values()) {
-                if (face != face2) {
-                    query = Math.min(maxPower, saturatingAdd(query, sections.get(face2).powerQuery));
-                }
-            }
+            // Subtracting from a saturated total can undercount the other five sides.
+            long query = total == Long.MAX_VALUE ? sumOtherQueries(face) : total - sections.get(face).powerQuery;
+            query = Math.min(maxPower, query);
             transferQueryTemp[face.ordinal()] = grossForLoss(query);
         }
 
         // Transfer requested power to neighbouring pipes
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             if (disabled) {
                 continue;
             }
@@ -619,17 +682,27 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         // Powered wooden/diamond-wood pipes actively pull from passive providers. The extracted power is queued in
         // this side's section and becomes available to the network on the next power step.
         if (isReceiver && !disabled) {
-            for (Direction face : Direction.values()) {
+            for (Direction face : DIRECTIONS) {
                 long requested = transferQueryTemp[face.ordinal()];
                 if (requested > 0 && pipe.getConnectedType(face) == ConnectedType.TILE) {
                     tryExtractPower(requested, face);
                 }
             }
         }
+    }
 
+    private long sumOtherQueries(Direction excluded) {
+        long query = 0;
+        for (Direction face : DIRECTIONS) {
+            if (face != excluded) query = Math.min(maxPower, saturatingAdd(query, sections.get(face).powerQuery));
+        }
+        return query;
+    }
+
+    private void syncPowerDisplay() {
         // Networking
         boolean didChange = false;
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             Section s = sections.get(face);
             int i = face.ordinal();
             if (lastObservedFlows[i] != s.displayFlow || lastObservedDisplayPower[i] != s.displayPower) {
@@ -654,7 +727,11 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         long now = pipe.getHolder().getPipeWorld().getGameTime();
         if (currentWorldTime != now) {
             currentWorldTime = now;
-            sections.values().forEach(Section::step);
+            for (Direction face : DIRECTIONS) {
+                Section section = sections.get(face);
+                // Advancing four zero values cannot change state. Avoid the per-section journal and clamping work.
+                if (section.hasPendingState()) section.step();
+            }
         }
     }
 
@@ -705,7 +782,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
             return 0;
         }
         long req = 0;
-        for (Direction face : Direction.values()) {
+        for (Direction face : DIRECTIONS) {
             if (side == null || face != side) {
                 req = saturatingAdd(req, sections.get(face).getEffectivePowerQuery());
             }
@@ -766,6 +843,10 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
 
         public Section(Direction side) {
             this.side = side;
+        }
+
+        private boolean hasPendingState() {
+            return (powerQuery | nextPowerQuery | internalPower | internalNextPower) != 0;
         }
 
         void step() {

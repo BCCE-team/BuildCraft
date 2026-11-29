@@ -10,6 +10,7 @@ public class AverageInt {
     private int[] data;
     private int pos, precise;
     private int averageRaw, tickValue;
+    private int nonZeroSamples;
 
     public AverageInt(int precise) {
         this.precise = precise;
@@ -21,10 +22,16 @@ public class AverageInt {
         this.pos = 0;
         this.averageRaw = 0;
         this.tickValue = 0;
+        this.nonZeroSamples = 0;
     }
 
     public double getAverage() {
         return (double) averageRaw / precise;
+    }
+
+    /** True only when both the rolling window and the pending sample contain no data. */
+    public boolean isEmpty() {
+        return nonZeroSamples == 0 && tickValue == 0;
     }
 
     public void tick(int value) {
@@ -41,6 +48,11 @@ public class AverageInt {
         pos = ++pos % precise;
         int oldValue = data[pos];
         data[pos] = value;
+        if (oldValue == 0 && value != 0) {
+            nonZeroSamples++;
+        } else if (oldValue != 0 && value == 0) {
+            nonZeroSamples--;
+        }
         if (pos == 0) {
             averageRaw = 0;
             for (int iValue : data) {
