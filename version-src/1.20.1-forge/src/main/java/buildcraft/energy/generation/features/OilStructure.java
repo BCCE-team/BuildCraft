@@ -333,6 +333,18 @@ public abstract class OilStructure {
             this.height = height;
         }
 
+        private Spout(Spout template) {
+            super(new Box(template.box.min(), template.box.max()), template.replaceType);
+            this.start = template.start;
+            this.radius = template.radius;
+            this.height = template.height;
+        }
+
+        /** Geometry is reusable, but the count belongs only to the current placement. */
+        Spout copyForPlacement() {
+            return new Spout(this);
+        }
+
         private static Box createBox(BlockPos start, int maxY) {
             // Resolve height from the generating world, not a mutable global dimension.
             return new Box(start, VecUtil.replaceValue(start, Axis.Y, maxY));

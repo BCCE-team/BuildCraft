@@ -41,12 +41,15 @@ public class OilGenerator {
     public static final boolean DEBUG_OILGEN_BASIC = BCDebugging.shouldDebugLog("energy.oilgen");
     public static final boolean DEBUG_OILGEN_ALL = BCDebugging.shouldDebugComplex("energy.oilgen");
 
-    /** A bounded cache with the world and configuration in each key: one dimension cannot poison another. */
-    private record CacheKey(WorldGenLevel world, int cx, int cz, OilFeatureConfiguration settings) {}
+    /**
+     * Cache geometry by the owning dimension, not the short-lived WorldGenRegion of a placed feature.
+     * Keep the level instance and per-feature configuration in the key to isolate worlds and datapacks.
+     */
+    private record CacheKey(ServerLevel world, int cx, int cz, OilFeatureConfiguration settings) {}
 
     private static final LoadingCache<CacheKey, List<OilStructure>> structureCache
         = CacheBuilder.newBuilder().maximumSize(8192).expireAfterAccess(20, TimeUnit.SECONDS)
-            .build(CacheLoader.from(key -> getStructures(key.world(), key.cx(), key.cz(), false, key.settings())));
+            .build(CacheLoader.from(key -> List.copyOf(getStructures(key.world(), key.cx(), key.cz(), false, key.settings()))));
 
     private static volatile OilFeatureConfiguration config;
 
@@ -67,7 +70,17 @@ public class OilGenerator {
     /** Explicit per-feature configuration: worldgen threads never communicate through global config state. */
     public static List<OilStructure> getStructures(WorldGenLevel world, int cx, int cz,
             OilFeatureConfiguration settings) {
-        return structureCache.getUnchecked(new CacheKey(world, cx, cz, settings));
+        List<OilStructure> cached = structureCache.getUnchecked(new CacheKey(world.getLevel(), cx, cz, settings));
+        // Most entries are empty or purely geometric. A spout alone keeps a mutable placement count.
+        // Never allow two decoration workers (or repeated placements) to share that mutable state.
+        List<OilStructure> placement = null;
+        for (int i = 0; i < cached.size(); i++) {
+            if (cached.get(i) instanceof OilStructure.Spout spout) {
+                if (placement == null) placement = new ArrayList<>(cached);
+                placement.set(i, spout.copyForPlacement());
+            }
+        }
+        return placement == null ? cached : List.copyOf(placement);
     }
 
     /** Legacy callers only; the placed feature always supplies its own immutable settings. */
