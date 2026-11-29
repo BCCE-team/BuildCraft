@@ -71,31 +71,26 @@ public class NeighbourTileCache implements ITileCache {
     }
 
     private TileCacheRet getTile0(Direction offset) {
+        Level world = tile.getLevel();
+        BlockPos offsetPos = lastSeenTilePos.offset(offset.getNormal());
+        // A missing neighbouring chunk is not a request to load it synchronously.
+        if (world == null || !world.hasChunkAt(offsetPos)) {
+            cachedTiles.remove(offset);
+            return new TileCacheRet(null);
+        }
         WeakReference<BlockEntity> ref = cachedTiles.get(offset);
         if (ref != null) {
             BlockEntity oTile = ref.get();
-            if (oTile == null || oTile.isRemoved()) {
-                cachedTiles.remove(offset);
-            } else {
-                Level w = tile.getLevel();
-                // Unfortunately tile.isInvalid is false even when it is unloaded
-                if (w == null || !w.isLoaded(lastSeenTilePos.offset(offset.getNormal()))
-                    || (buildcraft.lib.misc.ShipWorldAccess.isMounted(w, lastSeenTilePos)
-                        && w.getBlockEntity(lastSeenTilePos.offset(offset.getNormal())) != oTile)) {
-                    cachedTiles.remove(offset);
-                } else {
-                    return new TileCacheRet(oTile);
-                }
+            if (oTile != null && !oTile.isRemoved() && oTile.getLevel() == world
+                && oTile.getBlockPos().equals(offsetPos)
+                && (!buildcraft.lib.misc.ShipWorldAccess.isMounted(world, lastSeenTilePos)
+                    || world.getBlockEntity(offsetPos) == oTile)) {
+                return new TileCacheRet(oTile);
             }
+            cachedTiles.remove(offset);
         }
-        BlockPos offsetPos = lastSeenTilePos.offset(offset.getNormal());
-
-        LevelChunk chunk;
-        if (tile instanceof TileBC_Neptune) {
-            chunk = ((TileBC_Neptune) tile).getLevel().getChunkAt(offsetPos);
-        } else {
-            chunk = ChunkUtil.getChunk(tile.getLevel(), offsetPos, true);
-        }
+        LevelChunk chunk = ChunkUtil.getChunk(world, offsetPos, false);
+        if (chunk == null) return new TileCacheRet(null);
         BlockState state = chunk.getBlockState(offsetPos);
         if (!(state.getBlock() instanceof EntityBlock)) {
             // Optimisation: world.getBlockEntity can be slow (as it potentially iterates through a long list)
@@ -103,7 +98,7 @@ public class NeighbourTileCache implements ITileCache {
             return new TileCacheRet(null);
         }
 
-        BlockEntity offsetTile = tile.getLevel().getBlockEntity(offsetPos);
+        BlockEntity offsetTile = world.getBlockEntity(offsetPos);
         if (offsetTile != null) {
             cachedTiles.put(offset, new WeakReference<>(offsetTile));
         }

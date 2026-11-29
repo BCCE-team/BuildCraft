@@ -155,6 +155,12 @@ public class BlockPipeHolder extends BlockBCTile_Neptune implements ICustomPaint
         if (state.getValue(WATERLOGGED)) {
             world.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
         }
+        // Vanilla also reports shape-only neighbour changes through this hook. Do not
+        // query capabilities during the block update; invalidate the holder for its next tick.
+        if (world instanceof Level level && !level.isClientSide() && level.hasChunkAt(pos)
+            && level.getBlockEntity(pos) instanceof TilePipeHolder tile && !tile.isRemoved()) {
+            tile.onNeighbourBlockChanged(state, neighbourPos);
+        }
         return super.updateShape(state, direction, neighbourState, world, pos, neighbourPos);
     }
 

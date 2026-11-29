@@ -284,7 +284,8 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             // only here. Any cached EMPTY capability must therefore be invalidated immediately. Also notify every
             // neighbour so machines/engines and already-placed pipes can refresh their side topology.
             // Fabric sided lookup resolves the current handler dynamically; notify adjacent tiles.
-            level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+            notifyLoadedNeighbours();
+            markAdjacentPipesForUpdate();
             pipe.markForUpdate();
             // The holder block is created before setPlacedBy fills in the actual pipe. Incremental connection updates
             // may otherwise reach a client whose holder still contains Pipe.EMPTY. Defer one full state packet until
@@ -311,6 +312,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             pipe.onApiRemoved();
             pipe.invalidateApiComponents();
         }
+        markAdjacentPipesForUpdate();
     }
 
 	public void setRemoved() {
@@ -330,6 +332,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
         if (pipe != Pipe.EMPTY) pipe.onChunkUnloaded();
+        markAdjacentPipesForUpdate();
         eventBus.fireEvent(new PipeEventTileState.ChunkUnload(this));
     }
 
@@ -337,10 +340,38 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         super.onLoad();
         if (pipe != Pipe.EMPTY) {
             pipe.onLoad();
+            if (level != null && !level.isClientSide()) {
+                // Includes builders/stripes and holders restored from NBT, not just BlockItem placement.
+                markAdjacentPipesForUpdate();
+                notifyLoadedNeighbours();
+                scheduleFullRenderSync = true;
+            }
         }
         wireManager.validate();
     }
-    
+
+    /** Re-announce available storage to adjacent machines after Fabric activates this holder. */
+    private void notifyLoadedNeighbours() {
+        if (level == null || level.isClientSide()) return;
+        Block source = getBlockState().getBlock();
+        for (Direction side : Direction.values()) {
+            BlockPos target = worldPosition.relative(side);
+            if (level.hasChunkAt(target)) level.neighborChanged(target, source, worldPosition);
+        }
+    }
+
+    /** Invalidate physical peers even when a plug hides their sided CAP_PIPE. Never load a chunk. */
+    public void markAdjacentPipesForUpdate() {
+        if (level == null || level.isClientSide()) return;
+        for (Direction side : Direction.values()) {
+            BlockPos target = worldPosition.relative(side);
+            if (!level.hasChunkAt(target)) continue;
+            if (level.getBlockEntity(target) instanceof TilePipeHolder other && !other.isRemoved()) {
+                other.markPipeTopologyDirty();
+            }
+        }
+    }
+
 	public void neighbourBlockChanged(BlockState state, BlockPos neighbor, boolean harvest) {
         // 1.21.11 can report ordinary block changes through either neighbour callback. Always invalidate the
         // inherited neighbour tile cache and drive the same pipe-topology update path for both callbacks.
@@ -504,6 +535,14 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     public void readPayload(int id, FriendlyByteBuf buffer, BCNetworkSide side, BCPacketContext ctx) throws IOException {
         super.readPayload(id, buffer, side, ctx);
         if (side == BCNetworkSide.CLIENT) {
+            // A holder can exist before its full creation payload, or be replaced while an
+            // incremental packet is queued. A batch has no per-part lengths: discard the
+            // complete incremental payload rather than attempt to decode it against Pipe.EMPTY.
+            if (pipe == Pipe.EMPTY && (id == NET_UPDATE_MULTI || id == NET_UPDATE_PIPE_BEHAVIOUR
+                    || id == NET_UPDATE_PIPE_FLOW || id == NET_UPDATE_API_COMPONENTS)) {
+                buffer.skipBytes(buffer.readableBytes());
+                return;
+            }
             if (id == NET_RENDER_DATA) {
             	if (buffer.readBoolean()) {
                     if (pipe != Pipe.EMPTY) {
@@ -641,17 +680,18 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             // Pluggables can add/remove/block side capabilities, so both local capability caches and neighbouring
             // connection graphs must be invalidated, not just the single visual side.
             // Fabric sided lookup resolves the current handler dynamically; notify adjacent tiles.
-            level.updateNeighborsAt(worldPosition, BCTransportBlocks.pipeHolder.get());
+            notifyLoadedNeighbours();
+            markAdjacentPipesForUpdate();
         }
-        level.neighborChanged(worldPosition.offset(side.getNormal()), BCTransportBlocks.pipeHolder.get(), null);
         return old;
     }
 
     public IPipe getNeighbourPipe(Direction side) {
-        if (level == null) {
+        if (level == null || side == null || isRemoved()) {
             return Pipe.EMPTY;
         }
         BlockPos neighbourPos = worldPosition.relative(side);
+        if (!level.hasChunkAt(neighbourPos)) return Pipe.EMPTY;
         IPipe neighbourPipe = CapUtil.getCapability(level, neighbourPos, PipeApi.CAP_PIPE, side.getOpposite());
         return neighbourPipe == null ? Pipe.EMPTY : neighbourPipe;
     }
@@ -791,11 +831,14 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         for(Direction face : Direction.values())
         	newRedstione[axis.rotate(face).ordinal()] = redstoneValues[face.ordinal()];
         redstoneValues = newRedstione;
-        pipe.rotate(axis);
+        if (pipe != Pipe.EMPTY) pipe.rotate(axis);
         if (level != null && !level.isClientSide()) {
             wireManager.getWireSystems().rebuildWireSystemsAround(this);
+            markAdjacentPipesForUpdate();
+            scheduleFullRenderSync = true;
             markChunkDirty();
         }
+        scheduleRenderUpdate();
 	}
 
     // Caps

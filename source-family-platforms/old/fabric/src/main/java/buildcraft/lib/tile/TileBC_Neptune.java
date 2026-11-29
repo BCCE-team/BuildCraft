@@ -214,6 +214,8 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
     }
 
     public final BlockEntity getNeighbourTile(Direction offset) {
+        BlockPos target = getBlockPos().offset(offset.getNormal());
+        if (level == null || isRemoved() || !level.hasChunkAt(target)) return null;
         TileCacheRet cached = tileCache.getTile(offset);
         if (cached != null) {
             return cached.tile;
@@ -223,7 +225,7 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
                 "[lib.tile] Ghost-loading tile at " + (worldPosition).toShortString() + " (from " + getBlockPos().toShortString() + ")"
             );
         }
-        return level.getBlockEntity(getBlockPos().offset(offset.getNormal()));
+        return level.getBlockEntity(target);
     }
 
     /** @param offset The worldPositionition of the {@link BlockEntity} to retrieve, <i>relative</i> to this
@@ -234,6 +236,7 @@ public abstract class TileBC_Neptune extends BCBlockEntity implements IPayloadRe
 
     /** @param worldPosition The <i>absolute</i> worldPositionition of the {@link BlockEntity} . */
     public final BlockEntity getLocalTile(BlockPos pos) {
+        if (level == null || isRemoved() || !level.hasChunkAt(pos)) return null;
         TileCacheRet cached = tileCache.getTile(pos);
         if (cached != null) {
             return cached.tile;

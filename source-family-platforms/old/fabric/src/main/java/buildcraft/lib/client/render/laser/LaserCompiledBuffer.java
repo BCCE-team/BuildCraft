@@ -34,11 +34,11 @@ public class LaserCompiledBuffer {
             buffer.vertex(pose, data[counter++], data[counter++], data[counter++]);
 
             // COLOR_4UB
-            int c = (int)data[counter++];
+            int c = colours[i];
             buffer.color(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, (c >> 24) & 0xFF);
 
             // TEX_2F
-            buffer.uv(data[counter++]+0.00f, data[counter++]+0.000f);
+            buffer.uv(data[counter++], data[counter++]);
 
             // Entity RenderTypes include UV1 (overlay) before UV2 (lightmap).
             // BLOCK RenderTypes omit UV1, in which case overlayCoords is ignored.
@@ -53,7 +53,7 @@ public class LaserCompiledBuffer {
 
     public static class Builder implements ILaserRenderer {
         private final boolean useNormalColour;
-        private final FloatList floatData = new FloatArrayList();//pos + color + uv + normal
+        private final FloatList floatData = new FloatArrayList(); // position, UV, lightmap, normal; colours are stored separately
         private final it.unimi.dsi.fastutil.ints.IntList colourData = new it.unimi.dsi.fastutil.ints.IntArrayList();
         private int vertices = 0;
 

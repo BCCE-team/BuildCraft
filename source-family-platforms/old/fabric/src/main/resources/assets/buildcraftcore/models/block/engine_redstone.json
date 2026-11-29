@@ -1,0 +1,8 @@
+{
+  "parent": "buildcraftlib:block/engine_base",
+  "textures": {
+    "back": "buildcraftcore:blocks/engine/wood/back",
+    "side": "buildcraftcore:blocks/engine/wood/side",
+    "particle": "#back"
+  }
+}

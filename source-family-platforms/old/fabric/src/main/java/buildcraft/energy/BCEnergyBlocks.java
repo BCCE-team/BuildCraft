@@ -15,6 +15,10 @@ import buildcraft.energy.tile.TileEngineIron_BC8;
 import buildcraft.energy.tile.TileEngineStone_BC8;
 import buildcraft.energy.tile.TileSpringOil;
 import buildcraft.lib.item.MultiBlockItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -50,7 +54,19 @@ public class BCEnergyBlocks {
         "mj_dynamo", () -> new BlockDynamoMJ(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0F).explosionResistance(10.0F).noOcclusion())
     );
     public static final BCRegistryEntry<BlockItem> DYNAMO_MJ_ITEM = BCEnergy.ITEMS.register(
-        "mj_dynamo", () -> new BlockItem(DYNAMO_MJ.get(), new Item.Properties())
+        "mj_dynamo", () -> new BlockItem(DYNAMO_MJ.get(), new Item.Properties()) {
+            @Override
+            public InteractionResult place(BlockPlaceContext context) {
+                BlockPos pos = context.getClickedPos();
+                Direction preferred = context.getClickedFace().getOpposite();
+                InteractionResult result = super.place(context);
+                if (result.consumesAction() && !context.getLevel().isClientSide()
+                    && context.getLevel().getBlockEntity(pos) instanceof TileDynamoMJ dynamo) {
+                    dynamo.preferDirectionOnPlacement(preferred);
+                }
+                return result;
+            }
+        }
     );
 
     public static final BCRegistryEntry<BlockEntityType<TileEngineStone_BC8>> ENGINE_STONE_TILE_BC8 =

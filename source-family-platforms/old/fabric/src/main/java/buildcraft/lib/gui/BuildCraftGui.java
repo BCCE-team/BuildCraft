@@ -115,8 +115,8 @@ public class BuildCraftGui {
         return IGuiArea.create(
             () -> buildcraft.lib.compat.minecraft.gui.BCContainerScreen.leftOf(gui),
             () -> buildcraft.lib.compat.minecraft.gui.BCContainerScreen.topOf(gui),
-            () -> ((buildcraft.lib.compat.minecraft.gui.BCContainerScreen<?>) gui).bcImageWidth(),
-            () -> ((buildcraft.lib.compat.minecraft.gui.BCContainerScreen<?>) gui).bcImageHeight());
+            () -> buildcraft.lib.compat.minecraft.gui.BCContainerScreen.widthOf(gui),
+            () -> buildcraft.lib.compat.minecraft.gui.BCContainerScreen.heightOf(gui));
     }
 
     /** @return The current partial ticks value. */

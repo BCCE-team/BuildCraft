@@ -46,39 +46,38 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder> {
 	@Override
 	public void render(TilePipeHolder pipe, float partialTicks, PoseStack matrix, MultiBufferSource buffer,
 			int combinedLight, int combinedOverlay) {
-		Pipe p = pipe.getPipe();
-		if(p == Pipe.EMPTY) return;
-        Minecraft.getInstance().getProfiler().push("bc");
-		matrix.pushPose();
-        float conSize = 0;
-        Minecraft.getInstance().getProfiler().push("pipe");
-        Minecraft.getInstance().getProfiler().push("wire");
-        PipeWireRenderer.renderWires(pipe, conSize, matrix, buffer, combinedLight, combinedOverlay);
-        
-        Minecraft.getInstance().getProfiler().popPush("pluggable");
-        renderPluggables(pipe, conSize, matrix, buffer, combinedLight, combinedOverlay);
-        
-        Minecraft.getInstance().getProfiler().popPush("contents");
-        renderContents(pipe, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
-        buildcraft.lib.client.render.ApiPresentationModels.pipeFrame(pipe, partialTicks).ifPresent(frame -> {
-            if (buildcraft.lib.client.render.ApiPresentationModels.animatedPipe(p)
-                || buildcraft.lib.client.render.ApiPresentationModels.model(frame.model())
-                    != buildcraft.lib.client.render.ApiPresentationModels.pipeBaseModel(p)) {
-                buildcraft.lib.client.render.ApiPresentationModels.render(frame, matrix, buffer, combinedLight, combinedOverlay);
-            }
-        });
-
-		matrix.popPose();
-        Minecraft.getInstance().getProfiler().pop();
-        Minecraft.getInstance().getProfiler().pop();
-        Minecraft.getInstance().getProfiler().pop();
-		
-	}
+        Pipe p = pipe.getPipe();
+        if (p == null || p == Pipe.EMPTY || pipe.isRemoved() || pipe.getLevel() == null) return;
+        var profiler = Minecraft.getInstance().getProfiler();
+        profiler.push("bc");
+        profiler.push("pipe");
+        profiler.push("wire");
+        matrix.pushPose();
+        try {
+            PipeWireRenderer.renderWires(pipe, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            profiler.popPush("pluggable");
+            renderPluggables(pipe, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            profiler.popPush("contents");
+            renderContents(pipe, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            buildcraft.lib.client.render.ApiPresentationModels.pipeFrame(pipe, partialTicks).ifPresent(frame -> {
+                if (buildcraft.lib.client.render.ApiPresentationModels.animatedPipe(p)
+                    || buildcraft.lib.client.render.ApiPresentationModels.model(frame.model())
+                        != buildcraft.lib.client.render.ApiPresentationModels.pipeBaseModel(p)) {
+                    buildcraft.lib.client.render.ApiPresentationModels.render(frame, matrix, buffer, combinedLight, combinedOverlay);
+                }
+            });
+        } finally {
+            matrix.popPose();
+            profiler.pop();
+            profiler.pop();
+            profiler.pop();
+        }
+    }
     private static void renderPluggables(TilePipeHolder pipe,  float partialTicks, PoseStack matrix, MultiBufferSource buffer,
 			int combinedLight, int combinedOverlay) {
         for (Direction face : Direction.values()) {
             PipePluggable plug = pipe.getPluggable(face);
-            if (plug == PipePluggable.EMPTY) {
+            if (plug == null || plug == PipePluggable.EMPTY) {
                 continue;
             }
             renderPlug(plug, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
@@ -90,8 +89,13 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder> {
         IPlugDynamicRenderer<P> renderer = PipeRegistryClient.getPlugRenderer(plug);
         if (renderer != null) {
         	Minecraft.getInstance().getProfiler().push(plug.getClass().getSimpleName());
-        	renderer.render(plug, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
-            Minecraft.getInstance().getProfiler().pop();
+            matrix.pushPose();
+            try {
+                renderer.render(plug, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            } finally {
+                matrix.popPose();
+                Minecraft.getInstance().getProfiler().pop();
+            }
         }
     }
 
@@ -115,8 +119,13 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder> {
         IPipeFlowRenderer<F> renderer = PipeRegistryClient.getFlowRenderer(flow);
         if (renderer != null) {
         	Minecraft.getInstance().getProfiler().push(flow.getClass().getSimpleName());
-            renderer.render(flow, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
-            Minecraft.getInstance().getProfiler().pop();
+            matrix.pushPose();
+            try {
+                renderer.render(flow, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            } finally {
+                matrix.popPose();
+                Minecraft.getInstance().getProfiler().pop();
+            }
         }
     }
 
@@ -125,8 +134,13 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder> {
         IPipeBehaviourRenderer<B> renderer = PipeRegistryClient.getBehaviourRenderer(behaviour);
         if (renderer != null) {
             Minecraft.getInstance().getProfiler().push(behaviour.getClass().getSimpleName());
-            renderer.render(behaviour, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
-            Minecraft.getInstance().getProfiler().pop();
+            matrix.pushPose();
+            try {
+                renderer.render(behaviour, partialTicks, matrix, buffer, combinedLight, combinedOverlay);
+            } finally {
+                matrix.popPose();
+                Minecraft.getInstance().getProfiler().pop();
+            }
         }
     }
 

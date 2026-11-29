@@ -12,3 +12,7 @@ accessible field net/minecraft/world/item/BucketItem content Lnet/minecraft/worl
 accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen leftPos I
 
 accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen topPos I
+
+# Window bounds are needed by BC8 and native container screens alike.
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageWidth I
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageHeight I

@@ -130,6 +130,7 @@ public final class ValidateLensRender {
     public static void main(String[] args) {
         boolean modern = Boolean.parseBoolean(args[0]);
         boolean iris1211 = Boolean.parseBoolean(args[1]);
+        boolean legacyFabric = Boolean.parseBoolean(args[2]);
         for (boolean filter : new boolean[]{false, true}) {
             for (boolean cutout : new boolean[]{true, false}) {
                 MutableQuad input = filter
@@ -141,8 +142,8 @@ public final class ValidateLensRender {
                 var quads = PlugBakerLens.INSTANCE.bake(key);
                 check(quads.size() == 1, "must bake one quad: " + key.layer);
                 BakedQuad baked = quads.get(0);
-                int expectedBaked = modern ? expectedInput : (iris1211 && cutout ? 127 : 32);
-                int expectedSource = modern || iris1211 ? expectedInput : 64;
+                int expectedBaked = modern || legacyFabric ? expectedInput : (iris1211 && cutout ? 127 : 32);
+                int expectedSource = modern || iris1211 || legacyFabric ? expectedInput : 64;
                 for (int i = 0; i < 4; i++) {
                     check(baked.alphas[i] == expectedBaked,
                         "frame/glass alpha " + baked.alphas[i] + " vs " + expectedBaked + ", filter=" + filter + ", layer=" + key.layer);
@@ -221,7 +222,7 @@ public final class RenderCompat {
         if compiled.returncode:
             raise AssertionError(f'{target}: javac failed:\n{compiled.stderr}')
         run = subprocess.run(['java', '-cp', str(classes), 'ValidateLensRender', str(modern).lower(),
-                              str(target == '1.21.1-neoforge').lower()],
+                              str(target == '1.21.1-neoforge').lower(), str(target == '1.20.1-fabric').lower()],
                              text=True, capture_output=True, timeout=25)
         if run.returncode or 'assertions PASS' not in run.stdout:
             raise AssertionError(f'{target}: Java probe failed:\n{run.stdout}\n{run.stderr}')

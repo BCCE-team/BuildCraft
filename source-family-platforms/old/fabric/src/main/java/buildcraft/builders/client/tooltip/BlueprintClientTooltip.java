@@ -7,6 +7,7 @@ import buildcraft.builders.item.ItemSchematicSingle;
 import buildcraft.builders.item.ItemSnapshot;
 import buildcraft.builders.snapshot.ClientSnapshots;
 import buildcraft.builders.snapshot.Snapshot;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
@@ -35,6 +36,7 @@ public final class BlueprintClientTooltip implements ClientTooltipComponent {
 
     @Override
     public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
+        if (Minecraft.getInstance().level == null) return;
         // x/y are the tooltip image row origin, while width is the width of
         // the *entire* tooltip (which may be wider than this component).
         // Centre the preview under its title rather than pinning it to the left.

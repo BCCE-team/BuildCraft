@@ -236,6 +236,7 @@ public class MutableQuad {
         float zz = z * z;
 
         float t = xx + yy + zz;
+        if (!(t > 0) || !Float.isFinite(t)) return 1f;
         float light = (xx * 0.6f + zz * 0.8f) / t;
 
         float yyt = yy / t;

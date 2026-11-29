@@ -31,7 +31,12 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
         return json.loads(self.path(target, 'src/main/resources/assets/' + rel).read_text(encoding='utf-8'))
 
     def test_all_target_display_names(self):
-        self.assertEqual(len(self.fabric), 4)
+        self.assertIn('1.20.1-fabric', self.fabric)
+        self.assertIn('1.21.1-fabric', self.fabric)
+        self.assertIn('1.21.11-fabric', self.fabric)
+        self.assertIn('26.1.2-fabric', self.fabric)
+        self.assertIn('26.2-fabric', self.fabric)
+        self.assertIn('26.3-fabric', self.fabric)
         for target in self.layouts:
             with self.subTest(target=target):
                 if target in self.fabric:
@@ -51,6 +56,9 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
                 self.assertIn('FabricBlockTransparency.register();', self.java(target, 'fabric/BuildCraftFabric263Client.java'))
                 code = self.java(target, 'fabric/FabricBlockTransparency.java')
                 self.assertIn('BCFactoryBlocks.TANK_BLOCK.get()', code)
+                if target in ('1.20.1-fabric', '1.21.1-fabric'):
+                    self.assertRegex(code, r'putBlocks\(RenderType\.cutout\(\),[\s\S]*?BCFactoryBlocks\.TANK_BLOCK\.get\(\)[\s\S]*?\);')
+                    continue
                 self.assertIn('ChunkSectionLayer.CUTOUT', code)
                 if not target.startswith('1.21.11'):
                     self.assertIn('quad.chunkLayer(ChunkSectionLayer.CUTOUT)', code)
@@ -68,6 +76,14 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
             for family, first in tiers.items():
                 for i, tier in enumerate(('cool', 'hot', 'searing')):
                     with self.subTest(target=target, family=family, tier=tier):
+                        if target in ('1.20.1-fabric', '1.21.1-fabric'):
+                            # Legacy item models are loaded directly from models/item, without items/ definitions.
+                            model = self.asset(target, f'buildcraftenergy/models/item/{family}/{tier}_bucket.json')
+                            self.assertEqual(model['parent'], 'buildcraftenergy:item/fluid_overlays/gas_bucket' if i >= first else 'minecraft:item/generated')
+                            self.assertEqual(model['textures']['layer0'], 'minecraft:item/bucket')
+                            self.assertEqual(model['textures']['layer1'], f'buildcraftenergy:item/fluid_overlays/{family}_{tier}')
+                            self.path(target, f'src/main/resources/assets/buildcraftenergy/textures/item/fluid_overlays/{family}_{tier}.png')
+                            continue
                         item = self.asset(target, f'buildcraftenergy/items/{family}/{tier}_bucket.json')['model']
                         if i >= first:
                             self.assertEqual(item['type'], 'minecraft:model')
@@ -88,12 +104,18 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
                 self.assertIn('client.gameMode.stopDestroyBlock()', client)
                 self.assertIn('hit.getLocation(), part, false', client)
                 mixin = self.java(target, 'fabric/mixin/PipePartPickMixin.java')
-                self.assertIn('handlePickItemFromBlock', mixin)
+                legacy = target in ('1.20.1-fabric', '1.21.1-fabric')
+                self.assertIn('method = "pickBlock"' if legacy else 'handlePickItemFromBlock', mixin)
                 self.assertIn('ci.cancel()', mixin)
                 cfg = json.loads(self.path(target, 'src/main/resources/buildcraft.fabric263.mixins.json').read_text())
                 self.assertIn('PipePartPickMixin', cfg['client'])
                 self.assertIn('MessagePipePartInteraction.class', self.java(target, 'transport/BCTransport.java'))
-                self.assertIn('MessagePipePartInteraction.pickOverride', self.java(target, 'fabric/BuildCraftFabric263.java'))
+                if not legacy:
+                    self.assertIn('MessagePipePartInteraction.pickOverride', self.java(target, 'fabric/BuildCraftFabric263.java'))
+                else:
+                    legacy_packet = self.java(target, 'transport/net/MessagePipePartInteraction.java')
+                    self.assertIn('player.getInventory().setPickedItem(stack.copy())', legacy_packet)
+                    self.assertIn('ClientboundSetCarriedItemPacket', legacy_packet)
                 pipe = self.java(target, 'transport/block/BlockPipeHolder.java')
                 removal = pipe.split('public boolean removeTargetedAttachment(Level world, BlockPos pos, Player player, int subHit)', 1)[1].split('public boolean onDestroyedByPlayer', 1)[0]
                 self.assertIn('subHit <= 6', removal)
@@ -102,9 +124,11 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
                 self.assertNotIn('super.onDestroyedByPlayer', removal)
                 self.assertIn('if (!player.isCreative()) InventoryUtil.dropAll', removal)
                 packet = self.java(target, 'transport/net/MessagePipePartInteraction.java')
-                for check in ('Double.isFinite', 'blockInteractionRange()', 'ClipContext.Block.OUTLINE',
+                reach = 'player.isCreative() ? 5.0D : 4.5D' if target == '1.20.1-fabric' else 'blockInteractionRange()'
+                pick = 'player.getInventory().pickSlot(slot)' if legacy else 'handlePickItemFromBlock'
+                for check in ('Double.isFinite', reach, 'ClipContext.Block.OUTLINE',
                               'pipe.targetedPart(level, message.pos, verified)', 'tile.canPlayerInteract(player)',
-                              'PlatformWorldActions.canBreakBlock', 'handlePickItemFromBlock', 'PICK.remove()'):
+                              'PlatformWorldActions.canBreakBlock', pick, 'PICK.remove()'):
                     self.assertIn(check, packet)
 
     def test_marker_texture_and_laser_reload_parity(self):
@@ -113,7 +137,7 @@ class FabricGameplayVisualParityTests(unittest.TestCase):
                 lifecycle = self.java(target, 'fabric/FabricModelLifecycle263.java')
                 self.assertLess(lifecycle.index('SpriteHolderRegistry.onTextureStitchPost(stitched)'), lifecycle.index('LaserRenderer_BC8.clearModels()'))
                 self.assertIn('missingSprite == currentMissingSprite', lifecycle)
-                neo = target.replace('-fabric', '-neoforge')
+                neo = target.replace('-fabric', '-forge' if target == '1.20.1-fabric' else '-neoforge')
                 for rel in ('textures/blocks/marker_volume.png', 'textures/items/marker_volume.png',
                             'textures/lasers/marker_volume_signal.png', 'textures/lasers/marker_volume_connected.png',
                             'textures/lasers/marker_volume_possible.png'):

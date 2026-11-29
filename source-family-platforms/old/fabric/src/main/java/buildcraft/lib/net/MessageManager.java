@@ -365,7 +365,10 @@ public final class MessageManager {
             if (registered) return;
             ClientPlayNetworking.registerGlobalReceiver(CLIENTBOUND_TYPE,(client,handler,buffer,response)->{
                 BuildCraftPayload payload=decodeClientboundPayload(buffer);
-                client.execute(()->handlePayload(payload,new FabricPacketContext(BCNetworkSide.CLIENT,client.player,client::execute),true));
+                client.execute(()-> {
+                    if (client.getConnection() != handler || client.player == null) return;
+                    handlePayload(payload,new FabricPacketContext(BCNetworkSide.CLIENT,client.player,client::execute),true);
+                });
             });
             registered = true;
         }

@@ -33,6 +33,12 @@ import net.minecraft.world.level.Level;
 import net.fabricmc.api.Environment;
 
 public class ItemSnapshot extends Item implements ICreativeTabItemProvider {
+    @Override
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (getHeader(stack) == null) return java.util.Optional.empty();
+        return java.util.Optional.of(new BlueprintTooltipData(stack));
+    }
+
 	
 	public final EnumSnapshotType snapshotType;
 	public static final ItemSnapshot[] snapshots = new ItemSnapshot[2];

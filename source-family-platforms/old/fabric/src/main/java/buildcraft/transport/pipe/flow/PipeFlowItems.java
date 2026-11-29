@@ -834,6 +834,18 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             return;
         }
         IPipeHolder holder = pipe.getHolder();
+        Level world = holder.getPipeWorld();
+        if (!world.hasChunkAt(holder.getPipePos().relative(item.side))) {
+            // A temporarily unloaded destination is not an open pipe end. Keep the
+            // outbound segment at its exit and retry, without firing EXIT twice.
+            long now = world.getGameTime();
+            item.tickFinished = now + 20;
+            item.timeToDest = (int) Math.min(TravellingItem.MAX_TRANSIT_TICKS,
+                Math.max(1L, item.tickFinished - item.tickStarted));
+            scheduleTravellingItem(item);
+            holder.getPipeTile().setChanged();
+            return;
+        }
         PipeEventItem.ReachEnd reachEnd = new PipeEventItem.ReachEnd(holder, this, item.colour, item.stack, item.side);
         holder.fireEvent(reachEnd);
         item.colour = reachEnd.colour;

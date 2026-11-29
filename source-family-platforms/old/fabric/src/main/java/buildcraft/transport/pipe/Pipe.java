@@ -109,6 +109,7 @@ import buildcraft.transport.api2.ReadOnlyPipeView;
 import buildcraft.transport.api2.PipeEndpointRuntime;
 import buildcraft.transport.pipe.flow.PipeFlowForgeEnergy;
 import buildcraft.transport.pipe.flow.PipeFlowPower;
+import buildcraft.transport.tile.TilePipeHolder;
 import buildcraft.transport.client.model.key.PipeModelKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -143,6 +144,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     private boolean apiEnvironmentInvalidated;
     private DyeColor colour = null;
     private boolean updateMarked = true;
+    private int lastNeighbourChunkMask = -1;
+    private static final int CONNECTION_RECHECK_TICKS = 40;
     private final EnumMap<Direction, Float> connected = new EnumMap<>(Direction.class);
     private final EnumMap<Direction, ConnectedType> types = new EnumMap<>(Direction.class);
     private PipeModelKey lastModel;
@@ -326,9 +329,12 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 
     @Override
     public void setColour(DyeColor colour) {
-        if (definition.canBeColoured) {
+        if (definition.canBeColoured && this.colour != colour) {
             this.colour = colour;
             markForUpdate();
+            if (holder.getPipeTile() instanceof TilePipeHolder tile) {
+                tile.markAdjacentPipesForUpdate();
+            }
         }
     }
 
@@ -376,24 +382,49 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     }
 
     public void onTick() {
-        if (updateMarked) {
-            // Ensure that the behaviour and flow *always* get valid connection data
-            // (for example if we just read from disk)
+        Level level = holder.getPipeWorld();
+        boolean server = !level.isClientSide();
+        if (server && (neighbourChunksChanged(level) || updateMarked || needsConnectionRecheck(level))) {
+            // Update before routing or moving resources. Fabric does not send neighbourChanged
+            // for every chunk load/unload or sided storage configuration change.
             updateConnections();
         }
         behaviour.onTick();
         flow.onTick();
         apiRuntime.tick();
         PipeResourceRuntime.tick(this);
-        if (updateMarked) {
+        if (server && updateMarked) {
             updateConnections();
         }
+    }
+
+    private boolean neighbourChunksChanged(Level level) {
+        BlockPos pos = holder.getPipePos();
+        int mask = 0;
+        // Only horizontal faces on a chunk border can change their chunk availability.
+        // Interior pipes do not perform any extra world lookup per tick.
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos neighbour = pos.relative(side);
+            if ((pos.getX() >> 4) == (neighbour.getX() >> 4)
+                && (pos.getZ() >> 4) == (neighbour.getZ() >> 4)) continue;
+            if (level.hasChunkAt(neighbour)) mask |= 1 << side.ordinal();
+        }
+        boolean changed = mask != lastNeighbourChunkMask;
+        lastNeighbourChunkMask = mask;
+        return changed;
+    }
+
+    private boolean needsConnectionRecheck(Level level) {
+        // Stagger a slow fallback for silent capability changes by position. An unchanged
+        // fallback scan does not send a packet, redraw the model or mark the chunk dirty.
+        return Math.floorMod(level.getGameTime() + holder.getPipePos().hashCode(), CONNECTION_RECHECK_TICKS) == 0;
     }
 
     private void updateConnections() {
         if (holder.getPipeWorld().isClientSide()) {
             return;
         }
+        boolean syncRequested = updateMarked;
         updateMarked = false;
 
         EnumMap<Direction, Float> old = connected.clone();
@@ -415,25 +446,22 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             BlockState neighbour = level.getBlockState(nPos);
             BlockEntity oTile = level.getBlockEntity(nPos);
 
-            // Pipe topology is a block-capability lookup in NeoForge. Do not require a neighbouring
-            // BlockEntity before asking for CAP_PIPE/CAP_PLUG: 1.21.11 capabilities are position based.
-            IPipe oPipe = getHolder().getNeighbourPipe(facing);
-            if (oPipe != Pipe.EMPTY) {
-                PipeBehaviour oBehaviour = oPipe.getBehaviour();
-                if (oBehaviour == null) {
-                    continue;
-                }
-                PipePluggable oPlug = CapUtil.getCapability(level, nPos, PipeApi.CAP_PLUG, facing.getOpposite());
-                if (oPlug == null) {
-                    oPlug = PipePluggable.EMPTY;
-                }
-                if (oPlug == PipePluggable.EMPTY || !oPlug.isBlocking()) {
-                    if (canConnectToPipeApiAware(facing, oPipe, neighbour)) {
+            // Native pipe holders must be identified independently of their sided transfer
+            // capability: a blocking plug intentionally hides CAP_PIPE on that side.
+            // An empty, blocked or incompatible holder is never an ordinary machine endpoint.
+            IPipe oPipe = oTile instanceof TilePipeHolder otherHolder
+                ? (otherHolder.isRemoved() ? Pipe.EMPTY : otherHolder.getPipe())
+                : getHolder().getNeighbourPipe(facing);
+            if (oTile instanceof TilePipeHolder || (oPipe != null && oPipe != Pipe.EMPTY)) {
+                if (oPipe != null && oPipe != Pipe.EMPTY && oPipe.getBehaviour() != null) {
+                    PipePluggable oPlug = oPipe.getHolder().getPluggable(facing.getOpposite());
+                    if ((oPlug == null || oPlug == PipePluggable.EMPTY || !oPlug.isBlocking())
+                        && canConnectToPipeApiAware(facing, oPipe, neighbour)) {
                         connected.put(facing, DEFAULT_CONNECTION_DISTANCE);
                         types.put(facing, ConnectedType.PIPE);
                     }
-                    continue;
                 }
+                continue;
             }
 
             ICustomPipeConnection cust = PipeConnectionAPI.getCustomConnection(neighbour.getBlock());
@@ -468,9 +496,15 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
                 ConnectedType oldType = oldTypes.get(face);
                 ConnectedType newType = types.get(face);
                 if (oldConnected != newConnected || oldType != newType) {
-                    IPipe neighbourPipe = getHolder().getNeighbourPipe(face);
-                    if (neighbourPipe != Pipe.EMPTY) {
-                        neighbourPipe.markForUpdate();
+                    BlockPos adjacentPos = pipePos.relative(face);
+                    if (level.hasChunkAt(adjacentPos)) {
+                        // A blocked face can hide CAP_PIPE, but its physical holder still
+                        // needs to invalidate a stale connection to this side.
+                        BlockEntity adjacentTile = level.getBlockEntity(adjacentPos);
+                        IPipe neighbourPipe = adjacentTile instanceof TilePipeHolder adjacentHolder
+                            ? (adjacentHolder.isRemoved() ? Pipe.EMPTY : adjacentHolder.getPipe())
+                            : getHolder().getNeighbourPipe(face);
+                        if (neighbourPipe != null && neighbourPipe != Pipe.EMPTY) neighbourPipe.markForUpdate();
                     }
                     holder.fireEvent(new PipeEventConnectionChange(holder, face));
                     apiRuntime.connectionsChanged(new PipeConnectionChange(face,
@@ -483,7 +517,9 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             // Connection lengths/types are part of the baked pipe model, not just flow state.
             holder.scheduleRenderUpdate();
         }
-        getHolder().scheduleNetworkUpdate(PipeMessageReceiver.BEHAVIOUR);
+        if (topologyChanged || syncRequested) {
+            getHolder().scheduleNetworkUpdate(PipeMessageReceiver.BEHAVIOUR);
+        }
     }
 
     // API2 pipe runtime surface
@@ -1159,6 +1195,10 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     @Override
     public BlockEntity getConnectedTile(Direction side) {
         if (connected.containsKey(side)) {
+            if (!holder.getPipeWorld().hasChunkAt(holder.getPipePos().relative(side))) {
+                if (!holder.getPipeWorld().isClientSide()) markForUpdate();
+                return null;
+            }
             BlockEntity offset = getHolder().getNeighbourTile(side);
             if (offset == null && !getHolder().getPipeWorld().isClientSide()) {
                 markForUpdate();
@@ -1235,5 +1275,6 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
 			if (type != null) types.put(targetDir, type);
 		}
 		behaviour.rotate(rot);
+        markForUpdate();
 	}
 }

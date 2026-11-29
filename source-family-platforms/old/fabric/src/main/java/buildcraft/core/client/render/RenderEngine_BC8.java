@@ -3,8 +3,6 @@ package buildcraft.core.client.render;
 import buildcraft.lib.engine.TileEngineBase_BC8;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
 import com.mojang.math.Axis;
 
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -52,7 +50,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
 	public static TextureAtlasSprite DYNAMO_FRONT;
 	public static TextureAtlasSprite DYNAMO_SIDE;
 
-    /** Fabric 1.21.1 has no NeoForge ModelEvent; bind BER sprites to the actual atlas. */
+    /** Bind the animated assembly to the current Minecraft 1.20.1 block atlas. */
     public static void reloadAtlas(net.minecraft.client.renderer.texture.TextureAtlas atlas) {
         LIGHT = atlas.getSprite(new ResourceLocation("buildcraftcore:blocks/engine/trunk_light"));
         CHAMBER = atlas.getSprite(new ResourceLocation("buildcraftlib:blocks/engine/chamber_base"));
@@ -186,196 +184,130 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         };
     }
 
-	@Override
-	public void render(TileEngineBase_BC8 tile, float partialTicks, PoseStack matrix, MultiBufferSource buffer, int light, int overlay) {
+    @Override
+    public void render(TileEngineBase_BC8 tile, float partialTicks, PoseStack matrix,
+        MultiBufferSource buffer, int light, int overlay) {
+        if (tile.isRemoved() || tile.getLevel() == null) return;
         var frame = buildcraft.lib.client.render.ApiPresentationModels.hostFrame(tile, partialTicks);
         if (frame.isPresent() && buildcraft.lib.client.render.ApiPresentationModels.render(frame.orElseThrow(), matrix, buffer, light, overlay)) {
             return;
         }
-        if (LIGHT == null || CHAMBER == null || getFrontSprite(tile.getVisualType()) == null
-            || getSideSprite(tile.getVisualType()) == null) return;
-		matrix.pushPose();
-		matrix.translate(0.5f, 0.5f, 0.5f);
-        Matrix4f matrix4f = matrix.last().pose();
-        Matrix3f matrix3f = matrix.last().normal();
-//        VertexConsumer builder = buffer.getBuffer(RenderType.solid());
-
-        float offset  = tile.getRenderProgress(partialTicks) * 8/16f;
-//        float f1 = neighborcombineresult.<Float2FloatFunction>apply(ChestBlock.opennessCombiner(tile)).get(light)
-//        int i = neighborcombineresult.<Int2IntFunction>apply(new BrightnessCombiner<>()).applyAsInt(light);
-        TextureAtlasSprite BACK = getBackSprite(tile.getVisualType());
-        TextureAtlasSprite FRONT = getFrontSprite(tile.getVisualType());
-        TextureAtlasSprite SIDE = getSideSprite(tile.getVisualType());
-        VertexConsumer builder = buffer.getBuffer(RenderType.entityCutout(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS));
-        int texoffset = 0;
-        switch(tile.getCurrentFacing()) {
-		case DOWN:
-			matrix.mulPose(Axis.XP.rotationDegrees(180));
-			break;
-		case EAST:
-			matrix.mulPose(Axis.XP.rotationDegrees(90));
-			matrix.mulPose(Axis.ZN.rotationDegrees(90));
-			break;
-		case NORTH:
-			matrix.mulPose(Axis.XN.rotationDegrees(90));
-			break;
-		case SOUTH:
-			matrix.mulPose(Axis.XP.rotationDegrees(90));
-			break;
-		case UP:
-			break;
-		case WEST:
-			matrix.mulPose(Axis.XP.rotationDegrees(90));
-			matrix.mulPose(Axis.ZP.rotationDegrees(90));
-			break;
-        }
-        switch (tile.getPowerStage()) {
-        case BLUE:{
-            break;
-        }
-        case GREEN:{
-        	texoffset = 2;
-        	break;
-        }
-        case YELLOW:{
-        	texoffset = 4;
-        	break;
-        }
-        case RED:{
-        	texoffset = 6;
-        	break;
-        }
-        case OVERHEAT:{
-        	texoffset = 8;
-        }
-        default:
-            break;
-        }
-//        renderStatic(BACK,SIDE, matrix4f, matrix3f, builder, light, 0,overlay);
-        renderMovingBack(FRONT, matrix4f, matrix3f, builder, light, offset,overlay);
-        for(int i=0;i<4;i++) {
-        	renderLight(LIGHT, matrix4f, matrix3f, builder, 15728880, offset,overlay,texoffset);
-        	renderMovingSide(SIDE, matrix4f, matrix3f, builder, light, offset,overlay);
-        	renderChamber(CHAMBER, matrix4f, matrix3f, builder, light, offset,overlay);
-        	matrix.mulPose(Axis.YP.rotationDegrees(90));
-        }
-        
-
-        
-		matrix.popPose();
-		
-	}
-	private static void renderMovingBack(TextureAtlasSprite back,Matrix4f matrix4f, Matrix3f normalMatrix, VertexConsumer builder, int light,float offset, int overlay) {
-		float width = 1f;
-        float minU = back.getU(0);
-        float maxU = back.getU(16);
-        float minV = back.getV(0);
-        float maxV = back.getV(16);
-        
-/*        RenderSystem.setShader(GameRenderer::getBlockShader);
-//        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableDepthTest();
-        back.atlas().bind();
-        var tess  = Tesselator.getInstance();
-        var b = tess.getBuilder();
-        b.begin(Mode.QUADS, DefaultVertexFormat.BLOCK);*/
-        
-
-        builder.vertex(matrix4f, -8/16f, -4/16f + offset, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f + offset, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f + offset, (width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f +offset, (width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();        
-        builder.vertex(matrix4f, -8/16f, 0/16f +offset-0.001f, (width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, 0/16f +offset-0.001f, (width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, 0/16f + offset-0.001f, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, 0/16f +offset-0.001f, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-//        tess.end();
-	}
-    private static void renderLight(TextureAtlasSprite sprite,Matrix4f matrix4f, Matrix3f normalMatrix, VertexConsumer builder, int light,float offset, int overlay,int texoffset) {
-
-        float width = 8 / 16f;
-
-        float minU = sprite.getU(0+texoffset);
-        float maxU = sprite.getU(2+texoffset);
-        float minV = sprite.getV(4);
-        float maxV = sprite.getV(10-offset*12);
-        offset = offset*6/8;
-        builder.vertex(matrix4f, -4/16f, 6/16f+0.001f , (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -2/16f, 6/16f+0.001f , (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -2/16f, 0/16f+offset, (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -4/16f, 0/16f+offset, (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 2/16f, 6/16f+0.001f , (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 4/16f, 6/16f+0.001f , (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 4/16f, 0/16f+offset, (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 2/16f, 0/16f+offset, (-width / 2)-0.001f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
+        renderAssembly(tile, partialTicks, matrix, buffer, light, overlay);
     }
-    private static void renderMovingSide(TextureAtlasSprite side,Matrix4f matrix4f, Matrix3f normalMatrix, VertexConsumer builder, int light,float offset, int overlay){
-        float width = 16 / 16f;
-        float minU = side.getU(0);
-        float maxU = side.getU(16);
-        float minV = side.getV(0);
-        float maxV = side.getV(4);
 
-        builder.vertex(matrix4f, -8/16f, 0/16f+offset , (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, 0/16f+offset , (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f+offset, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f+offset, (-width / 2)).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex(); 
+    /** The baked model supplies the fixed base and trunk; the BER supplies only moving geometry. */
+    public static void renderAssembly(TileEngineBase_BC8 tile, float partialTicks, PoseStack matrix,
+        MultiBufferSource buffer, int light, int overlay) {
+        if (tile.isRemoved() || tile.getLevel() == null) return;
+        var type = tile.getVisualType();
+        boolean dynamo = type == TileEngineBase_BC8.EngineVisualType.MJ_DYNAMO;
+        TextureAtlasSprite front = getFrontSprite(type);
+        TextureAtlasSprite side = dynamo ? front : getSideSprite(type);
+        if (front == null || side == null || CHAMBER == null || LIGHT == null) return;
+
+        // The entire stroke is eight model pixels. Keep corrupt/interpolated values inside the block.
+        float stroke = strokePixels(tile.getRenderProgress(partialTicks));
+        int stage = switch (tile.getPowerStage()) {
+            case GREEN -> 2;
+            case YELLOW -> 4;
+            case RED -> 6;
+            case OVERHEAT -> 8;
+            default -> 0;
+        };
+        matrix.pushPose();
+        try {
+            matrix.translate(0.5F, 0.5F, 0.5F);
+            rotateToFacing(matrix, tile.getCurrentFacing());
+            // ENTITY format expects position, RGBA, UV, overlay, light and normal.
+            VertexConsumer builder = buffer.getBuffer(RenderType.entityCutout(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS));
+            float inset = dynamo ? 2F : 0F;
+            float size = 16F - 2F * inset;
+            float bottom = 4F + stroke, top = 8F + stroke;
+            renderHeadCaps(front, matrix.last(), builder, light, overlay, inset, size, bottom, top, stroke > 0.0001F);
+            for (int i = 0; i < 4; i++) {
+                // The MJ Dynamo has a 12x12 head with its side strip at V=12..16.
+                renderSide(side, matrix.last(), builder, light, overlay, inset, 16F - inset,
+                    bottom, top, inset, 0F, size, dynamo ? 12F : 0F, dynamo ? 16F : 4F);
+                if (stroke > 0.0001F) {
+                    // Match the item's chamber model: crop rather than stretch the eight-pixel texture.
+                    renderSide(CHAMBER, matrix.last(), builder, light, overlay, 3F, 13F,
+                        4F, bottom, 3F, 3F, 13F, stroke, 0F);
+                }
+                renderLights(matrix.last(), builder, overlay, stage, top);
+                matrix.mulPose(Axis.YP.rotationDegrees(90));
+            }
+        } finally {
+            matrix.popPose();
+        }
     }
-    private static void renderChamber(TextureAtlasSprite sprite,Matrix4f matrix4f, Matrix3f normalMatrix, VertexConsumer builder, int light,float offset, int overlay) {
-    	float width = 10/ 16f;
-    //	progress = 1f;
 
-        float minU = sprite.getU(3);
-        float maxU = sprite.getU(13);
-        float minV = sprite.getV(0);
-        float maxV = sprite.getV(8);
-
-        builder.vertex(matrix4f, -5/16f, (-4/16f+offset) , (-width / 2)).color(1f, 1f, 1f,1f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 5/16f, (-4/16f+offset) , (-width / 2)).color(1f, 1f, 1f,1f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 5/16f, -4/16f, (-width / 2)).color(1f, 1f, 1f,1f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -5/16f, -4/16f, (-width / 2)).color(1f, 1f, 1f,1f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
+    static float strokePixels(float progress) {
+        // A tiny clearance at full extension prevents the moving cap fighting the fixed trunk cap.
+        return Float.isFinite(progress) ? Math.min(7.995F, Math.max(0F, progress * 8F)) : 0F;
     }
-    private static void renderStatic(TextureAtlasSprite back,TextureAtlasSprite side,Matrix4f matrix4f, Matrix3f normalMatrix, VertexConsumer builder, int light,float offset, int overlay) {
-		
-        float minU = back.getU(0);
-        float maxU = back.getU(16);
-        float minV = back.getV(0);
-        float maxV = back.getV(16);
-        float minU0 = side.getU(0);
-        float maxU0 = side.getU(16);
-        float minV0 = side.getV(0);
-        float maxV0 = side.getV(4);
-        
-        builder.vertex(matrix4f, -8/16f, -8/16f, -8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, -8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, 8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -8/16f, 8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f, 8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f, 8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, minV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f, -8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(maxU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f, -8/16f).color(0.8f, 0.8f, 0.8f,0.8f).uv(minU, maxV).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
- 
-        builder.vertex(matrix4f, -8/16f, -4/16f , -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f , -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -8/16f, -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        
-        builder.vertex(matrix4f, -8/16f, -4/16f , 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f , -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -8/16f, -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -8/16f, 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-   
-        builder.vertex(matrix4f, 8/16f, -4/16f , 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -4/16f , 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, -8/16f, -8/16f, 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        
-        builder.vertex(matrix4f, 8/16f, -4/16f , -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -4/16f , 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, minV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, 8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(maxU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-        builder.vertex(matrix4f, 8/16f, -8/16f, -8/16f).color(0.75f, 0.75f, 0.75f,0.75f).uv(minU0, maxV0).overlayCoords(overlay).uv2(light).normal(normalMatrix, 0, 0, 1).endVertex();
-   
-        
+
+    /** Exactly the same UP-to-facing rotation as FabricLegacyBakedModels / MutableQuad.rotate. */
+    static void rotateToFacing(PoseStack matrix, Direction facing) {
+        if (facing == null) return;
+        switch (facing) {
+            case DOWN -> matrix.mulPose(Axis.ZP.rotationDegrees(180));
+            case EAST -> matrix.mulPose(Axis.ZN.rotationDegrees(90));
+            case WEST -> matrix.mulPose(Axis.ZP.rotationDegrees(90));
+            case NORTH -> matrix.mulPose(Axis.XN.rotationDegrees(90));
+            case SOUTH -> matrix.mulPose(Axis.XP.rotationDegrees(90));
+            case UP -> { }
+        }
+    }
+
+    private static void renderHeadCaps(TextureAtlasSprite sprite, PoseStack.Pose pose, VertexConsumer builder,
+        int light, int overlay, float inset, float size, float bottom, float top, boolean drawBottom) {
+        float lo = inset, hi = 16F - inset;
+        float u0 = sprite.getU(0), u1 = sprite.getU(size);
+        float v0 = sprite.getV(0), v1 = sprite.getV(size);
+        // At rest the underside is entirely hidden by the fixed base: do not draw coplanar faces.
+        if (drawBottom) {
+            vertex(builder, pose, lo, bottom, lo, u0, v1, light, overlay, 0, -1, 0);
+            vertex(builder, pose, hi, bottom, lo, u1, v1, light, overlay, 0, -1, 0);
+            vertex(builder, pose, hi, bottom, hi, u1, v0, light, overlay, 0, -1, 0);
+            vertex(builder, pose, lo, bottom, hi, u0, v0, light, overlay, 0, -1, 0);
+        }
+        vertex(builder, pose, lo, top, lo, u0, v0, light, overlay, 0, 1, 0);
+        vertex(builder, pose, lo, top, hi, u0, v1, light, overlay, 0, 1, 0);
+        vertex(builder, pose, hi, top, hi, u1, v1, light, overlay, 0, 1, 0);
+        vertex(builder, pose, hi, top, lo, u1, v0, light, overlay, 0, 1, 0);
+    }
+
+    /** North-facing quad in 0..16 model units, rotated around Y by the caller for the other sides. */
+    private static void renderSide(TextureAtlasSprite sprite, PoseStack.Pose pose, VertexConsumer builder,
+        int light, int overlay, float x0, float x1, float bottom, float top, float z,
+        float uMin, float uMax, float vTop, float vBottom) {
+        float u0 = sprite.getU(uMin), u1 = sprite.getU(uMax);
+        float v0 = sprite.getV(vTop), v1 = sprite.getV(vBottom);
+        // North in vanilla JSON models maps larger X to smaller U. Winding and normals face outwards.
+        vertex(builder, pose, x0, top, z, u1, v0, light, overlay, 0, 0, -1);
+        vertex(builder, pose, x1, top, z, u0, v0, light, overlay, 0, 0, -1);
+        vertex(builder, pose, x1, bottom, z, u0, v1, light, overlay, 0, 0, -1);
+        vertex(builder, pose, x0, bottom, z, u1, v1, light, overlay, 0, 0, -1);
+    }
+
+    private static void renderLights(PoseStack.Pose pose, VertexConsumer builder, int overlay,
+        int stage, float headTop) {
+        // The trunk texture has two transparent 2px-wide strips from model Y=4..14.
+        // Only the part above the moving head is visible. Sample the stage's first ten rows,
+        // not an unrelated 4..10 window; the UV length must match the visible geometry.
+        float bottom = Math.max(4F, headTop);
+        if (bottom >= 14F) return;
+        float visible = 14F - bottom;
+        renderSide(LIGHT, pose, builder, 15728880, overlay, 4F, 6F, bottom, 14F, 3.984F,
+            stage, stage + 2F, 0F, visible);
+        renderSide(LIGHT, pose, builder, 15728880, overlay, 10F, 12F, bottom, 14F, 3.984F,
+            stage, stage + 2F, 0F, visible);
+    }
+
+    private static void vertex(VertexConsumer builder, PoseStack.Pose pose, float x, float y, float z,
+        float u, float v, int light, int overlay, float nx, float ny, float nz) {
+        builder.vertex(pose.pose(), (x - 8F) / 16F, (y - 8F) / 16F, (z - 8F) / 16F)
+            .color(255, 255, 255, 255).uv(u, v).overlayCoords(overlay).uv2(light)
+            .normal(pose.normal(), nx, ny, nz).endVertex();
     }
 }
-

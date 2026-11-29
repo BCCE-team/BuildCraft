@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_layout import materialize_target
 from minecraft_compat_fixture import parse_sources
+from lens_render_fixture import execute_target
+from fabric_1201_gui_fixture import exercise_screen_bounds, exercise_fluid_uv
 
 class Fabric1201PortTests(unittest.TestCase):
     @classmethod
@@ -111,6 +113,30 @@ class Fabric1201PortTests(unittest.TestCase):
         self.assertIn('() -> loadAlphaSprite', material)
         self.assertIn('flushWorldLasers()', self.text('core/client/CoreWorldGeometry.java'))
         self.assertEqual(self.text('core/block/BlockEngine_BC8.java').count('ItemStack getCloneItemStack('), 1)
+
+    def test_legacy_lens_opacity(self):
+        print(execute_target('1.20.1-fabric', self.java / 'buildcraft/silicon/client/model/plug/PlugBakerLens.java', modern=False))
+
+    def test_legacy_fluid_atlas_uv(self):
+        exercise_fluid_uv(self.text('lib/client/render/fluid/FluidRenderer.java'))
+
+    def test_legacy_screen_bounds(self):
+        exercise_screen_bounds(self.java)
+        aw = (self.res / 'buildcraft.accesswidener').read_text()
+        for field in ('leftPos', 'topPos', 'imageWidth', 'imageHeight'):
+            self.assertIn('accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen ' + field + ' I', aw)
+
+    def test_legacy_blueprint_preview_component(self):
+        for item, condition in [('ItemSnapshot', 'getHeader(stack) == null'), ('ItemSchematicSingle', '!isValidUsed(stack)')]:
+            code = self.text('builders/item/' + item + '.java')
+            self.assertIn('getTooltipImage(ItemStack stack)', code)
+            self.assertIn(condition, code)
+            self.assertIn('Optional.of(new BlueprintTooltipData(stack))', code)
+        self.assertIn('TooltipComponentCallback.EVENT.register', self.text('builders/client/FabricBuildersClient.java'))
+        tooltip = self.text('builders/client/tooltip/BlueprintClientTooltip.java')
+        self.assertIn('ClientSnapshots.INSTANCE.getSnapshot(header.key)', tooltip)
+        self.assertIn('SingleSchematicPreviewCache.previewFor(stack)', tooltip)
+        self.assertIn('BlueprintRenderer.renderSnapshot(graphics, snapshot', tooltip)
 
     def test_legacy_jei_and_jade_contracts(self):
         jade = self.text('compat/jade/BuildCraftJadePlugin.java')

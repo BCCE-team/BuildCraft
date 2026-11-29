@@ -2,7 +2,7 @@ package buildcraft.energy.tile;
 
 import buildcraft.lib.platform.registry.FabricMenuOpening;
 
-import buildcraft.lib.platform.storage.PlatformStorage;
+import buildcraft.lib.platform.storage.StorageAdapters;
 import buildcraft.lib.platform.storage.EnergyStorage;
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
@@ -114,6 +114,16 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
         caps.addEnergyStorage(side -> side == currentDirection ? feStorage : null, EnumPipePart.VALUES);
     }
 
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide()) {
+            // Re-evaluate only automatic orientation; a wrench-selected face is preserved.
+            rotateIfInvalid();
+            notifyLoadedEngineNeighbours();
+        }
+    }
+
     private static void ensureUpgradeMap() {
         if (!FE_UPGRADES.isEmpty()) return;
         FE_UPGRADES.put(BCCoreItems.GEAR_IRON.get(), 2L * MjAmount.MICRO_MJ_PER_MJ);
@@ -184,19 +194,33 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
         markEnergyStateDirtyIfChanged();
     }
 
+    /** The same non-mutating conversion limit is used by the piston and by burn(). */
+    private int convertibleFe(long ratio) {
+        if (!isRedstonePowered || currentFe >= MAX_FE || ratio <= 0) return 0;
+        long stored = mjBattery.getStored();
+        if (stored <= 0) return 0;
+        int maxFe = Math.min(getFeGenerationRate(), (int) Math.min(Integer.MAX_VALUE, stored / ratio));
+        return Math.max(0, Math.min(maxFe, MAX_FE - currentFe));
+    }
+
+    @Override
+    protected boolean canStartPistonStroke() {
+        long ratio = BuildCraftApi.service(BuildCraftServices.ENERGY).conversion().microMjPerFe();
+        // Pull-only FE consumers (and an empty output buffer) can leave no energy to push
+        // at the start of this tick. Conversion still runs and must drive the piston.
+        return convertibleFe(ratio) > 0 || super.canStartPistonStroke();
+    }
+
+    @Override
+    protected boolean isPulsedPowerReceiver(Direction side) {
+        // This engine outputs FE, never a BC8 redstone MJ pulse.
+        return false;
+    }
+
     @Override
     protected void burn() {
-        if (!isRedstonePowered || currentFe >= MAX_FE) return;
-
         long ratio = BuildCraftApi.service(BuildCraftServices.ENERGY).conversion().microMjPerFe();
-        if (ratio <= 0) return;
-
-        long stored = mjBattery.getStored();
-        if (stored <= 0) return;
-
-        int maxFe = Math.min(getFeGenerationRate(), (int) Math.min(Integer.MAX_VALUE, stored / ratio));
-        if (maxFe <= 0) return;
-        maxFe = Math.min(maxFe, Math.max(0, MAX_FE - currentFe));
+        int maxFe = convertibleFe(ratio);
         if (maxFe <= 0) return;
 
         long cost = Math.multiplyExact((long) maxFe, ratio);
@@ -287,27 +311,36 @@ public class TileDynamoMJ extends TileEngineBase_BC8 implements MenuProvider {
 
     @Nullable
     private EnergyStorage getFeReceiver(BlockEntity tile, Direction side) {
-        if (tile == null || level == null) return null;
-        EnergyStorage receiver = PlatformStorage.energy(level, tile.getBlockPos(), side.getOpposite());
+        return tile == null || tile.isRemoved() ? null : getFeReceiver(tile.getBlockPos(), side);
+    }
+
+    @Nullable
+    private EnergyStorage getFeReceiver(BlockPos pos, Direction side) {
+        if (level == null || side == null || !level.hasChunkAt(pos)) return null;
+        // CapUtil tries the native Fabric storage first and then the BCCE-owned FE
+        // capability. Wooden FE pipes in this target expose the latter; a native-only
+        // lookup misses them both during auto-rotation and during power transfer.
+        EnergyStorage receiver = StorageAdapters.fromNativeEnergy(
+            CapUtil.getEnergyStorage(level, pos, side.getOpposite()));
         return receiver != null && receiver.canReceive() ? receiver : null;
     }
 
     @Nullable
     private EnergyStorage getFeReceiver(Direction side) {
-        TileDynamoMJ dynamo = this;
-        BlockEntity next = null;
+        if (level == null || side == null) return null;
+        BlockPos target = worldPosition.relative(side);
         for (int len = 0; len <= getMaxChainLength(); len++) {
-            next = dynamo.getTileBuffer(side).getTile();
-            if (next == null) return null;
+            if (!level.hasChunkAt(target)) return null;
+            BlockEntity next = level.getBlockEntity(target);
             if (next instanceof TileDynamoMJ other) {
-                if (other.currentDirection != side) return null;
-                dynamo = other;
+                if (other.isRemoved() || other.currentDirection != side || len == getMaxChainLength()) return null;
+                target = target.relative(side);
             } else {
-                break;
+                // Fabric's sided energy storage can exist without a BlockEntity.
+                return getFeReceiver(target, side);
             }
         }
-        if (next == null || next instanceof TileDynamoMJ) return null;
-        return getFeReceiver(next, side);
+        return null;
     }
 
     @Override public net.minecraft.resources.ResourceLocation typeId() { return BuildCraftContentIds.Engines.MJ_DYNAMO; }

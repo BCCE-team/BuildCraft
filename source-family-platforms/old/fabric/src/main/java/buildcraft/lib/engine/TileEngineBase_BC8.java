@@ -163,8 +163,13 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         super.onLoad();
         lastProgress = progress;
         syncRenderProgressFromProgress();
-        if (level != null && level.isClientSide()) {
-            refreshEngineModelData();
+        if (level != null) {
+            if (level.isClientSide()) {
+                refreshEngineModelData();
+            } else {
+                // A powered neighbour may already exist when a saved engine starts ticking.
+                isRedstonePowered = level.hasNeighborSignal(worldPosition);
+            }
         }
     }
 
@@ -229,8 +234,9 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                 boolean directionChanged = newDir != currentDirection;
                 currentDirection = newDir;
                 powerStage = buffer.readEnum(EnumPowerStage.class);
-                lastProgress = progress;
                 progress = buffer.readFloat();
+                // Do not interpolate a backwards network correction as a new forward stroke.
+                lastProgress = progress;
                 clientPistonSpeed = buffer.readFloat();
                 syncRenderProgressFromProgress();
                 if (directionChanged) {
@@ -285,7 +291,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
     }
 
     private InteractionResult attemptRotation(boolean manual) {
-        if (manual && (level == null || level.isClientSide())) return InteractionResult.FAIL;
+        if (level == null || level.isClientSide()) return InteractionResult.FAIL;
         OrderedEnumMap<Direction> possible = VanillaRotationHandlers.ROTATE_FACING;
         Direction current = currentDirection;
         for (int i = 0; i < 6; i++) {
@@ -305,9 +311,13 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                     // pipes immediately recompute their functional connection after automatic rotation.
                     Block sourceBlock = getBlockState().getBlock();
                     if (previousDirection != null && previousDirection != current) {
-                        level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
+                        if (level.hasChunkAt(worldPosition.relative(previousDirection))) {
+                            level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
+                        }
                     }
-                    level.neighborChanged(worldPosition.relative(current), sourceBlock, null);
+                    if (level.hasChunkAt(worldPosition.relative(current))) {
+                        level.neighborChanged(worldPosition.relative(current), sourceBlock, worldPosition);
+                    }
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.FAIL;
@@ -321,7 +331,8 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
      * direction already selected by the normal placement scan is preserved.
      */
     public void preferDirectionOnPlacement(Direction preferredDirection) {
-        if (preferredDirection == null || preferredDirection == currentDirection || !isFacingReceiver(preferredDirection)) {
+        if (level == null || level.isClientSide() || preferredDirection == null
+            || preferredDirection == currentDirection || !isFacingReceiver(preferredDirection)) {
             return;
         }
         Direction previousDirection = currentDirection;
@@ -333,9 +344,13 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         capturePersistedState();
         Block sourceBlock = getBlockState().getBlock();
         if (previousDirection != null && previousDirection != preferredDirection) {
-            level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, null);
+            if (level.hasChunkAt(worldPosition.relative(previousDirection))) {
+                level.neighborChanged(worldPosition.relative(previousDirection), sourceBlock, worldPosition);
+            }
         }
-        level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, null);
+        if (level.hasChunkAt(worldPosition.relative(preferredDirection))) {
+            level.neighborChanged(worldPosition.relative(preferredDirection), sourceBlock, worldPosition);
+        }
     }
 
     protected boolean isFacingReceiver(Direction dir) {
@@ -364,9 +379,24 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
     public void onPlacedBy(LivingEntity placer, ItemStack stack) {
         super.onPlacedBy(placer, stack);
+        if (level == null || level.isClientSide()) return;
         manuallySelectedDirection = false;
-        currentDirection = null;// Force rotateIfInvalid to always attempt to rotate
+        // Never publish a null facing or temporarily remove the default output capability.
+        if (currentDirection == null) currentDirection = Direction.UP;
         rotateIfInvalid();
+        isRedstonePowered = level.hasNeighborSignal(worldPosition);
+        // Vanilla's first neighbour update can precede setPlacedBy. Even when the
+        // final direction is still UP, adjacent pipes must re-read the final output.
+        notifyLoadedEngineNeighbours();
+    }
+
+    protected final void notifyLoadedEngineNeighbours() {
+        if (level == null || level.isClientSide()) return;
+        Block source = getBlockState().getBlock();
+        for (Direction side : Direction.values()) {
+            BlockPos target = worldPosition.relative(side);
+            if (level.hasChunkAt(target)) level.neighborChanged(target, source, worldPosition);
+        }
     }
 
     protected Biome getBiome() {
@@ -490,7 +520,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                     progress = 0;
                 }
             } else if (progress > 0) {
-                progress -= 0.01f;
+                progress = Math.max(0F, progress - 0.01F);
             }
             syncRenderProgressFromProgress();
 //            clientModelData.tick();
@@ -516,6 +546,9 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
         boolean pulsedPower = isPulsedPowerReceiver(currentDirection);
         if (progressPart != 0) {
+            // isPumping is transient, while progressPart is persisted. Resume a loaded stroke
+            // on both the server and client without waiting for another complete cycle.
+            setPumping(true);
             progress += getPistonSpeed();
 
             if (progress > 0.5 && progressPart == 1) {
@@ -528,7 +561,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                 progressPart = 0;
             }
         } else if (isRedstonePowered && isActive()) {
-            if (getPowerToExtract(false) > 0) {
+            if (canStartPistonStroke()) {
                 progressPart = 1;
                 boolean wasPumping = isPumping;
                 setPumping(true);
@@ -596,6 +629,11 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         persistedProgressPart = progressPart;
         persistedDirection = currentDirection;
         persistedRedstonePowered = isRedstonePowered;
+    }
+
+    /** Ordinary engines animate when their output accepts power; converters may also do internal work. */
+    protected boolean canStartPistonStroke() {
+        return getPowerToExtract(false) > 0;
     }
 
     protected long getPowerToExtract(boolean doExtract) {
@@ -774,11 +812,12 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
     }
 
     /** Returns true when the final receiver reached through an engine chain uses redstone/piston pulses. */
-    private boolean isPulsedPowerReceiver(Direction side) {
+    protected boolean isPulsedPowerReceiver(Direction side) {
         if (level == null || side == null) return false;
         TileEngineBase_BC8 engine = this;
         BlockPos targetPos = engine.worldPosition.relative(side);
         for (int len = 0; len <= getMaxChainLength(); len++) {
+            if (!level.hasChunkAt(targetPos)) return false;
             BlockEntity next = level.getBlockEntity(targetPos);
             if (!(next instanceof TileEngineBase_BC8 nextEngine)) {
                 break;
@@ -809,6 +848,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         for (int len = 0; len <= getMaxChainLength(); len++) {
             // Endpoint availability is capability-driven on 1.21.11, so resolve the block entity directly instead
             // of using a neighbour cache that may be stale.
+            if (!level.hasChunkAt(targetPos)) return null;
             BlockEntity next = level.getBlockEntity(targetPos);
             if (!(next instanceof TileEngineBase_BC8 nextEngine)) {
                 break;

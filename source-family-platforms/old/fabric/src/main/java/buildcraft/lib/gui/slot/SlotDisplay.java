@@ -55,7 +55,7 @@ public class SlotDisplay extends SlotItemHandler {
 
 	@Override
 	public ItemStack remove(int p_40227_) {
-		return getItem();
+		return ItemStack.EMPTY;
 	}
 
 	@Override

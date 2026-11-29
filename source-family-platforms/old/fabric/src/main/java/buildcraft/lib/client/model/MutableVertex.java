@@ -90,6 +90,7 @@ public class MutableVertex {
 
         light_block = from.light_block;
         light_sky = from.light_sky;
+        overlay = from.overlay;
         return this;
     }
 
@@ -133,7 +134,7 @@ public class MutableVertex {
         position_y = Float.intBitsToFloat(data[offset + 1]);
         position_z = Float.intBitsToFloat(data[offset + 2]);
         // COLOR_4UB
-        colouri(data[offset + 3]);
+        readBakedColour(data[offset + 3]);
         // TEX_2F
         tex_u = Float.intBitsToFloat(data[offset + 4]);
         tex_v = Float.intBitsToFloat(data[offset + 5]);
@@ -149,7 +150,7 @@ public class MutableVertex {
         position_y = Float.intBitsToFloat(data[offset + 1]);
         position_z = Float.intBitsToFloat(data[offset + 2]);
         // COLOR_4UB
-        colouri(data[offset + 3]);
+        readBakedColour(data[offset + 3]);
         // TEX_2F
         tex_u = Float.intBitsToFloat(data[offset + 4]);
         tex_v = Float.intBitsToFloat(data[offset + 5]);
@@ -285,6 +286,11 @@ public class MutableVertex {
 
     public MutableVertex colourf(float r, float g, float b, float a) {
         return colouri((int) (r * 0xFF), (int) (g * 0xFF), (int) (b * 0xFF), (int) (a * 0xFF));
+    }
+
+    private void readBakedColour(int abgr) {
+        // BakedQuad stores RGBA bytes in little-endian order, not ARGB.
+        colouri(abgr, abgr >>> 8, abgr >>> 16, abgr >>> 24);
     }
 
     public MutableVertex colouri(int argb) {

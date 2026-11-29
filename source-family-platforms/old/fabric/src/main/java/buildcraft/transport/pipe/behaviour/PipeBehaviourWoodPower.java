@@ -39,7 +39,7 @@ public class PipeBehaviourWoodPower extends PipeBehaviour {
         if (face == null) {
             return 0;
         }
-        if (pipe.getConnectedPipe(face) != null) {
+        if (pipe.getConnectedType(face) == IPipe.ConnectedType.PIPE) {
             return 0;
         }
         BlockEntity tile = pipe.getConnectedTile(face);

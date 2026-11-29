@@ -160,7 +160,7 @@ public class FluidRenderer {
      *            faces will be rendered. The indexes are determined by what {@link Direction#ordinal()} returns. */
     public static void renderFluid(FluidSpriteType type, FluidStack fluid, double amount, double cap, Vec3 min,
         Vec3 max, VertexConsumer fluidBuffer, Pose matrix, boolean[] sideRender) {
-        if (fluid == null || fluid.getFluid() == null || amount <= 0 ) 
+        if (fluid == null || fluid.isEmpty() || fluid.getFluid() == null || amount <= 0)
             return;
         renderFluidInteral(type, fluid, fluid.getFluid(), amount, cap, min, max, fluidBuffer, matrix, sideRender, 0x00F000F0);
     }
@@ -182,7 +182,7 @@ public class FluidRenderer {
      *            faces will be rendered. The indexes are determined by what {@link Direction#ordinal()} returns. */
     public static void renderFluid(FluidSpriteType type, Fluid fluidType, double amount, double cap, Vec3 min,
 	        Vec3 max, VertexConsumer fluidBuffer, Pose matrix, boolean[] sideRender) {
-        if (fluidType == null || amount <= 0 ) 
+        if (fluidType == null || amount <= 0)
             return;
         renderFluidInteral(type, FluidStack.EMPTY, fluidType, amount, cap, min, max, fluidBuffer, matrix, sideRender, 0x00F000F0);
     }
@@ -203,11 +203,13 @@ public class FluidRenderer {
 
     private static void renderFluidInteral(FluidSpriteType type, FluidStack texParam, Fluid fluidType, double amount, double cap, Vec3 min,
 	        Vec3 max, VertexConsumer fluidBuffer, Pose matrix, boolean[] sideRender, int packedLight) {
-        if (sideRender == null) 
+        if (!Double.isFinite(amount) || !Double.isFinite(cap) || amount <= 0 || cap <= 0) return;
+        if (sideRender == null || sideRender.length < 6)
             sideRender = DEFAULT_FACES;
         if (type == null) 
             type = FluidSpriteType.STILL;
         sprite = getFluidSprite(type, fluidType, texParam);
+        if (sprite == null) return;
 
         double height = Mth.clamp(amount / cap, 0, 1);
         final Vec3 realMin, realMax;
@@ -363,12 +365,14 @@ public class FluidRenderer {
     /** Fills up the given region with the fluids texture, repeated. Ignores the value of {@link FluidStack#amount}. Use
      * {@link GuiUtil}'s fluid drawing methods in preference to this. */
     public static void drawFluidForGui(FluidStack fluid, double startX, double startY, double endX, double endY, Pose matrix) {
+        if (fluid == null || fluid.isEmpty()) return;
     	sprite = getFluidSprite(FluidSpriteType.STILL, fluid.getFluid(), fluid);
         color = colour(fluid.getFluid(), fluid);
         drawFluidForGuiInteral(startX, startY, endX, endY, matrix);
     }
     
     public static void drawFluidForGui(Fluid fluid, double startX, double startY, double endX, double endY, Pose matrix) {
+        if (fluid == null) return;
     	sprite = getFluidSprite(FluidSpriteType.STILL, fluid, FluidStack.EMPTY);
         color = colour(fluid, FluidStack.EMPTY);
         drawFluidForGuiInteral(startX, startY, endX, endY, matrix);
@@ -384,6 +388,12 @@ public class FluidRenderer {
     }
 
     private static void drawFluidForGuiInteral(double startX, double startY, double endX, double endY, Pose matrix) {
+        if (!Double.isFinite(endX - startX) || !Double.isFinite(endY - startY)
+            || startX == endX || startY == endY) {
+            sprite = null;
+            color = 0xFFFFFFFF;
+            return;
+        }
         if (sprite == null) {
             sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MissingTextureAtlasSprite.getLocation());
         }
@@ -516,7 +526,10 @@ public class FluidRenderer {
             min = min > realv ? realv : min;
             if(realu > 1)
             BCLog.logger.debug(""+realu);*/
-            vertex.texf(sprite.getU((float) realu), sprite.getV((float) realv));
+            // 1.20.1 TextureAtlasSprite#getU/getV expect texel coordinates in
+            // [0, 16], not the normalized [0, 1] used by newer versions.
+            // Without the factor of 16 the tank samples a single corner of the sprite.
+            vertex.texf(sprite.getU(realu * 16.0), sprite.getV(realv * 16.0));
             
         }
     }

@@ -32,38 +32,43 @@ public class RenderTank implements BlockEntityRenderer<TileTank> {
 
     @Override
     public void render(TileTank tile, float partialTicks, PoseStack matrix, MultiBufferSource buffer, int light, int overlay) {
+        if (tile.isRemoved() || tile.getLevel() == null) return;
         FluidStackInterp forRender = tile.getFluidForRender(partialTicks);
-        if (forRender == null) {
+        if (forRender == null || forRender.fluid == null || forRender.fluid.isEmpty()) {
             return;
         }
         matrix.pushPose();
-        VertexConsumer bb = buffer.getBuffer(RenderType.translucent());
+        try {
+            VertexConsumer bb = buffer.getBuffer(RenderType.translucent());
         
-        boolean[] sideRender = { true, true, true, true, true, true };
-        boolean connectedUp = isFullyConnected(tile, Direction.UP, partialTicks);
-        boolean connectedDown = isFullyConnected(tile, Direction.DOWN, partialTicks);
-        sideRender[Direction.DOWN.ordinal()] = !connectedDown;
-        sideRender[Direction.UP.ordinal()] = !connectedUp;
+            boolean[] sideRender = { true, true, true, true, true, true };
+            boolean connectedUp = isFullyConnected(tile, Direction.UP, partialTicks);
+            boolean connectedDown = isFullyConnected(tile, Direction.DOWN, partialTicks);
+            sideRender[Direction.DOWN.ordinal()] = !connectedDown;
+            sideRender[Direction.UP.ordinal()] = !connectedUp;
 
-        Vec3 min = connectedDown ? MIN_CONNECTED : MIN;
-        Vec3 max = connectedUp ? MAX_CONNECTED : MAX;
-        FluidStack fluid = forRender.fluid;
-        int blocklight0 = light&0x0000F0;
-        int skylight0 = light&0xF00000;
-        int blocklight = buildcraft.lib.fluid.FabricFluidProperties.lightLevel(fluid.getFluid())<<4;
-        blocklight = blocklight > blocklight0 ? blocklight : blocklight0;
-        int combinedLight = (skylight0)+(blocklight);
+            Vec3 min = connectedDown ? MIN_CONNECTED : MIN;
+            Vec3 max = connectedUp ? MAX_CONNECTED : MAX;
+            FluidStack fluid = forRender.fluid;
+            int blocklight0 = light&0x0000F0;
+            int skylight0 = light&0xF00000;
+            int blocklight = buildcraft.lib.fluid.FabricFluidProperties.lightLevel(fluid.getFluid())<<4;
+            blocklight = blocklight > blocklight0 ? blocklight : blocklight0;
+            int combinedLight = (skylight0)+(blocklight);
         
         
-        FluidRenderer.vertex.lighti(combinedLight);
-        FluidRenderer.vertex.overlay(overlay);
+            FluidRenderer.vertex.lighti(combinedLight);
+            FluidRenderer.vertex.overlay(overlay);
 
-        FluidRenderer.renderFluid(FluidSpriteType.STILL, fluid, forRender.amount, tile.tank.getCapacity(), min, max, bb, matrix.last(), sideRender, combinedLight);
-        matrix.popPose();
+            FluidRenderer.renderFluid(FluidSpriteType.STILL, fluid, forRender.amount, tile.tank.getCapacity(), min, max, bb, matrix.last(), sideRender, combinedLight);
+        } finally {
+            matrix.popPose();
+        }
     }
     
     private static boolean isFullyConnected(TileTank thisTank, Direction face, float partialTicks) {
         BlockPos pos = thisTank.getBlockPos().offset(face.getNormal());
+        if (thisTank.getLevel() == null || !thisTank.getLevel().hasChunkAt(pos)) return false;
         BlockEntity oTile = thisTank.getLevel().getBlockEntity(pos);
         if (oTile instanceof TileTank oTank) {
             if (!TileTank.canTanksConnect(thisTank, oTank, face)) {

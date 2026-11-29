@@ -196,10 +196,13 @@ public abstract class GuiBC8<C extends MenuBC_Neptune> extends AbstractContainer
         activeGraphics = guiGraphics;
         PoseStack pose = guiGraphics.pose();
         mainGui.preDrawForeground(pose);
-        drawForegroundLayer(pose, mouseX, mouseY);
-        mainGui.drawElementForegrounds(() -> renderBackground(guiGraphics), guiGraphics);
-        drawForegroundLayerAboveElements();
-        mainGui.postDrawForeground(pose);
+        try {
+            drawForegroundLayer(pose, mouseX, mouseY);
+            mainGui.drawElementForegrounds(() -> renderBackground(guiGraphics), guiGraphics);
+            drawForegroundLayerAboveElements();
+        } finally {
+            mainGui.postDrawForeground(pose);
+        }
     }
 
     public void drawProgress(GuiGraphics guiGraphics, GuiRectangle rect, GuiIcon icon, double widthPercent,

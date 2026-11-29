@@ -17,4 +17,6 @@ public abstract class BCContainerScreen<T extends AbstractContainerMenu> extends
     public final int bcImageHeight() { return imageHeight; }
     public static int leftOf(AbstractContainerScreen<?> screen) { return screen.leftPos; }
     public static int topOf(AbstractContainerScreen<?> screen) { return screen.topPos; }
+    public static int widthOf(AbstractContainerScreen<?> screen) { return screen.imageWidth; }
+    public static int heightOf(AbstractContainerScreen<?> screen) { return screen.imageHeight; }
 }
