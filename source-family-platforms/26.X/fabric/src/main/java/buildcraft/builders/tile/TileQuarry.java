@@ -173,6 +173,12 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     );
     private final Set<BlockPos> framePlaceFramePoses = new HashSet<>();
     public Task currentTask = null;
+    // Last broadcast render state, not the last serialization (chunk/GUI snapshots are independent).
+    private boolean renderStateSent;
+    private BlockPos sentFrameMin, sentFrameMax, sentMiningMin, sentMiningMax, sentTaskBlock;
+    private Vec3 sentDrillPos, sentMoveFrom, sentMoveTo;
+    private Class<?> sentTaskClass;
+    private long sentTaskPower;
     /** Battery energy withdrawn for cancelled quarry tasks that is still owed back to the machine. */
     private long pendingTaskPowerRefund;
     public Vec3 drillPos;
@@ -839,7 +845,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 initialFrameScan = null;
                 framePoses.clear();
                 frameBoxPosesCount = 0;
-                sendNetworkUpdate(NET_RENDER_DATA);
+                sendRenderUpdateIfChanged();
             }
         }
         chunkLoadingDirty = true;
@@ -974,6 +980,11 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
             return;
         }
 
+        updateServer();
+        sendRenderUpdateIfChanged();
+    }
+
+    private void updateServer() {
         // Quarry cursor/task, drill position and the battery advance without a guaranteed inventory mutation.
         // Persist at most once a second while a saved job or a refund is present.
         checkpointMachineState(battery.getStored() > 0 || frameBox.isInitialized()
@@ -1056,7 +1067,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         moveDistanceSoFar = 0;
 
         int maxTasks = Math.max(1, (int) (max * BCBuildersConfig.quarryMaxTasksPerTick * apiWorkSpeedMultiplier / Math.max(1L, maxPowerPerTick)));
-        boolean sendUpdate = false;
         power_loop: for (int i = 0; i < maxTasks; i++) {
 
             if (currentTask != null) {
@@ -1082,7 +1092,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 if (currentTask.addPower(added, withdrawn)) {
                     currentTask = null;
                 } else {
-                    sendUpdate = true;
                     break;
                 }
             }
@@ -1107,7 +1116,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                     }
                     drillPos = null;
                     currentTask = new TaskBreakBlock(blockPos);
-                    sendUpdate = true;
                 }
                 continue power_loop;
             }
@@ -1123,7 +1131,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 }
                 drillPos = null;
                 currentTask = new TaskAddFrame(blockPos);
-                sendUpdate = true;
                 continue power_loop;
             }
 
@@ -1144,11 +1151,8 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 skipUnworkableCells();
 
                 if (boxIterator.hasNext()) {
-                    boolean found = false;
-
                     if (drillPos.distanceTo(Vec3.atLowerCornerOf(boxIterator.getCurrent())) >= 1) {
                         currentTask = new TaskMoveDrill(drillPos, Vec3.atLowerCornerOf(boxIterator.getCurrent()));
-                        found = true;
                     } else if (canMine(boxIterator.getCurrent())) {
                         BlockPos breakPos = boxIterator.getCurrent();
                         if (!mayStartBreakTask(breakPos)) {
@@ -1156,11 +1160,6 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                             continue power_loop;
                         }
                         currentTask = new TaskBreakBlock(breakPos);
-                        found = true;
-                    }
-
-                    if (found) {
-                        sendUpdate = true;
                     }
                 }
             }
@@ -1173,12 +1172,10 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                             ? Vec3.atLowerCornerOf(miningBox.closestInsideTo(worldPosition))
                             : drillPos;
                         currentTask = new TaskMoveDrill(from, Vec3.atLowerCornerOf(retryPos));
-                        sendUpdate = true;
                         continue power_loop;
                     }
                     if (mayStartBreakTask(retryPos)) {
                         currentTask = new TaskBreakBlock(retryPos);
-                        sendUpdate = true;
                         continue power_loop;
                     }
                     break power_loop;
@@ -1193,10 +1190,44 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         if (initialPowerBudget == maxPowerPerTick && debugPowerRate > 0) {
             trackFullSpeedQuarry();
         }
-        if (sendUpdate) {
-            sendNetworkUpdate(NET_RENDER_DATA);
-        }
         updateCollisionBlocksIfNeeded();
+    }
+
+    /** Send at most one ordinary update per changed render state, even on an early server-tick return. */
+    private void sendRenderUpdateIfChanged() {
+        if (level == null || level.isClientSide() || isRemoved() || frameCleanupStarted) return;
+        BlockPos frameMin = frameBox.min(), frameMax = frameBox.max();
+        BlockPos miningMin = miningBox.min(), miningMax = miningBox.max();
+        Task task = currentTask;
+        Class<?> taskClass = task == null ? null : task.getClass();
+        long taskPower = task == null ? 0 : task.power;
+        BlockPos taskBlock = task instanceof TaskBreakBlock breaking ? breaking.breakPos
+            : task instanceof TaskAddFrame placing ? placing.framePos : null;
+        Vec3 moveFrom = task instanceof TaskMoveDrill moving ? moving.from : null;
+        Vec3 moveTo = task instanceof TaskMoveDrill moving ? moving.to : null;
+        if (renderStateSent && sentTaskClass == taskClass && sentTaskPower == taskPower
+                && Objects.equals(sentTaskBlock, taskBlock)
+                && Objects.equals(sentMoveFrom, moveFrom) && Objects.equals(sentMoveTo, moveTo)
+                && Objects.equals(sentDrillPos, drillPos)
+                && Objects.equals(sentFrameMin, frameMin) && Objects.equals(sentFrameMax, frameMax)
+                && Objects.equals(sentMiningMin, miningMin) && Objects.equals(sentMiningMax, miningMax)) return;
+
+        sendNetworkUpdate(NET_RENDER_DATA);
+        renderStateSent = true;
+        sentTaskClass = taskClass;
+        sentTaskPower = taskPower;
+        sentTaskBlock = immutableRenderPos(taskBlock);
+        sentMoveFrom = moveFrom;
+        sentMoveTo = moveTo;
+        sentDrillPos = drillPos;
+        sentFrameMin = immutableRenderPos(frameMin);
+        sentFrameMax = immutableRenderPos(frameMax);
+        sentMiningMin = immutableRenderPos(miningMin);
+        sentMiningMax = immutableRenderPos(miningMax);
+    }
+
+    private static BlockPos immutableRenderPos(BlockPos pos) {
+        return pos == null ? null : pos.immutable();
     }
 
     private void trackFullSpeedQuarry() {
@@ -1404,9 +1435,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         }
         if (currentTask != null) {
             bcData.writeByte(
-                "currentTaskId", (byte) Arrays.stream(EnumTaskType.values()).filter(
-                    type -> type.clazz == currentTask.getClass()
-                ).findFirst().orElseThrow(IllegalStateException::new).ordinal()
+                "currentTaskId", taskTypeId(currentTask)
             );
             nbt.put("currentTaskData", currentTask.serializeNBT());
         }
@@ -1431,8 +1460,8 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
         pendingTaskPowerRefund = Math.max(0, bcData.readLong("pendingTaskPowerRefund"));
         if (bcData.has("currentTaskId") && bcData.has("currentTaskData")) {
             int currentTaskId = Byte.toUnsignedInt(bcData.readByte("currentTaskId"));
-            if (currentTaskId >= 0 && currentTaskId < EnumTaskType.values().length) {
-                currentTask = EnumTaskType.values()[currentTaskId].supplier.apply(this);
+            if (currentTaskId >= 0 && currentTaskId < TASK_TYPES.length) {
+                currentTask = TASK_TYPES[currentTaskId].supplier.apply(this);
                 currentTask.readFromNBT(bcData.readCompound("currentTaskData"));
                 if (!currentTask.valid) {
                     cancelCurrentTaskWithRefund();
@@ -1515,10 +1544,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 }
                 buffer.writeBoolean(currentTask != null);
                 if (currentTask != null) {
-                    buffer.writeByte(
-                        (byte) Arrays.stream(EnumTaskType.values()).filter(type -> type.clazz == currentTask.getClass())
-                            .findFirst().orElseThrow(IllegalStateException::new).ordinal()
-                    );
+                    buffer.writeByte(taskTypeId(currentTask));
                     for (int i = 0; i < 2; i++) {
                         currentTask.toBytes(buffer);
                     }
@@ -1541,19 +1567,20 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
                 }
                 if (buffer.readBoolean()) {
                     int taskId = Byte.toUnsignedInt(buffer.readByte());
-                    EnumTaskType[] values = EnumTaskType.values();
-                    if (taskId >= values.length) {
+                    if (taskId >= TASK_TYPES.length) {
                         currentTask = null;
                         return;
                     }
-                    Task task = values[taskId].supplier.apply(this);
+                    Task task = TASK_TYPES[taskId].supplier.apply(this);
+                    int start = buffer.readerIndex();
                     task.fromBytes(buffer);
+                    // The legacy packet contains two identical copies of the task. Keep the
+                    // wire format, but do not allocate/decode a second copy for interpolation.
+                    buffer.skipBytes(buffer.readerIndex() - start);
                     if (currentTask == null || !currentTask.equals(task)) {
                         currentTask = task;
-                        Task tempTask = values[taskId].supplier.apply(this);
-                        tempTask.fromBytes(buffer);
                     } else {
-                        currentTask.fromBytes(buffer);
+                        currentTask.power = task.power;
                     }
                 } else {
                     currentTask = null;
@@ -1635,6 +1662,16 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
     private static long readSerializedTaskReservedPower(CompoundTag nbt) {
         if (nbt == null) return 0;
         return Math.max(0, nbt.contains("reservedPower") ? NbtCompat.getLong(nbt, "reservedPower") : NbtCompat.getLong(nbt, "power"));
+    }
+
+    private static final EnumTaskType[] TASK_TYPES = EnumTaskType.values();
+
+    private static byte taskTypeId(Task task) {
+        Class<?> clazz = task.getClass();
+        for (EnumTaskType type : TASK_TYPES) {
+            if (type.clazz == clazz) return (byte) type.ordinal();
+        }
+        throw new IllegalStateException("Unknown quarry task: " + clazz.getName());
     }
 
     private enum EnumTaskType {
