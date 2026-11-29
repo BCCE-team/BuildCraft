@@ -42,6 +42,10 @@ public class MessageSnapshotRequest{
                 Snapshot snapshot = GlobalSavedDataSnapshots.getSnapshotForConstruction(context.getSender().serverLevel(), message.key);
                 //?}
                 if (snapshot != null) {
+                    if (!SnapshotFetchAccess.canFetch(context.getSender(), snapshot)) {
+                        BCLog.logger.debug("Refused unauthorized snapshot request from {}", context.getSender().getUUID());
+                        return;
+                    }
                     Snapshot transientSnapshot = snapshot.copy();
                     transientSnapshot.key = new Snapshot.Key(transientSnapshot.key, (Snapshot.Header) null);
                     MessageManager.sendTo(new MessageSnapshotResponse(transientSnapshot), context.getSender());

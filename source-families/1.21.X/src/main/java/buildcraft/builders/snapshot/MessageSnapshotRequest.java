@@ -42,6 +42,10 @@ public class MessageSnapshotRequest{
                 // missing (or exposes the wrong world's copy).
                 Snapshot snapshot = GlobalSavedDataSnapshots.getSnapshotForConstruction(player.serverLevel(), message.key);
                 if (snapshot != null) {
+                    if (!SnapshotFetchAccess.canFetch(player, snapshot)) {
+                        BCLog.logger.debug("Refused unauthorized snapshot request from {}", player.getUUID());
+                        return;
+                    }
                     Snapshot transientSnapshot = snapshot.copy();
                     transientSnapshot.key = new Snapshot.Key(transientSnapshot.key, (Snapshot.Header) null);
                     MessageManager.sendTo(new MessageSnapshotResponse(transientSnapshot), player);

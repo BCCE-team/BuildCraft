@@ -9,6 +9,9 @@ package buildcraft.builders.snapshot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -18,7 +21,9 @@ public enum ClientSnapshots {
     INSTANCE;
 
     private final List<Snapshot> snapshots = new ArrayList<>();
-    private final List<Snapshot.Key> pending = new ArrayList<>();
+    private static final long REQUEST_RETRY_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private static final int MAX_PENDING = 256;
+    private final Map<String, Long> pending = new LinkedHashMap<>();
 
     public Snapshot getSnapshot(Snapshot.Key key) {
         Snapshot found = snapshots.stream()
@@ -31,15 +36,24 @@ public enum ClientSnapshots {
                 onSnapshotReceived(found);
             }
         }
-        if (found == null && !pending.contains(key)) {
-            pending.add(key);
-            MessageManager.sendToServer(new MessageSnapshotRequest(key));
+        if (found == null) {
+            String hash = key.toString();
+            long now = System.nanoTime();
+            Long last = pending.get(hash);
+            if (last == null || now - last >= REQUEST_RETRY_NANOS) {
+                pending.remove(hash);
+                pending.put(hash, now);
+                if (pending.size() > MAX_PENDING) {
+                    pending.remove(pending.keySet().iterator().next());
+                }
+                MessageManager.sendToServer(new MessageSnapshotRequest(key));
+            }
         }
         return found;
     }
 
     public void onSnapshotReceived(Snapshot snapshot) {
-        pending.removeIf(key -> Arrays.equals(key.hash, snapshot.key.hash));
+        pending.remove(snapshot.key.toString());
         snapshots.removeIf(existing -> Arrays.equals(existing.key.hash, snapshot.key.hash));
         snapshots.add(snapshot);
     }

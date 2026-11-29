@@ -188,7 +188,9 @@ for platform in ("forge", "neoforge"):
     require(
         library,
         "Snapshot.Header header = snapshot.key.header;",
-        "snapshot.computeKey();",
+        "SnapshotFileOperations.validatedCopy(snapshot);",
+        "SnapshotFetchAccess.canFetch(requester, cached)",
+        "!playerId.equals(selectedBy)",
         "GlobalSavedDataSnapshots.cacheServerSnapshot(level, snapshot);",
     )
     forbid(library, "snapshot.key = new Snapshot.Key(snapshot.key, (Snapshot.Header) null);")

@@ -23,7 +23,7 @@ import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.lib.nbt.NbtSquisher;
 
 /** File operations shared by client and server snapshot stores across loaders. */
-final class SnapshotFileOperations {
+public final class SnapshotFileOperations {
     static final String SNAPSHOT_FILE_EXTENSION = ".bcnbt";
     private static final int CLIENT_FILENAME_NAME_LENGTH = 80;
 
@@ -40,18 +40,19 @@ final class SnapshotFileOperations {
     }
 
     @Nullable
-    static Snapshot validatedCopy(Snapshot snapshot) {
+    public static Snapshot validatedCopy(Snapshot snapshot) {
         if (snapshot == null || snapshot.key == null) {
             return null;
         }
         try {
             // Do not take the header from the freshly copied key: some snapshot
             // implementations recompute the hash while copying and can drop metadata.
+            Snapshot.Key originalKey = snapshot.key;
             Snapshot.Header header = snapshot.key.header;
             Snapshot copy = snapshot.copy();
-            Snapshot.Key computedKey = copy.key;
             copy.computeKey();
-            if (!sameContentKey(computedKey, copy.key)) {
+            // copy() already computes a new hash. Compare with the received key, not another computed key.
+            if (!sameContentKey(originalKey, copy.key)) {
                 return null;
             }
             if (header != null && !sameContentKey(header.key, copy.key)) {

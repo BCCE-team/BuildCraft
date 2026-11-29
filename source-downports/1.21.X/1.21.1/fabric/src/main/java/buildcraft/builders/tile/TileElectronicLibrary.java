@@ -28,6 +28,8 @@ import buildcraft.builders.item.ItemSnapshot;
 import buildcraft.builders.menu.ContainerElectronicLibrary;
 import buildcraft.builders.snapshot.GlobalSavedDataSnapshots;
 import buildcraft.builders.snapshot.Snapshot;
+import buildcraft.builders.snapshot.SnapshotFetchAccess;
+import buildcraft.builders.snapshot.SnapshotFileOperations;
 import buildcraft.lib.misc.StackUtil;
 import buildcraft.lib.misc.data.IdAllocator;
 import buildcraft.lib.nbt.NbtSquisher;
@@ -107,6 +109,30 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
     private static final long MAX_UPLOAD_NBT_DECODE_BUDGET = 20_000_000L;
 
     public Snapshot.Key selected = null;
+    private UUID selectedBy;
+
+    /** Server-side selection is bound to the player who sent it. */
+    public void selectForUpload(ServerPlayer player, Snapshot.Key key) {
+        if (player == null || !(player.containerMenu instanceof ContainerElectronicLibrary menu)
+            || menu.tile != this || !menu.stillValid(player)) return;
+        UUID playerId = player.getUUID();
+        if (key == null && !playerId.equals(selectedBy)) return;
+        if (!playerId.equals(selectedBy) || !java.util.Objects.equals(selected, key)) {
+            upSnapshotsParts.clear();
+            progressUp = -1;
+        }
+        selected = key;
+        selectedBy = key == null ? null : playerId;
+        sendNetworkUpdate(NET_RENDER_DATA);
+    }
+
+    private ServerPlayer getUploadRequester() {
+        if (selectedBy == null || level == null || level.getServer() == null) return null;
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(selectedBy);
+        if (player == null || !(player.containerMenu instanceof ContainerElectronicLibrary menu)
+            || menu.tile != this || !menu.stillValid(player)) return null;
+        return player;
+    }
     private int progressDown = -1;
     private int progressUp = -1;
     private int progressDownLast = -1;
@@ -197,7 +223,8 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
         }
 
         Snapshot.Header selectedHeader = getSelectedHeader();
-        boolean canUpload = selectedHeader != null && isCleanSnapshot(invUpIn.getStackInSlot(0))
+        ServerPlayer requester = getUploadRequester();
+        boolean canUpload = requester != null && selectedHeader != null && isCleanSnapshot(invUpIn.getStackInSlot(0))
             && invUpOut.getStackInSlot(0).isEmpty();
         if (canUpload) {
             if (progressUp == -1) {
@@ -205,10 +232,13 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
             }
             if (progressUp >= TRANSFER_TIME) {
                 Snapshot cached = GlobalSavedDataSnapshots.getSnapshotForConstruction(level, selected);
-                if (cached != null && sameContentKey(cached.key, selected)) {
+                if (cached != null && sameContentKey(cached.key, selected)
+                    && SnapshotFetchAccess.canFetch(requester, cached)) {
                     finishUpload(cached, selectedHeader);
                 } else {
-                    sendNetworkGuiUpdate(NET_UP);
+                    // A client that owns a portable local file must upload its actual contents.
+                    // A hash alone may not mint a written blueprint from the server cache.
+                    sendNetworkUpdate(NET_UP, requester);
                 }
                 progressUp = -1;
             } else {
@@ -359,7 +389,7 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                         downloadParts = null;
                         Snapshot snapshot = Snapshot.readFromNBT(NbtSquisher.expandBuildCraftV1Limited(
                             all, MAX_UPLOAD_EXPANDED_BYTES, MAX_UPLOAD_NBT_DECODE_BUDGET));
-                        snapshot.computeKey();
+                        // Keep the received key intact until the storage validator checks it.
                         GlobalSavedDataSnapshots.saveClientSnapshot(snapshot);
                     }
                 }
@@ -435,10 +465,8 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                 boolean last = buffer.readBoolean();
 
                 try {
-                    // Owner identity is deliberately irrelevant here. The actual sender only needs to be
-                    // interacting with this library; ownership in BuildCraft is attribution for automated
-                    // actions, not an ACL that makes machines private.
-                    if (selected == null || !selected.equals(key)
+                    // The client must be the selecting player and supply the actual snapshot contents.
+                    if (!playerId.equals(selectedBy) || selected == null || !selected.equals(key)
                         || !isCleanSnapshot(invUpIn.getStackInSlot(0))
                         || !invUpOut.getStackInSlot(0).isEmpty()) {
                         throw new DecoderException("Electronic-library upload no longer matches the active transfer");
@@ -480,9 +508,9 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                     if (!header.equals(selectedHeader)) {
                         throw new DecoderException("Electronic-library upload header does not match the selected blueprint");
                     }
-                    snapshot = snapshot.copy();
-                    snapshot.computeKey();
-                    if (!sameContentKey(snapshot.key, selected) || !sameContentKey(snapshot.key, header.key)) {
+                    snapshot = SnapshotFileOperations.validatedCopy(snapshot);
+                    if (snapshot == null || !sameContentKey(snapshot.key, selected)
+                        || !sameContentKey(snapshot.key, header.key)) {
                         throw new DecoderException("Electronic-library upload content does not match the selected blueprint");
                     }
                     GlobalSavedDataSnapshots.cacheServerSnapshot(level, snapshot);

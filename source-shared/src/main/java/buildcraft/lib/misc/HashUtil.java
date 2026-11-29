@@ -22,16 +22,10 @@ import net.minecraft.nbt.ListTag;
 
 public class HashUtil {
     public static final int DIGEST_LENGTH = 32;
-    private static final MessageDigest SHA_256;
     private static final MethodHandle HANDLE_NBT_WRITE;
 
     static {
-        try {
-            SHA_256 = MessageDigest.getInstance("sha-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        int realLength = SHA_256.getDigestLength();
+        int realLength = newDigest().getDigestLength();
         if (realLength != DIGEST_LENGTH) {
             // Just in case
             throw new IllegalStateException("Digest length of sha-256 is meant to be 32, but returned " + realLength);
@@ -62,8 +56,16 @@ public class HashUtil {
         computeHash(nbt);
     }
 
+    private static MessageDigest newDigest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public static byte[] computeHash(byte[] data) {
-        return SHA_256.digest(data);
+        return newDigest().digest(data);
     }
 
     public static byte[] computeHash(CompoundTag nbt) {
@@ -72,15 +74,15 @@ public class HashUtil {
         try (DigestOutputStream dos = createDigestStream()) {
 
             writeStableCompound(nbt, new DataOutputStream(dos));
+            return dos.getMessageDigest().digest();
 
         } catch (IOException io) {
             throw new RuntimeException("Failed to write to a perfectly good DigestOutputStream!", io);
         }
-        return SHA_256.digest();
     }
 
     public static DigestOutputStream createDigestStream() {
-        return new DigestOutputStream(ByteStreams.nullOutputStream(), SHA_256);
+        return new DigestOutputStream(ByteStreams.nullOutputStream(), newDigest());
     }
 
     public static String convertHashToString(byte[] hash) {

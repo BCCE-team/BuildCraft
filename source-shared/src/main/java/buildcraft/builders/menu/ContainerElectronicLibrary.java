@@ -16,7 +16,6 @@ import buildcraft.lib.gui.MenuBC_Neptune;
 import buildcraft.lib.gui.slot.SlotBase;
 import buildcraft.lib.gui.slot.SlotOutput;
 import buildcraft.lib.misc.data.IdAllocator;
-import buildcraft.lib.tile.TileBC_Neptune;
 import buildcraft.lib.tile.item.ItemHandlerSimple;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -129,12 +128,10 @@ public class ContainerElectronicLibrary extends ContainerBCTile<TileElectronicLi
         super.readMessage(id, buffer, side, ctx);
         if (side == BCNetworkSide.SERVER) {
             if (id == ID_SELECTED) {
-                if (buffer.readBoolean()) {
-                    tile.selected = new Snapshot.Key(buffer);
-                } else {
-                    tile.selected = null;
+                Snapshot.Key selected = buffer.readBoolean() ? new Snapshot.Key(buffer) : null;
+                if (ctx != null && ctx.getSender() != null && ctx.getSender().containerMenu == this) {
+                    tile.selectForUpload(ctx.getSender(), selected);
                 }
-                tile.sendNetworkUpdate(TileBC_Neptune.NET_RENDER_DATA);
             }
         }
     }

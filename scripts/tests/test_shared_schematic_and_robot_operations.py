@@ -162,6 +162,12 @@ public class SnapshotFileProbe {
         check(copy!=a&&copy.key.header==name,"copy keeps original header");
         a.key=new Snapshot.Key(a.key,new Snapshot.Header(new Snapshot("wrong").key,"Wrong"));
         check(SnapshotFileOperations.validatedCopy(a)==null,"wrong content key rejected");
+        a.key=new Snapshot("foreign").key;
+        check(SnapshotFileOperations.validatedCopy(a)==null,"original headerless key rejected");
+        a.key=new Snapshot.Key(new byte[0],null);
+        check(SnapshotFileOperations.validatedCopy(a)==null,"empty key rejected");
+        a.key=new Snapshot.Key(new Snapshot("foreign").key,name);
+        check(SnapshotFileOperations.validatedCopy(a)==null,"foreign outer key with genuine header rejected");
         Path directory=Files.createTempDirectory("snapshot-probe");
         try{
             File sub=directory.resolve("library").toFile();SnapshotFileOperations.ensureDirectory(sub);

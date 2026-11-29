@@ -32,6 +32,18 @@ public class HashUtilTester {
     }
 
     @Test
+    void independentDigestStreamsDoNotShareState() throws Exception {
+        byte[] first = new byte[] {1, 2, 3};
+        byte[] second = new byte[] {4, 5, 6};
+        try (var a = HashUtil.createDigestStream(); var b = HashUtil.createDigestStream()) {
+            a.write(first);
+            b.write(second);
+            Assertions.assertArrayEquals(HashUtil.computeHash(first), a.getMessageDigest().digest());
+            Assertions.assertArrayEquals(HashUtil.computeHash(second), b.getMessageDigest().digest());
+        }
+    }
+
+    @Test
     void byteHashUsesSha256() {
         Assertions.assertEquals(64, HashUtil.convertHashToString(HashUtil.computeHash(new byte[0])).length());
         Assertions.assertEquals(
