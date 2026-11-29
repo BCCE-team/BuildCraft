@@ -79,6 +79,23 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
     private int lastComparatorLevel;
     private boolean needsInitialBalance = true;
 
+    // Inherited vanilla connectivity is safe to optimize, but an addon override must still be called.
+    private static final ClassValue<Boolean> DEFAULT_COLUMN_CONNECTION = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("canConnectTo", TileTank.class, Direction.class).getDeclaringClass() == TileTank.class;
+            } catch (ReflectiveOperationException | SecurityException ignored) {
+                return false;
+            }
+        }
+    };
+
+    private boolean usesDefaultColumnRules() {
+        return tank.getClass() == Tank.class
+            && (getClass() == TileTank.class || DEFAULT_COLUMN_CONNECTION.get(getClass()));
+    }
+
     public TileTank(BlockPos pos, BlockState state) {
         this(BCFactoryBlocks.ENTITYBLOCKTANK.get(), pos, state);
     }
@@ -308,8 +325,8 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
     private static FluidStack findColumnFluid(TileTank start, Direction awayFromBoundary) {
         FluidStack found = FluidStack.EMPTY;
         TileTank current = start;
-        while (current != null) {
-            FluidStack held = current.tank.getFluid();
+        FluidStack held = current.tank.getFluid();
+        while (true) {
             if (!held.isEmpty()) {
                 if (found.isEmpty()) {
                     found = held;
@@ -321,8 +338,10 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
             if (!(next instanceof TileTank neighbour)) break;
             // A physically adjacent tank may belong to a different fluid column.
             // Never let an incompatible disconnected segment veto the current column.
-            if (!fluidsCanShareColumn(current.tank.getFluid(), neighbour.tank.getFluid())) break;
+            FluidStack nextHeld = neighbour.tank.getFluid();
+            if (!fluidsCanShareColumn(held, nextHeld)) break;
             current = neighbour;
+            held = nextHeld;
         }
         return found;
     }
@@ -338,11 +357,68 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
      *            to.getPos()}) returns true.
      * @return True if both could connect, false otherwise. */
     public static boolean canTanksConnect(TileTank from, TileTank to, Direction direction) {
+        if (to != null && direction != null && direction.getAxis() == Direction.Axis.Y
+                && from.usesDefaultColumnRules() && to.usesDefaultColumnRules()) {
+            // Both default checks inspect the same two half-columns. Read each only once.
+            FluidStack fromSide = findColumnFluid(from, direction.getOpposite());
+            FluidStack toSide = findColumnFluid(to, direction);
+            return fromSide != null && toSide != null
+                && fluidsCanShareColumn(fromSide, toSide) && fluidsCanShareColumn(toSide, fromSide);
+        }
         return from.canConnectTo(to, direction) && to.canConnectTo(from, direction.getOpposite());
     }
 
     /** @return A list of all connected tanks around this block, ordered by position from bottom to top. */
     public List<TileTank> getConnectedTanks() {
+        if (usesDefaultColumnRules()) {
+            List<TileTank> uniform = tryGetUniformColumn();
+            if (uniform != null) return uniform;
+        }
+        return getConnectedTanksByBoundaries();
+    }
+
+    /**
+     * A request-local snapshot for empty or homogeneous columns: every internal boundary is valid,
+     * so one vertical walk replaces repeated half-column scans. Never keep a snapshot across calls:
+     * a direct tank write, transaction rollback, replacement or chunk unload can change connectivity.
+     * Mixed fluid identities (including aliases) and custom connection rules use the original checks.
+     */
+    private List<TileTank> tryGetUniformColumn() {
+        List<TileTank> tanks = new ArrayList<>();
+        tanks.add(this);
+        FluidStack origin = tank.getFluid();
+        FluidStack reference = origin;
+        for (int pass = 0; pass < 2; pass++) {
+            Direction direction = pass == 0 ? Direction.DOWN : Direction.UP;
+            TileTank current = this;
+            FluidStack previous = origin;
+            while (true) {
+                BlockEntity adjacent = current.getNeighbourTile(direction);
+                if (!(adjacent instanceof TileTank next)) break;
+                if (!next.usesDefaultColumnRules()) return null;
+                FluidStack held = next.tank.getFluid();
+                if (!held.isEmpty()) {
+                    if (reference.isEmpty()) {
+                        reference = held;
+                    } else if (reference.getFluid() != held.getFluid()
+                            || !FluidCompatRegistry.areEquivalent(reference, held)) {
+                        // A directly incompatible pair is a definite boundary. Otherwise the
+                        // empty bridge/alias rules require the complete two-sided validation.
+                        if (!previous.isEmpty() && !fluidsCanShareColumn(previous, held)
+                                && !fluidsCanShareColumn(held, previous)) break;
+                        return null;
+                    }
+                }
+                tanks.add(next);
+                current = next;
+                previous = held;
+            }
+            if (pass == 0) Collections.reverse(tanks);
+        }
+        return tanks;
+    }
+
+    private List<TileTank> getConnectedTanksByBoundaries() {
         // double-ended queue rather than array list to avoid
         // the copy operation when we search downwards
         Deque<TileTank> tanks = new ArrayDeque<>();
