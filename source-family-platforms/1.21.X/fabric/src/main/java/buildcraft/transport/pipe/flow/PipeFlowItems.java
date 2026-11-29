@@ -89,6 +89,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
     private static final int MAX_CLIENT_RETAINED_SEGMENTS = 512;
     private static final Map<Level, ClientItemSegmentTimeline<TravellingItem>> CLIENT_SEGMENTS = new WeakHashMap<>();
     private final List<TravellingItem> clientRetained = new ArrayList<>();
+    private List<TravellingItem> clientRenderSnapshot;
 
     private static ClientItemSegmentTimeline<TravellingItem> clientTimeline(Level level) {
         return CLIENT_SEGMENTS.computeIfAbsent(level, unused -> new ClientItemSegmentTimeline<>());
@@ -531,10 +532,10 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             items.advance();
             ClientItemSegmentTimeline<TravellingItem> timeline = clientTimeline(world);
             timeline.prune(currentTime);
-            clientRetained.removeIf(item ->
+            if (clientRetained.removeIf(item ->
                 currentTime > clientRenderEnd(item)
                 || (currentTime >= item.tickStarted
-                    && !timeline.visible(item.visualTransitId, item, currentTime, item.tickStarted)));
+                    && !timeline.visible(item.visualTransitId, item, currentTime, item.tickStarted)))) clientRenderSnapshot = null;
             return;
         }
         // Authoritative server: unchanged physical timing wheel.
@@ -632,6 +633,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         timeline.record(item.visualTransitId, item, item.tickStarted, item.tickFinished, now, serverStartTick);
         if (clientRetained.size() >= MAX_CLIENT_RETAINED_SEGMENTS) clientRetained.remove(0);
         clientRetained.add(item);
+        clientRenderSnapshot = null;
     }
 
     /**
@@ -1445,6 +1447,17 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         } else {
             return 0.25;
         }
+    }
+
+    /** Stable read-only snapshot for frames between item arrivals and departures. */
+    public List<TravellingItem> getClientItemsForRender() {
+        loadPendingItems();
+        Level world = pipe.getHolder().getPipeWorld();
+        if (world == null || !world.isClientSide()) return getAllItemsForRender();
+        if (clientRenderSnapshot == null) {
+            clientRenderSnapshot = List.copyOf(clientRetained);
+        }
+        return clientRenderSnapshot;
     }
 
     public List<TravellingItem> getAllItemsForRender() {

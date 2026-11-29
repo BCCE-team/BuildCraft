@@ -222,6 +222,7 @@ public class PipeWireRenderer {
 
     public static void renderWires(TilePipeHolder pipe, float conSize, PoseStack matrix, MultiBufferSource buffer,
 			int combinedLight, int combinedOverlay) {
+        if (pipe.getWireManager().parts.isEmpty() && pipe.getWireManager().betweens.isEmpty()) return;
         int skyLight = combinedLight >> 16 & 0xFFFF;
         int blockLight = combinedLight & 0xFFFF;
         VertexConsumer bb = buffer.getBuffer(RenderType.cutout());

@@ -134,18 +134,22 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder, Ren
         final int overlay = OverlayTexture.NO_OVERLAY;
 
         // Wires are generated dynamically from the wire graph, so they cannot live in the static pipe model cache.
-        submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
-            PipeWireRenderer.renderWires(tile, 0, matrix, buffers, light, overlay)
-        );
+        if (!tile.getWireManager().parts.isEmpty() || !tile.getWireManager().betweens.isEmpty()) {
+            submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
+                PipeWireRenderer.renderWires(tile, 0, matrix, buffers, light, overlay)
+            );
+        }
 
         // Static pluggables are already part of ModelPipeNative121111. Only dynamic renderers remain here
         // (for example the animated portions of gates and pulsars). Run them through layer-filtered buffers.
-        submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
-            renderPluggables(tile, state.partialTick, matrix, buffers, light, overlay)
-        );
-        submitLegacyGeometry(collector, poseStack, RenderCompat.translucent(), (matrix, buffers) ->
-            renderPluggables(tile, state.partialTick, matrix, buffers, light, overlay)
-        );
+        if (hasDynamicPluggables(tile)) {
+            submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
+                renderPluggables(tile, state.partialTick, matrix, buffers, light, overlay)
+            );
+            submitLegacyGeometry(collector, poseStack, RenderCompat.translucent(), (matrix, buffers) ->
+                renderPluggables(tile, state.partialTick, matrix, buffers, light, overlay)
+            );
+        }
 
         if (state.renderContents && pipe.flow instanceof PipeFlowItems itemFlow) {
             // ItemStack rendering itself moved to ItemStackRenderState in 1.21.11 and cannot be tunneled through a
@@ -155,7 +159,7 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder, Ren
             // Fluids need their own transparent submit. Sending them through a cutout-only compatibility bridge can
             // discard the atlas geometry in 1.21.11, which made filled pipes look completely empty.
             PipeFlowRendererFluids.INSTANCE.submit(fluidFlow, state.partialTick, poseStack, collector, light, overlay);
-        } else if (state.renderContents && pipe.flow != null) {
+        } else if (state.renderContents && pipe.flow != null && PipeRegistryClient.getFlowRenderer(pipe.flow) != null) {
             submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
                 renderFlow(pipe.flow, state.partialTick, matrix, buffers, light, overlay)
             );
@@ -174,7 +178,7 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder, Ren
             }
         });
 
-        if (pipe.behaviour != null) {
+        if (pipe.behaviour != null && PipeRegistryClient.getBehaviourRenderer(pipe.behaviour) != null) {
             submitLegacyGeometry(collector, poseStack, RenderCompat.cutout(), (matrix, buffers) ->
                 renderBehaviour(pipe.behaviour, state.partialTick, matrix, buffers, light, overlay)
             );
@@ -209,11 +213,21 @@ public class RenderPipeHolder implements BlockEntityRenderer<TilePipeHolder, Ren
         return left == right || (left != null && left.equals(right));
     }
 
+    private static final Direction[] PLUG_FACES = Direction.values();
+
+    private static boolean hasDynamicPluggables(TilePipeHolder pipe) {
+        for (Direction face : PLUG_FACES) {
+            PipePluggable plug = pipe.getPluggable(face);
+            if (plug != null && plug != PipePluggable.EMPTY && PipeRegistryClient.getPlugRenderer(plug) != null) return true;
+        }
+        return false;
+    }
+
     private static void renderPluggables(TilePipeHolder pipe, float partialTicks, PoseStack matrix,
         MultiBufferSource buffer, int combinedLight, int combinedOverlay) {
-        for (Direction face : Direction.values()) {
+        for (Direction face : PLUG_FACES) {
             PipePluggable plug = pipe.getPluggable(face);
-            if (plug == PipePluggable.EMPTY) {
+            if (plug == null || plug == PipePluggable.EMPTY) {
                 continue;
             }
             renderPlug(plug, partialTicks, matrix, buffer, combinedLight, combinedOverlay);

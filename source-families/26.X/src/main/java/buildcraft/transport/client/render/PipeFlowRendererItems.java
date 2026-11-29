@@ -67,10 +67,12 @@ public enum PipeFlowRendererItems implements IPipeFlowRenderer<PipeFlowItems> {
     public void submit(PipeFlowItems flow, float partialTicks, PoseStack matrix, SubmitNodeCollector collector,
         int light, int overlay) {
         Level world = flow.pipe.getHolder().getPipeWorld();
+        if (world == null) return;
         long now = world.getGameTime();
         int limit = buildcraft.lib.internal.config.ClientPresentation.pipeItemLimit();
         if (limit == 0) return;
-        List<TravellingItem> toRender = flow.getAllItemsForRender();
+        List<TravellingItem> toRender = flow.getClientItemsForRender();
+        if (toRender.isEmpty()) return;
         int rendered = 0;
 
         matrix.pushPose();
@@ -124,11 +126,12 @@ public enum PipeFlowRendererItems implements IPipeFlowRenderer<PipeFlowItems> {
         matrix.translate(pos.x, pos.y, pos.z);
         try {
             collector.submitCustomGeometry(matrix, RenderCompat.cutout(), (pose, consumer) -> {
+                MutableQuad quad = new MutableQuad();
                 for (MutableQuad source : COLOURED_QUADS) {
                     if (source == null) {
                         continue;
                     }
-                    MutableQuad quad = new MutableQuad(source);
+                    quad.copyFrom(source);
                     quad.lighti(light);
                     quad.multColouri(r, g, b, 255);
                     for (var vertex : quad.vertexs) {

@@ -85,6 +85,9 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
 
     private final ItemTransportProfile itemTransportProfile = requireItemProfile();
     private final DelayedList<TravellingItem> items = new DelayedList<>();
+    private List<TravellingItem> clientRenderSnapshot;
+    private ClientPredecessorIndex<TravellingItem> clientPredecessors;
+    private long clientQueueTick;
     private static final int MAX_TRANSFER_RECEIPTS = 512;
     private final LinkedHashSet<UUID> acceptedTransferIds = new LinkedHashSet<>();
     private UUID incomingTransferId;
@@ -118,6 +121,14 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
     private void restoreItemTransfer(ItemTransferState saved) {
         items.clear();
         for (List<TravellingItem> bucket : saved.buckets()) items.getAllElements().add(new ArrayList<>(bucket));
+        clientRenderSnapshot = null;
+        if (clientPredecessors != null) {
+            clientPredecessors.clear();
+            List<List<TravellingItem>> buckets = items.getAllElements();
+            for (int delay = 0; delay < buckets.size(); delay++) {
+                for (TravellingItem item : buckets.get(delay)) trackClientSegment(item, delay);
+            }
+        }
         saved.stacks().forEach((item, stack) -> item.stack = stack.copy());
         pendingItems = saved.pending() == null ? null : saved.pending().copy();
         unreadableItems.clear();
@@ -169,6 +180,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
 
         ListTag list = pendingItems;
         pendingItems = null;
+        clientRenderSnapshot = null;
         long tickNow = level.getGameTime();
         for (int i = 0; i < list.size(); i++) {
             CompoundTag itemTag = NbtCompat.getCompound(list, i);
@@ -463,6 +475,15 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         }
         lastItemsAdvanceTick = currentTime;
         List<TravellingItem> toTick = items.advance();
+        if (world.isClientSide()) {
+            clientQueueTick++;
+            if (!toTick.isEmpty()) {
+                clientRenderSnapshot = null;
+                if (clientPredecessors != null) {
+                    for (TravellingItem item : toTick) clientPredecessors.remove(item.clientStackId, item);
+                }
+            }
+        }
 
         for (TravellingItem item : toTick) {
             if (!world.isClientSide() && item.tickFinished > currentTime) {
@@ -501,6 +522,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
                         item.clientCenterPrediction = true;
                         item.clientCenterPredictionSide = predictedSide;
                         items.add(CLIENT_PREDICTION_TICKS - 1, item);
+                        trackClientSegment(item, CLIENT_PREDICTION_TICKS - 1);
                     }
                     continue;
                 }
@@ -513,6 +535,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
                     && pipe.getConnectedType(item.side) == ConnectedType.PIPE) {
                     item.clientBoundaryPrediction = true;
                     items.add(CLIENT_PREDICTION_TICKS - 1, item);
+                    trackClientSegment(item, CLIENT_PREDICTION_TICKS - 1);
                 }
                 continue;
             }
@@ -547,7 +570,9 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
     private void scheduleTravellingItem(TravellingItem item) {
         Level world = pipe.getHolder().getPipeWorld();
         long now = world == null ? 0 : world.getGameTime();
-        items.add(getQueueDelay(item.tickFinished, now), item);
+        int delay = getQueueDelay(item.tickFinished, now);
+        items.add(delay, item);
+        if (world != null && world.isClientSide()) trackClientSegment(item, delay);
     }
 
     private int getQueueDelay(long tickFinished, long now) {
@@ -603,32 +628,25 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         );
     }
 
+    private void trackClientSegment(TravellingItem item, int delay) {
+        clientRenderSnapshot = null;
+        if (item.clientStackId < 0 || item.clientSuccessorLinked) return;
+        if (clientPredecessors == null) clientPredecessors = new ClientPredecessorIndex<>();
+        clientPredecessors.add(item.clientStackId, clientQueueTick + delay, item, items.getAllElements().get(delay));
+    }
+
     private TravellingItem claimClientPredecessorInThisFlow(int stackId, DyeColor colour, boolean toCenter,
         Direction requiredSide) {
-        TravellingItem best = null;
-        List<TravellingItem> bestList = null;
-        for (List<TravellingItem> delayed : items.getAllElements()) {
-            for (TravellingItem candidate : delayed) {
-                if (candidate.clientSuccessorLinked
-                    || candidate.clientStackId != stackId
-                    || candidate.colour != colour
-                    || candidate.toCenter != toCenter
-                    || (requiredSide != null && candidate.side != requiredSide)) {
-                    continue;
-                }
-                // FIFO pairing keeps equally-looking stacks in transport order. Exact identity is not available in
-                // the legacy packet format, but stackId + colour + route is sufficient for visual continuity.
-                if (best == null || candidate.tickFinished < best.tickFinished) {
-                    best = candidate;
-                    bestList = delayed;
-                }
-            }
-        }
-        if (best != null) {
-            best.clientSuccessorLinked = true;
-            if (best.clientBoundaryPrediction || best.clientCenterPrediction) {
-                bestList.remove(best);
-            }
+        if (clientPredecessors == null) return null;
+        var match = clientPredecessors.claim(stackId, candidate -> !candidate.clientSuccessorLinked
+            && candidate.colour == colour && candidate.toCenter == toCenter
+            && (requiredSide == null || candidate.side == requiredSide), candidate -> candidate.tickFinished);
+        if (match == null) return null;
+        TravellingItem best = match.item();
+        best.clientSuccessorLinked = true;
+        if (best.clientBoundaryPrediction || best.clientCenterPrediction) {
+            match.bucket().remove(best);
+            clientRenderSnapshot = null;
         }
         return best;
     }
@@ -1327,6 +1345,17 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         } else {
             return 0.25;
         }
+    }
+
+    /** Stable read-only snapshot for frames between item arrivals and departures. */
+    public List<TravellingItem> getClientItemsForRender() {
+        loadPendingItems();
+        Level world = pipe.getHolder().getPipeWorld();
+        if (world == null || !world.isClientSide()) return getAllItemsForRender();
+        if (clientRenderSnapshot == null) {
+            clientRenderSnapshot = List.copyOf(getAllItemsForRender());
+        }
+        return clientRenderSnapshot;
     }
 
     public List<TravellingItem> getAllItemsForRender() {

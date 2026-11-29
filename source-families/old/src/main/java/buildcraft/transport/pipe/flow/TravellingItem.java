@@ -306,11 +306,6 @@ public class TravellingItem {
     }
 
     public Direction getRenderDirection(long tick, float partialTicks) {
-        long diff = tickFinished - tickStarted;
-        long afterTick = tick - tickStarted;
-
-        float interp = (afterTick + partialTicks) / diff;
-        interp = Math.max(0, Math.min(1, interp));
         if (toCenter) {
             return side == null ? null : side.getOpposite();
         } else {

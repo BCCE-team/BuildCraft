@@ -78,14 +78,17 @@ public enum PipeFlowRendererItems implements IPipeFlowRenderer<PipeFlowItems> {
 			int lightc, int combinedOverlay) {
     	if(itemRender == null) itemRender = Minecraft.getInstance().getItemRenderer();
         Level world = flow.pipe.getHolder().getPipeWorld();
+        if (world == null) return;
         // Use the same monotonic client tick as the transport timing wheel.
         // ClientLevel#getGameTime is reset by vanilla's periodic time packets;
         // using it for rendering would make all fast items blink together.
         long now = flow.getVisualTick();
         int limit = buildcraft.lib.internal.config.ClientPresentation.pipeItemLimit();
         if (limit == 0) return;
-        List<TravellingItem> toRender = flow.getAllItemsForRender();
+        List<TravellingItem> toRender = flow.getClientItemsForRender();
+        if (toRender.isEmpty()) return;
         int rendered = 0;
+        MutableQuad colourQuad = null;
         
         matrix.translate(0.5f, 0.5f, 0.5f);
         for (TravellingItem item : toRender) {
@@ -119,8 +122,10 @@ public enum PipeFlowRendererItems implements IPipeFlowRenderer<PipeFlowItems> {
                 int r = (col >> 16) & 0xFF;
                 int g = (col >> 8) & 0xFF;
                 int b = col & 0xFF;
+                if (colourQuad == null) colourQuad = new MutableQuad();
                 for (MutableQuad q : COLOURED_QUADS) {
-                    MutableQuad q2 = new MutableQuad(q);
+                    if (q == null) continue;
+                    MutableQuad q2 = colourQuad.copyFrom(q);
                     q2.lighti(lightc);
                     q2.multColouri(r, g, b, 255);
                     q2.render(pose, normal, builder);
