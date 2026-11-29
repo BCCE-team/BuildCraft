@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -10,12 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'source-shared/src/main/java'
-FLOW_BASE = ROOT / 'source-platforms/neoforge/src/main/java/buildcraft/transport/pipe/flow'
-FLOW_VARIANTS = tuple(sorted(ROOT.glob('source-*/**/buildcraft/transport/pipe/flow/PipeFlowFluids.java')))
-# Exercise all discovered native implementations, and explicitly require
-# the Fabric 26.X flow introduced by the eighth target.
-assert len(FLOW_VARIANTS) >= 7
-assert any('26.X/fabric' in path.as_posix() for path in FLOW_VARIANTS)
+sys.path.insert(0, str(ROOT / 'scripts'))
+from source_config import target_ids
+from source_lookup import read_materialized_java
+FLOW_NAMES = ('PipeFlowFluids.java', 'PipeFlowPower.java', 'PipeFlowForgeEnergy.java')
+FLOW_DIR = 'src/main/java/buildcraft/transport/pipe/flow/'
 SOURCES = [BASE / p for p in (
     'buildcraft/api/v2/OperationMode.java',
     'buildcraft/api/v2/fluid/FluidAmount.java',
@@ -207,7 +207,7 @@ public class FuelApiBridge {
 }
 
 
-def native_flow_stubs(flow_base=FLOW_BASE):
+def native_flow_stubs(flow_base):
     fluid = flow_base / 'PipeFlowFluids.java'
     power = flow_base / 'PipeFlowPower.java'
     fe = flow_base / 'PipeFlowForgeEnergy.java'
@@ -483,9 +483,13 @@ class ResourceTransfersTest(unittest.TestCase):
             self.skipTest('JDK required')
         for src in SOURCES:
             self.assertTrue(src.exists(), src)
-        for variant in FLOW_VARIANTS:
-            with self.subTest(variant=variant.relative_to(ROOT)):
-                self.compile_and_run(variant.parent)
+        # A family/downport may override only one flow, not all three. Test each effective build target.
+        for target in target_ids():
+            with self.subTest(target=target), tempfile.TemporaryDirectory(prefix='bcce-flows-') as source_dir:
+                folder=Path(source_dir)
+                for name in FLOW_NAMES:
+                    (folder/name).write_text(read_materialized_java(target, FLOW_DIR+name), encoding='utf-8')
+                self.compile_and_run(folder)
 
     def compile_and_run(self, flow_base):
         with tempfile.TemporaryDirectory(prefix='bcce-resources-') as temp:

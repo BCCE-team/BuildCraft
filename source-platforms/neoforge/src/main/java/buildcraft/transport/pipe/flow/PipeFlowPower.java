@@ -9,6 +9,7 @@ package buildcraft.transport.pipe.flow;
 import buildcraft.lib.internal.mj.MjCapabilities;
 import buildcraft.lib.logic.distribution.WeightedAllocation;
 import buildcraft.lib.logic.energy.EnergyMath;
+import buildcraft.transport.BCTransportConfig;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -426,8 +427,8 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         left.add("maxPower = " + LocaleUtil.localizeMj(maxPower));
         left.add("isReceiver = " + isReceiver);
         left.add("disabled = " + disabled);
-        left.add("powerLoss = " + LocaleUtil.localizeMj(powerLoss));
-        left.add("powerResistance = " + (powerResistance * 100.0 / MjAmount.MICRO_MJ_PER_MJ) + "%");
+        left.add("powerLoss = " + LocaleUtil.localizeMj(BCTransportConfig.energyLossEnabled ? powerLoss : 0));
+        left.add("powerResistance = " + (effectiveResistance() * 100.0 / MjAmount.MICRO_MJ_PER_MJ) + "%");
         left.add(
             "internalPower = " + arrayToString(s -> s.internalPower) + " <- " + arrayToString(s -> s.internalNextPower)
         );
@@ -498,7 +499,8 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                         Section s2 = sections.get(face2);
                         long routeWeight = routeWeights.getOrDefault(face2, 0L);
                         if (s2.powerQuery > 0 && routeWeight > 0) {
-                            long offeredInput = allocation.offer(s.internalPower, s2.powerQuery, routeWeight);
+                            long offeredInput = Math.min(allocation.offer(s.internalPower, s2.powerQuery, routeWeight),
+                                grossForLoss(s2.powerQuery));
                             offeredInput = apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase.SEND,
                                 face2, offeredInput, false);
 
@@ -581,7 +583,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                     query = Math.min(maxPower, saturatingAdd(query, sections.get(face2).powerQuery));
                 }
             }
-            transferQueryTemp[face.ordinal()] = query;
+            transferQueryTemp[face.ordinal()] = grossForLoss(query);
         }
 
         // Transfer requested power to neighbouring pipes
@@ -692,15 +694,23 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                 req = saturatingAdd(req, sections.get(face).getEffectivePowerQuery());
             }
         }
-        return Math.min(req, maxPower);
+        return grossForLoss(req);
+    }
+
+    private long effectiveResistance() {
+        return BCTransportConfig.energyLossEnabled ? powerResistance : 0;
+    }
+
+    private long grossForLoss(long delivered) {
+        return EnergyMath.inputForDelivered(delivered, maxPower, effectiveResistance(), MjAmount.MICRO_MJ_PER_MJ);
     }
 
     private long applyResistance(long input) {
-        return EnergyMath.applyResistance(input, powerResistance, MjAmount.MICRO_MJ_PER_MJ);
+        return EnergyMath.applyResistance(input, effectiveResistance(), MjAmount.MICRO_MJ_PER_MJ);
     }
 
     private long getInputForDelivered(long delivered, long maxInput) {
-        return EnergyMath.inputForDelivered(delivered, maxInput, powerResistance, MjAmount.MICRO_MJ_PER_MJ);
+        return EnergyMath.inputForDelivered(delivered, maxInput, effectiveResistance(), MjAmount.MICRO_MJ_PER_MJ);
     }
 
     private static long saturatingAdd(long a, long b) {

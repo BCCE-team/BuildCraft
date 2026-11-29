@@ -13,6 +13,7 @@ import buildcraft.transport.internal.pipe.PipeApi.PowerTransferInfo;
 import buildcraft.transport.internal.pipe.PipeApi.ForgeEnergyTransferInfo;
 import buildcraft.transport.internal.pipe.PipeDefinition;
 import buildcraft.lib.misc.MathUtil;
+import buildcraft.lib.logic.energy.PipeEnergyLoss;
 import buildcraft.lib.platform.config.BCConfigSpec;
 import buildcraft.lib.platform.config.BCConfigSpec.BooleanValue;
 import buildcraft.lib.platform.config.BCConfigSpec.IntValue;
@@ -28,13 +29,26 @@ public class BCTransportConfig {
     public static long mjPerItem = MjAmount.MICRO_MJ_PER_MJ;
     public static int baseFlowRate = 10;
     public static int baseFeRate = 40;
+    public static boolean energyLossEnabled = false;
     public static boolean fluidPipeColourBorder;
+
+    // Display-only state from the connected server; never changes the server's simulation.
+    private static volatile boolean clientEnergyLossEnabled;
 
     private static IntValue propMjPerMillibucket;
     private static IntValue propMjPerItem;
     private static IntValue propBaseFlowRate;
     private static IntValue propBaseFeRate;
+    private static BooleanValue propEnergyLossEnabled;
     private static BooleanValue propFluidPipeColourBorder;
+
+    public static boolean showEnergyLossTooltip() {
+        return clientEnergyLossEnabled;
+    }
+
+    public static void setClientEnergyLossEnabled(boolean enabled) {
+        clientEnergyLossEnabled = enabled;
+    }
 
     public static void preInit() {
         BCConfigSpec.Builder builder = new BCConfigSpec.Builder();
@@ -50,6 +64,8 @@ public class BCTransportConfig {
             .defineInRange("pipes.baseFluidRate", baseFlowRate, 1, 40);
         propBaseFeRate = builder.comment("Base FE pipe transfer rate in FE per tick, scaled by pipe material. Does not affect MJ pipes.").worldRestart()
             .defineInRange("pipes.baseFeRate", baseFeRate, 10, 4000);
+        propEnergyLossEnabled = builder.comment("Apply material-dependent energy loss when MJ and FE pipes send energy. Disabled by default (lossless transport).").worldRestart()
+            .define("pipes.energyLossEnabled", false);
         builder.pop();
 
         builder.push("display");
@@ -65,6 +81,7 @@ public class BCTransportConfig {
         mjPerItem = Math.max(MJ_REQ_ITEM_MIN, propMjPerItem.get());
         baseFlowRate = MathUtil.clamp(propBaseFlowRate.get(), 1, 40);
         baseFeRate = MathUtil.clamp(propBaseFeRate.get(), 10, 4000);
+        energyLossEnabled = propEnergyLossEnabled.get();
         int basePowerRate = 4;
 
         fluidPipeColourBorder = propFluidPipeColourBorder.get();
@@ -87,15 +104,15 @@ public class BCTransportConfig {
         fluidTransfer(BCTransportPipes.goldFluid, baseFlowRate * 8, 2);
         fluidTransfer(BCTransportPipes.voidFluid, baseFlowRate * 8, 10);
 
-        powerTransfer(BCTransportPipes.cobblePower, basePowerRate, 16, false);
-        powerTransfer(BCTransportPipes.stonePower, basePowerRate * 2, 32, false);
-        powerTransfer(BCTransportPipes.woodPower, basePowerRate * 4, 128, true);
-        powerTransfer(BCTransportPipes.sandstonePower, basePowerRate * 4, 32, false);
-        powerTransfer(BCTransportPipes.quartzPower, basePowerRate * 8, 32, false);
-        powerTransfer(BCTransportPipes.ironPower, basePowerRate * 8, 32, false);
-        powerTransfer(BCTransportPipes.goldPower, basePowerRate * 16, 32, false);
-        powerTransfer(BCTransportPipes.diamondPower, basePowerRate * 64, 32, false);
-        powerTransfer(BCTransportPipes.diaWoodPower, basePowerRate * 64, 32, true);
+        powerTransfer(BCTransportPipes.cobblePower, basePowerRate, false);
+        powerTransfer(BCTransportPipes.stonePower, basePowerRate * 2, false);
+        powerTransfer(BCTransportPipes.woodPower, basePowerRate * 4, true);
+        powerTransfer(BCTransportPipes.sandstonePower, basePowerRate * 4, false);
+        powerTransfer(BCTransportPipes.quartzPower, basePowerRate * 8, false);
+        powerTransfer(BCTransportPipes.ironPower, basePowerRate * 8, false);
+        powerTransfer(BCTransportPipes.goldPower, basePowerRate * 16, false);
+        powerTransfer(BCTransportPipes.diamondPower, basePowerRate * 64, false);
+        powerTransfer(BCTransportPipes.diaWoodPower, basePowerRate * 64, true);
 
         forgeEnergyTransfer(BCTransportPipes.cobbleFe, baseFeRate, false);
         forgeEnergyTransfer(BCTransportPipes.stoneFe, baseFeRate * 2, false);
@@ -112,14 +129,14 @@ public class BCTransportConfig {
         PipeApi.fluidTransferData.put(def, new PipeApi.FluidTransferInfo(rate, delay));
     }
 
-    private static void powerTransfer(PipeDefinition def, int transferMultiplier, int resistanceDivisor, boolean recv) {
+    private static void powerTransfer(PipeDefinition def, int transferMultiplier, boolean recv) {
         long transfer = MjAmount.MICRO_MJ_PER_MJ * transferMultiplier;
-        long resistance = MjAmount.MICRO_MJ_PER_MJ / resistanceDivisor;
+        long resistance = Math.max(0, PipeEnergyLoss.resistancePpm(def.identifier.getPath()));
         PipeApi.powerTransferData.put(def, PowerTransferInfo.createFromResistance(transfer, resistance, recv));
     }
 
     private static void forgeEnergyTransfer(PipeDefinition def, int maxTransfer, boolean receiver) {
-        PipeApi.forgeEnergyTransferData.put(def, new ForgeEnergyTransferInfo(maxTransfer, receiver));
+        PipeApi.forgeEnergyTransferData.put(def, new ForgeEnergyTransferInfo(maxTransfer, receiver, Math.max(0, PipeEnergyLoss.resistancePpm(def.identifier.getPath()))));
     }
 
     public static void onConfigLoad(String modId) {

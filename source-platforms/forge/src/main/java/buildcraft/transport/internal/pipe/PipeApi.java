@@ -74,7 +74,9 @@ public final class PipeApi {
             var profile = def.getApiType().externalEnergyProfile().orElse(null);
             if (profile != null) {
                 int transfer = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, profile.maxPerTick()));
-                return new ForgeEnergyTransferInfo(transfer, profile.extractor());
+                int resistance = "buildcrafttransport".equals(def.identifier.getNamespace())
+                    ? buildcraft.lib.logic.energy.PipeEnergyLoss.resistancePpm(def.identifier.getPath()) : 0;
+                return new ForgeEnergyTransferInfo(transfer, profile.extractor(), Math.max(0, resistance));
             }
         }
         return forgeEnergyInfoDefault;
@@ -131,9 +133,17 @@ public final class PipeApi {
         /** True for wooden and diamond-wood extraction pipes. */
         public final boolean isReceiver;
 
+        /** Nominal fractional energy loss, in parts per million. */
+        public final int resistancePpm;
+
         public ForgeEnergyTransferInfo(int transferPerTick, boolean isReceiver) {
+            this(transferPerTick, isReceiver, 0);
+        }
+
+        public ForgeEnergyTransferInfo(int transferPerTick, boolean isReceiver, int resistancePpm) {
             this.transferPerTick = Math.max(1, transferPerTick);
             this.isReceiver = isReceiver;
+            this.resistancePpm = Math.max(0, Math.min(1_000_000, resistancePpm));
         }
     }
 

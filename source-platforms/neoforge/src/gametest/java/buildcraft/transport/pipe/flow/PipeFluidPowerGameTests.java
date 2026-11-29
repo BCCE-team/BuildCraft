@@ -811,7 +811,8 @@ public final class PipeFluidPowerGameTests {
         if (amount <= 0) {
             return 0;
         }
-        long resistance = Math.max(0, Math.min(MjAmount.MICRO_MJ_PER_MJ, transferInfo.resistancePerTick));
+        long resistance = BCTransportConfig.energyLossEnabled
+            ? Math.max(0, Math.min(MjAmount.MICRO_MJ_PER_MJ, transferInfo.resistancePerTick)) : 0;
         if (resistance <= 0) {
             return amount;
         }

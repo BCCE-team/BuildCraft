@@ -25,6 +25,7 @@ import buildcraft.lib.net.MessageManager;
 import buildcraft.lib.misc.CapUtil;
 import buildcraft.core.BCCore;
 import buildcraft.transport.net.MessageMultiPipeItem;
+import buildcraft.transport.net.MessagePipeEnergyLossSettings;
 import buildcraft.transport.api2.TransportApi2;
 import buildcraft.transport.pipe.SchematicBlockPipe;
 import buildcraft.transport.wire.MessageWireSystems;
@@ -96,6 +97,10 @@ public class BCTransport {
         MessageManager.registerMessageClass(BCModules.TRANSPORT, MessageWireSystems.class, MessageWireSystems.HANDLER, MessageWireSystems::toBytes, MessageWireSystems::new, Dist.CLIENT);
         MessageManager.registerMessageClass(BCModules.TRANSPORT, MessageWireSystemsPowered.class, MessageWireSystemsPowered.HANDLER, MessageWireSystemsPowered::toBytes, MessageWireSystemsPowered::new, Dist.CLIENT);
         MessageManager.registerMessageClass(BCModules.TRANSPORT, MessageMultiPipeItem.class, MessageMultiPipeItem.HANDLER, MessageMultiPipeItem::toBytes, MessageMultiPipeItem::new, Dist.CLIENT);
+        MessageManager.registerMessageClass(BCModules.TRANSPORT,
+            MessagePipeEnergyLossSettings.class, MessagePipeEnergyLossSettings.HANDLER,
+            MessagePipeEnergyLossSettings::toBytes, MessagePipeEnergyLossSettings::new, Dist.CLIENT);
+        MessagePipeEnergyLossSettings.registerGameplayEvents();
         BCTransportEventDist.registerGameplayEvents();
 
         SchematicBlockFactoryRegistry.registerFactory("pipe", 300, SchematicBlockPipe::predicate,

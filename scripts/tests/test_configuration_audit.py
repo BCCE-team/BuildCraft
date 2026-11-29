@@ -29,7 +29,7 @@ SCHEMAS = {
         worldgen.oil.spouts.small_min_height worldgen.oil.spouts.small_max_height
         worldgen.oil.spouts.large_min_height worldgen.oil.spouts.large_max_height''',
     'transport/BCTransportConfig': '''general.pipes.mjPerMillibucket general.pipes.mjPerItem
-        general.pipes.baseFluidRate general.pipes.baseFeRate display.pipes.fluidColourIsBorder''',
+        general.pipes.baseFluidRate general.pipes.baseFeRate general.pipes.energyLossEnabled display.pipes.fluidColourIsBorder''',
     'silicon/BCSiliconConfig': 'facades.enable',
 }
 

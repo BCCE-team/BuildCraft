@@ -13,6 +13,7 @@ import buildcraft.transport.internal.pipe.IItemPipe;
 import buildcraft.transport.internal.pipe.PipeDefinition;
 import buildcraft.transport.internal.pipe.PipeApi;
 import buildcraft.transport.BCTransportBlocks;
+import buildcraft.transport.BCTransportConfig;
 import buildcraft.lib.misc.LocaleUtil;
 
 import net.minecraft.ChatFormatting;
@@ -99,8 +100,18 @@ public class ItemPipeHolder extends BlockItem implements IItemPipe {
             tooltip.add(LocaleUtil.localizeFluidFlow(PipeApi.getFluidTransferInfo(definition).transferPerTick));
         } else if (definition.flowType == PipeApi.flowPower) {
             tooltip.add(LocaleUtil.localizeMjFlow(PipeApi.getPowerTransferInfo(definition).transferPerTick));
+            if (BCTransportConfig.showEnergyLossTooltip()) {
+                tooltip.add(Component.translatable("tip.pipe.energy_loss",
+                    java.math.BigDecimal.valueOf(Math.max(0, PipeApi.getPowerTransferInfo(definition).resistancePerTick), 4)
+                        .stripTrailingZeros().toPlainString()));
+            }
         } else if (definition.flowType == PipeApi.flowForgeEnergy) {
             tooltip.add(LocaleUtil.localizeFeFlow(PipeApi.getForgeEnergyTransferInfo(definition).transferPerTick));
+            if (BCTransportConfig.showEnergyLossTooltip()) {
+                tooltip.add(Component.translatable("tip.pipe.energy_loss",
+                    java.math.BigDecimal.valueOf(Math.max(0, PipeApi.getForgeEnergyTransferInfo(definition).resistancePpm), 4)
+                        .stripTrailingZeros().toPlainString()));
+            }
         }
 		super.appendHoverText(stack, world, tooltip, flag);
 	}

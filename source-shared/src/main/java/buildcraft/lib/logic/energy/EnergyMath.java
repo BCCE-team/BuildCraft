@@ -24,8 +24,12 @@ public final class EnergyMath {
         if (input <= 0 || scale <= 0) return 0;
         if (resistance <= 0) return input;
         if (resistance >= scale) return 0;
+        long retainedRatio = scale - resistance;
+        if (input <= Long.MAX_VALUE / retainedRatio) {
+            return Math.max(1, input * retainedRatio / scale);
+        }
         long retained = BigInteger.valueOf(input)
-            .multiply(BigInteger.valueOf(scale - resistance))
+            .multiply(BigInteger.valueOf(retainedRatio))
             .divide(BigInteger.valueOf(scale))
             .longValue();
         return Math.max(1, retained);
@@ -36,6 +40,11 @@ public final class EnergyMath {
         if (resistance <= 0) return Math.min(delivered, maxInput);
         long retainedRatio = scale - resistance;
         if (retainedRatio <= 0) return maxInput;
+        if (delivered <= Long.MAX_VALUE / scale) {
+            long numerator = delivered * scale;
+            long required = numerator / retainedRatio + (numerator % retainedRatio == 0 ? 0 : 1);
+            return Math.min(maxInput, required);
+        }
         BigInteger numerator = BigInteger.valueOf(delivered).multiply(BigInteger.valueOf(scale));
         BigInteger denominator = BigInteger.valueOf(retainedRatio);
         BigInteger required = numerator.add(denominator).subtract(BigInteger.ONE).divide(denominator);

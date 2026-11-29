@@ -25,6 +25,8 @@ import org.jetbrains.annotations.NotNull;
 import buildcraft.lib.internal.core.EnumPipePart;
 import buildcraft.lib.logic.distribution.WeightedAllocation;
 import buildcraft.lib.logic.energy.EnergyMath;
+import buildcraft.lib.logic.energy.PipeEnergyLoss;
+import buildcraft.transport.BCTransportConfig;
 import buildcraft.lib.internal.core.SafeTimeTracker;
 import buildcraft.lib.internal.tiles.IDebuggable;
 import buildcraft.transport.internal.pipe.IFlowForgeEnergy;
@@ -69,6 +71,8 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     public long clientLastDisplayTime;
 
     private int maxPower = -1;
+    private int resistancePpm;
+    private int lossRemainder;
     private boolean disabled;
     private boolean isReceiver;
     private long currentWorldTime = Long.MIN_VALUE;
@@ -87,6 +91,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     public PipeFlowForgeEnergy(IPipe pipe, CompoundTag nbt) {
         super(pipe, nbt);
         isReceiver = nbt.getBoolean("isReceiver");
+        lossRemainder = PipeEnergyLoss.sanitizeRemainder(nbt.getInt("lossRemainder"));
         initSections();
         CompoundTag energyBuffers = nbt.getCompound("energyBuffers");
         for (Direction face : Direction.values()) {
@@ -105,6 +110,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     public CompoundTag writeToNbt() {
         CompoundTag nbt = super.writeToNbt();
         nbt.putBoolean("isReceiver", isReceiver);
+        nbt.putInt("lossRemainder", lossRemainder);
         CompoundTag energyBuffers = new CompoundTag();
         for (Direction face : Direction.values()) {
             Section section = sections.get(face);
@@ -171,7 +177,8 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         buildcraft.api.v2.pipe.PowerFlowSettings settings = buildcraft.transport.api2.PipeFlowEventRuntime.configure(
             pipe, new buildcraft.api.v2.pipe.PowerFlowSettings(buildcraft.api.v2.pipe.PipeMedium.EXTERNAL_ENERGY,
                 configure.getMaxPower() > 0 ? configure.getMaxPower() : DEFAULT_MAX_POWER,
-                -1L, -1L, configure.isReceiver(), configure.isTransferDisabled()));
+                (long) Math.max(0, configure.getMaxPower()) * transferInfo.resistancePpm / PipeEnergyLoss.SCALE,
+                transferInfo.resistancePpm, configure.isReceiver(), configure.isTransferDisabled()));
         configure.setMaxPower((int) settings.maxPerTick());
         configure.setReceiver(settings.receiver());
         if (settings.disabled()) configure.disableTransfer();
@@ -179,6 +186,11 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         maxPower = configure.getMaxPower();
         disabled = configure.isTransferDisabled();
         if (maxPower <= 0) maxPower = DEFAULT_MAX_POWER;
+        // Explicit resistance takes precedence, just as in MJ. Legacy -1/-1 means the native default.
+        resistancePpm = settings.resistancePpm() >= 0 ? (int) settings.resistancePpm()
+            : settings.lossPerTick() >= 0
+                ? (int) (Math.min(settings.lossPerTick(), maxPower) * PipeEnergyLoss.SCALE / maxPower)
+                : transferInfo.resistancePpm;
     }
 
     @Override
@@ -344,6 +356,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     @Override
     public void getDebugInfo(List<String> left, List<String> right, Direction side) {
         left.add("maxFE = " + buildcraft.lib.internal.config.ClientPresentation.feRate(maxPower));
+        left.add("powerResistance = " + (effectiveResistance() / 10_000.0) + "%");
         left.add("isReceiver = " + isReceiver);
         left.add("disabled = " + disabled);
         left.add("internalFE = " + arrayToString(s -> s.internalPower) + " <- " + arrayToString(s -> s.internalNextPower));
@@ -411,33 +424,57 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
                 long routeWeight = routeWeights.getOrDefault(outputFace, 0L);
                 if (output.powerQuery <= 0 || routeWeight <= 0 || input.internalPower <= 0) continue;
 
-                int offered = allocation.offerInt(input.internalPower, output.powerQuery, routeWeight);
+                int resistance = effectiveResistance();
+                if (resistance >= PipeEnergyLoss.SCALE) continue;
+                int offered = Math.min(allocation.offerInt(input.internalPower, output.powerQuery, routeWeight),
+                    PipeEnergyLoss.inputForDelivered(output.powerQuery, maxPower, resistance, lossRemainder));
                 offered = apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase.SEND,
                     outputFace, offered, false);
                 if (offered <= 0) continue;
 
-                int leftover = offered;
+                int offeredAfterLoss = PipeEnergyLoss.delivered(offered, resistance, lossRemainder);
+                int leftover = offeredAfterLoss;
+                boolean lossOnly = false;
                 IPipe neighbour = pipe.getHolder().getNeighbourPipe(outputFace);
                 if (neighbour != null && neighbour != Pipe.EMPTY && neighbour.getFlow() instanceof PipeFlowForgeEnergy other
                     && neighbour.isConnected(outputFace.getOpposite())) {
+                    // A 1-FE transmission can be entirely dissipated when the fractional loss reaches one unit.
+                    // Consume it only if the downstream pipe would actually accept energy.
+                    if (offeredAfterLoss == 0) {
+                        Section remote = other.sections.get(outputFace.getOpposite());
+                        other.ensureConfigured();
+                        lossOnly = !other.disabled && saturatingAdd(Math.max(0, remote.internalPower),
+                            Math.max(0, remote.internalNextPower)) < other.maxPower
+                            && other.apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase.RECEIVE,
+                                outputFace.getOpposite(), 1, true) > 0;
+                    }
                     int remoteOffer = other.apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase.RECEIVE,
-                        outputFace.getOpposite(), offered, false);
-                    leftover = offered - remoteOffer
-                        + other.sections.get(outputFace.getOpposite()).receivePowerInternal(remoteOffer);
+                        outputFace.getOpposite(), offeredAfterLoss, false);
+                    if (remoteOffer > 0) {
+                        leftover = offeredAfterLoss - remoteOffer
+                            + other.sections.get(outputFace.getOpposite()).receivePowerInternal(remoteOffer);
+                    }
                 } else {
                     EnergyStorage receiver = PlatformStorage.pipeEnergy(pipe.getHolder(), outputFace);
                     if (receiver != null && receiver.canReceive()) {
-                        int accepted = Math.max(0, Math.min(offered, receiver.receiveEnergy(offered, false)));
-                        leftover = offered - accepted;
+                        if (offeredAfterLoss == 0) {
+                            lossOnly = receiver.receiveEnergy(1, true) > 0;
+                        } else {
+                            int accepted = Math.max(0, Math.min(offeredAfterLoss, receiver.receiveEnergy(offeredAfterLoss, false)));
+                            leftover = offeredAfterLoss - accepted;
+                        }
                     }
                 }
 
-                int used = offered - leftover;
+                int delivered = offeredAfterLoss - Math.max(0, Math.min(offeredAfterLoss, leftover));
+                int used = lossOnly || (delivered > 0 && delivered == offeredAfterLoss) ? offered
+                    : PipeEnergyLoss.inputForDelivered(delivered, offered, resistance, lossRemainder);
                 if (used > 0) {
                     input.internalPower -= used;
-                    output.debugPowerOutput = saturatingAdd(output.debugPowerOutput, used);
+                    lossRemainder = PipeEnergyLoss.remainderAfter(used, resistance, lossRemainder);
+                    output.debugPowerOutput = saturatingAdd(output.debugPowerOutput, delivered);
                     input.powerAverage.push(used);
-                    output.powerAverage.push(used);
+                    output.powerAverage.push(delivered);
                     input.displayFlow = EnumFlow.OUT;
                     output.displayFlow = EnumFlow.IN;
                 }
@@ -468,7 +505,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
             for (Direction other : Direction.values()) {
                 if (other != face) query = saturatingAdd(query, sections.get(other).powerQuery);
             }
-            transferQuery[face.ordinal()] = Math.min(maxPower, query);
+            transferQuery[face.ordinal()] = grossForLoss(query);
         }
 
         for (Direction face : Direction.values()) {
@@ -527,11 +564,19 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         for (Direction face : Direction.values()) {
             if (side == null || face != side) requested = saturatingAdd(requested, sections.get(face).getEffectivePowerQuery());
         }
-        return Math.min(maxPower, requested);
+        return grossForLoss(requested);
     }
 
     public double getMaxTransferForRender(float partialTicks) {
         return maxPower / (double) MjAmount.MICRO_MJ_PER_MJ;
+    }
+
+    private int effectiveResistance() {
+        return BCTransportConfig.energyLossEnabled ? resistancePpm : 0;
+    }
+
+    private int grossForLoss(int delivered) {
+        return PipeEnergyLoss.grossDemand(delivered, maxPower, effectiveResistance());
     }
 
     private static int saturatingAdd(int a, int b) {

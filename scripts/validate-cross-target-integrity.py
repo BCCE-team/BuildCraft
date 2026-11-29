@@ -532,7 +532,8 @@ def validate_pipe_transfer_wiring() -> None:
         'DEFAULT_MJ_BASE_RATE = 4',
         'DEFAULT_FE_BASE_RATE = 40',
         'case "wood_fluid", "cobblestone_fluid"',
-        'case "wood_power" -> { multiplier = 4; resistanceDivisor = 128; extractor = true; }',
+        'case "wood_power" -> { multiplier = 4; extractor = true; }',
+        'PipeEnergyLoss.resistancePpm(definition.identifier.getPath())',
         'case "wood_fe" -> { multiplier = 4; extractor = true; }',
     ):
         if token not in bridge:

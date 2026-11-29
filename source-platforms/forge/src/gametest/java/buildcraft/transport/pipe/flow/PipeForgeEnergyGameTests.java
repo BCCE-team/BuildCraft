@@ -21,6 +21,8 @@ import buildcraft.gametest.PipeGameTestSupport;
 import buildcraft.gametest.PipeGameTestSupport.TestPipe;
 import buildcraft.lib.BCLib;
 import buildcraft.transport.BCTransportPipes;
+import buildcraft.transport.BCTransportConfig;
+import buildcraft.lib.logic.energy.PipeEnergyLoss;
 import buildcraft.transport.internal.pipe.IPipe.ConnectedType;
 import buildcraft.transport.internal.pipe.PipeApi;
 import buildcraft.transport.internal.pipe.PipeEventForgeEnergy;
@@ -86,16 +88,18 @@ public final class PipeForgeEnergyGameTests {
         helper.runAfterDelay(1, flow::onTick);
         helper.runAfterDelay(2, () -> {
             flow.onTick();
-            int expected = max / 2 + max / 4;
+            int resistance = BCTransportConfig.energyLossEnabled
+                ? PipeApi.getForgeEnergyTransferInfo(BCTransportPipes.woodFe).resistancePpm : 0;
+            int expected = PipeEnergyLoss.grossDemand(max / 2 + max / 4, max, resistance);
             int accepted = flow.getSection(Direction.WEST).receiveEnergy(max, false);
             require(helper, accepted == expected,
-                "bufferless FE consumers requested " + accepted + " instead of " + expected + " FE");
+                "bufferless FE consumers requested " + accepted + " instead of " + expected + " gross FE");
         });
         helper.runAfterDelay(3, () -> {
             flow.onTick();
             int expected = max / 2 + max / 4;
             require(helper, east.accepted + south.accepted == expected,
-                "multi-side FE distribution created, lost, or stranded demanded energy");
+                "multi-side FE distribution failed to deliver the compensated demand");
             require(helper, east.accepted > 0 && south.accepted > 0, "one FE consumer side was starved");
             helper.succeed();
         });

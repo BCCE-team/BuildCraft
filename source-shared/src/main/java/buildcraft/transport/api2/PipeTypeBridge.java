@@ -14,6 +14,7 @@ import buildcraft.api.v2.pipe.PowerTransportProfile;
 import buildcraft.api.v2.registry.ApiRegistry;
 import buildcraft.api.v2.registry.RegistrationContext;
 import buildcraft.transport.internal.pipe.PipeApi;
+import buildcraft.lib.logic.energy.PipeEnergyLoss;
 import buildcraft.transport.internal.pipe.PipeDefinition;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
@@ -190,21 +191,20 @@ public final class PipeTypeBridge {
     private static PowerTransportProfile builtinPowerProfile(PipeDefinition definition) {
         if (!BUILTIN_NAMESPACE.equals(definition.identifier.getNamespace())) return null;
         int multiplier;
-        int resistanceDivisor;
         boolean extractor;
         switch (definition.identifier.getPath()) {
-            case "cobblestone_power" -> { multiplier = 1; resistanceDivisor = 16; extractor = false; }
-            case "stone_power" -> { multiplier = 2; resistanceDivisor = 32; extractor = false; }
-            case "wood_power" -> { multiplier = 4; resistanceDivisor = 128; extractor = true; }
-            case "sandstone_power" -> { multiplier = 4; resistanceDivisor = 32; extractor = false; }
-            case "quartz_power", "iron_power" -> { multiplier = 8; resistanceDivisor = 32; extractor = false; }
-            case "gold_power" -> { multiplier = 16; resistanceDivisor = 32; extractor = false; }
-            case "diamond_power" -> { multiplier = 64; resistanceDivisor = 32; extractor = false; }
-            case "diamond_wood_power" -> { multiplier = 64; resistanceDivisor = 32; extractor = true; }
+            case "cobblestone_power" -> { multiplier = 1; extractor = false; }
+            case "stone_power" -> { multiplier = 2; extractor = false; }
+            case "wood_power" -> { multiplier = 4; extractor = true; }
+            case "sandstone_power" -> { multiplier = 4; extractor = false; }
+            case "quartz_power", "iron_power" -> { multiplier = 8; extractor = false; }
+            case "gold_power" -> { multiplier = 16; extractor = false; }
+            case "diamond_power" -> { multiplier = 64; extractor = false; }
+            case "diamond_wood_power" -> { multiplier = 64; extractor = true; }
             default -> { return null; }
         }
         long max = (long) DEFAULT_MJ_BASE_RATE * multiplier * MjAmount.MICRO_MJ_PER_MJ;
-        long resistance = MjAmount.MICRO_MJ_PER_MJ / resistanceDivisor;
+        long resistance = PipeEnergyLoss.resistancePpm(definition.identifier.getPath());
         return PowerTransportProfile.fromResistance(MjAmount.ofMicro(max), resistance, extractor);
     }
 

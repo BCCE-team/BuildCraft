@@ -42,6 +42,7 @@ COMMON = [
     'buildcraft/api/v2/pipe/ItemTransitPhase.java',
     'buildcraft/api/v2/pipe/PipeComponentLifecycle.java',
     'buildcraft/transport/api2/PipeTypeBridge.java',
+    'buildcraft/lib/logic/energy/PipeEnergyLoss.java',
     'buildcraft/transport/api2/RuntimePipeComponent.java',
 ]
 ADDON = ROOT / 'addon-fixture/src/main/java/dev/bcce/apifixture/CustomPipeFixtureAddon.java'
