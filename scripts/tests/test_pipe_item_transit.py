@@ -117,6 +117,9 @@ public class Pipe implements PipeView {
     public int dirtied;
     public Pipe(Level level) { this.holder=new Holder(level); }
     public List<PipeComponent> components() { return registered; }
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) {
+        return components().stream().filter(type::isInstance).map(type::cast).toList();
+    }
     public boolean hasItemTransitListeners() {
         return registered.stream().anyMatch(c -> c instanceof ItemTransitComponent);
     }

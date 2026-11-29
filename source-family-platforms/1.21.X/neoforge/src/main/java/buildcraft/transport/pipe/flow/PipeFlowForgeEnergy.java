@@ -461,12 +461,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
             if (!routingChecked) {
                 // Do not inspect API components when there is no energy to route.
                 routingChecked = true;
-                for (var component : runtimePipe.components()) {
-                    if (component instanceof buildcraft.api.v2.pipe.ExternalEnergyRouteComponent) {
-                        customRouting = true;
-                        break;
-                    }
-                }
+                customRouting = !runtimePipe.componentsOfType(buildcraft.api.v2.pipe.ExternalEnergyRouteComponent.class).isEmpty();
             }
 
             Map<Direction, Long> routeWeights = null;

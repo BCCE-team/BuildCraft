@@ -64,13 +64,12 @@ public final class PipeItemTransitRuntime {
         if (!pipe.hasItemTransitListeners()) return new Result(stack, transit, id, null, 0, null, payload);
         Context context = new Context(pipe, phase, stack, transit, input, output, id, payload);
         try {
-            for (PipeComponent component : pipe.components()) {
-                if (!(component instanceof ItemTransitComponent listener)) continue;
+            for (ItemTransitComponent listener : pipe.componentsOfType(ItemTransitComponent.class)) {
                 try {
                     listener.onTransit(context);
                 } catch (RuntimeException ex) {
                     BCLog.logger.warn("Item transit callback failed at {} for {}",
-                        pipe.position(), component.typeId(), ex);
+                        pipe.position(), listener.typeId(), ex);
                 }
             }
         } finally {

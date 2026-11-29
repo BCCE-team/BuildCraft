@@ -108,6 +108,7 @@ class ExternalAddonConformanceTest(unittest.TestCase):
                         "import net.minecraft.core.*;import net.minecraft.world.item.*;"
                         "public class Pipe implements PipeMutationContext {"
                         "public List<PipeComponent> apiComponents=List.of();"
+                        "public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) { return apiComponents.stream().filter(type::isInstance).map(type::cast).toList(); }"
                         "public Set<Direction> connectedSides(){return Set.of();}"
                         "public void markChanged(){}"
                         "public BlockPos position(){return new BlockPos(0,0,0);}"
@@ -125,7 +126,13 @@ class ExternalAddonConformanceTest(unittest.TestCase):
         mod = load_fixture("test_pipe_resource_transfers")
         with tempfile.TemporaryDirectory(prefix="bcce-conformance-resources-") as td:
             root = Path(td)
-            runtime_stubs = mod.native_flow_stubs()
+            # Resolve each flow independently, just as the all-target resource fixture does.
+            flow_base = root / "effective-flows"
+            flow_base.mkdir()
+            for name in mod.FLOW_NAMES:
+                (flow_base / name).write_text(mod.read_materialized_java("1.21.11-neoforge", mod.FLOW_DIR + name),
+                                              encoding="utf-8")
+            runtime_stubs = mod.native_flow_stubs(flow_base)
             public_stubs = []
             backend_stubs = []
             for path, content in mod.STUBS.items():

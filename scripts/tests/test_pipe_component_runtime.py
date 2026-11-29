@@ -32,6 +32,7 @@ SOURCES = (
     "source-shared/src/main/java/buildcraft/api/v2/pipe/PipeComponentSync.java",
     "source-shared/src/main/java/buildcraft/api/v2/pipe/PipeSyncChannel.java",
     "source-shared/src/main/java/buildcraft/transport/api2/PipeComponentRuntime.java",
+    "source-shared/src/main/java/buildcraft/transport/api2/PipeComponentIndex.java",
 )
 
 STUBS = {
@@ -231,6 +232,15 @@ public class PipeComponentFixture {
     public static void main(String[] args) throws Exception {
         register();
         PipeComponentRuntime server = host(PIPE_TYPE, false, null);
+        check(server.componentsOfType(PipeTickComponent.class).size() == 1, "Missing tick index");
+        check(server.componentsOfType(PipeComponentLifecycle.class).get(0) == counter(server), "Wrong lifecycle index");
+        check(server.componentsOfType(PipeTickComponent.class) == server.componentsOfType(PipeTickComponent.class),
+            "Typed list was not cached");
+        check(server.componentsOfType(PipeRuntimeComponent.class).isEmpty(), "Incorrect type match");
+        try {
+            server.componentsOfType(PipeTickComponent.class).clear();
+            throw new AssertionError("Typed index was mutable");
+        } catch (UnsupportedOperationException expected) { }
         server.placed();
         server.placed();
         check(placed.get() == 1, "Placement callback duplicated");

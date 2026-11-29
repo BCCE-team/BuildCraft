@@ -5,7 +5,6 @@ import buildcraft.api.v2.fluid.FluidVolume;
 import buildcraft.api.v2.pipe.FluidMovementComponent;
 import buildcraft.api.v2.pipe.FluidMovementContext;
 import buildcraft.api.v2.pipe.FluidMovementPhase;
-import buildcraft.api.v2.pipe.PipeComponent;
 import buildcraft.api.v2.pipe.PipeMedium;
 import buildcraft.api.v2.pipe.PipeView;
 import buildcraft.api.v2.pipe.PowerFlowComponent;
@@ -32,10 +31,7 @@ public final class PipeFlowEventRuntime {
 
     public static boolean hasFluidListeners(IPipe nativePipe) {
         if (!(nativePipe instanceof Pipe pipe)) return false;
-        for (PipeComponent component : pipe.components()) {
-            if (component instanceof FluidMovementComponent) return true;
-        }
-        return false;
+        return !pipe.componentsOfType(FluidMovementComponent.class).isEmpty();
     }
 
     public static int fluidLimit(IPipe nativePipe, FluidMovementPhase phase, Direction face,
@@ -45,15 +41,14 @@ public final class PipeFlowEventRuntime {
         if (pipe == null) return offered;
         PipeView view = null;
         int allowed = offered;
-        for (PipeComponent component : pipe.components()) {
-            if (!(component instanceof FluidMovementComponent listener)) continue;
+        for (FluidMovementComponent listener : pipe.componentsOfType(FluidMovementComponent.class)) {
             try {
                 if (view == null) view = ReadOnlyPipeView.of(pipe);
                 int next = listener.limitFluidMovement(new FluidMovementContext(
                     view, phase, face, fluid, allowed, Math.max(0, centreCapacity), mode));
                 allowed = Math.max(0, Math.min(allowed, next));
             } catch (RuntimeException failure) {
-                BCLog.logger.warn("Fluid movement callback failed at {} for {}", pipe.position(), component.typeId(), failure);
+                BCLog.logger.warn("Fluid movement callback failed at {} for {}", pipe.position(), listener.typeId(), failure);
                 return 0;
             }
             if (allowed == 0) return 0;
@@ -67,8 +62,7 @@ public final class PipeFlowEventRuntime {
         if (pipe == null) return settings;
         PowerFlowSettings current = settings;
         PipeView view = null;
-        for (PipeComponent component : pipe.components()) {
-            if (!(component instanceof PowerFlowComponent listener)) continue;
+        for (PowerFlowComponent listener : pipe.componentsOfType(PowerFlowComponent.class)) {
             try {
                 if (view == null) view = ReadOnlyPipeView.of(pipe);
                 PowerFlowSettings next = Objects.requireNonNull(listener.configure(view, current), "flow settings");
@@ -77,7 +71,7 @@ public final class PipeFlowEventRuntime {
                 if (current.disabled() && !next.disabled()) throw new IllegalArgumentException("cannot re-enable disabled flow");
                 current = next;
             } catch (RuntimeException failure) {
-                BCLog.logger.warn("Power configuration callback failed at {} for {}", pipe.position(), component.typeId(), failure);
+                BCLog.logger.warn("Power configuration callback failed at {} for {}", pipe.position(), listener.typeId(), failure);
                 // Preserve the native settings on failure, rather than disabling otherwise healthy pipes.
             }
         }
@@ -91,14 +85,13 @@ public final class PipeFlowEventRuntime {
         if (pipe == null) return offered;
         long allowed = offered;
         PipeView view = null;
-        for (PipeComponent component : pipe.components()) {
-            if (!(component instanceof PowerFlowComponent listener)) continue;
+        for (PowerFlowComponent listener : pipe.componentsOfType(PowerFlowComponent.class)) {
             try {
                 if (view == null) view = ReadOnlyPipeView.of(pipe);
                 long next = listener.limitPower(new PowerMovementContext(view, medium, phase, face, allowed, mode));
                 allowed = Math.max(0, Math.min(allowed, next));
             } catch (RuntimeException failure) {
-                BCLog.logger.warn("Power flow callback failed at {} for {}", pipe.position(), component.typeId(), failure);
+                BCLog.logger.warn("Power flow callback failed at {} for {}", pipe.position(), listener.typeId(), failure);
                 return 0;
             }
             if (allowed == 0) return 0;

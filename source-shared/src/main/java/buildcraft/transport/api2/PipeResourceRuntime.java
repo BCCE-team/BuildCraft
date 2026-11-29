@@ -1,6 +1,5 @@
 package buildcraft.transport.api2;
 
-import buildcraft.api.v2.pipe.PipeComponent;
 import buildcraft.api.v2.pipe.PipeMedium;
 import buildcraft.api.v2.pipe.PipeResourceService;
 import buildcraft.api.v2.pipe.PipeResourceTickComponent;
@@ -26,13 +25,12 @@ public final class PipeResourceRuntime {
             : pipe.flow instanceof PipeFlowForgeEnergy ? PipeMedium.EXTERNAL_ENERGY : null;
         if (medium == null) return;
         Context context = null;
-        for (PipeComponent component : pipe.components()) {
-            if (!(component instanceof PipeResourceTickComponent listener)) continue;
+        for (PipeResourceTickComponent listener : pipe.componentsOfType(PipeResourceTickComponent.class)) {
             if (context == null) context = new Context(pipe, level, medium);
             try {
                 listener.onResourceTick(context);
             } catch (RuntimeException ex) {
-                BCLog.logger.warn("Pipe resource callback failed at {} for {}", pipe.position(), component.typeId(), ex);
+                BCLog.logger.warn("Pipe resource callback failed at {} for {}", pipe.position(), listener.typeId(), ex);
             }
         }
         if (context != null) context.open = false;

@@ -442,6 +442,7 @@ import net.minecraft.core.*;
 import net.minecraft.world.item.*;
 public class Pipe implements PipeMutationContext {
     public List<PipeComponent> apiComponents=List.of();
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) { return apiComponents.stream().filter(type::isInstance).map(type::cast).toList(); }
     public Set<Direction> connectedSides(){return Set.of();}
     public void markChanged(){}
     public BlockPos position(){return new BlockPos(0,0,0);}

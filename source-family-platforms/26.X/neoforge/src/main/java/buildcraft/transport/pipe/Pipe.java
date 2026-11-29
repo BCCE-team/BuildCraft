@@ -509,8 +509,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
     public void onApiEntityCollided(net.minecraft.world.entity.Entity entity) {
         if (holder == null || holder.getPipeWorld() == null || holder.getPipeWorld().isClientSide()) return;
         behaviour.onEntityCollide(entity);
-        for (PipeComponent component : components()) {
-            if (!(component instanceof PipeRuntimeComponent hook)) continue;
+        for (PipeRuntimeComponent hook : componentsOfType(PipeRuntimeComponent.class)) {
             try { hook.entityCollided(ReadOnlyPipeView.of(this), entity); }
             catch (RuntimeException exception) {
                 BCLog.logger.warn("Custom pipe collision hook failed at {}", position(), exception);
@@ -579,9 +578,17 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         return apiComponents == null ? List.of() : apiComponents;
     }
 
+    /** Internal typed dispatch; membership is fixed after runtime construction. */
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) {
+        return apiRuntime == null ? List.of() : apiRuntime.componentsOfType(type);
+    }
+
     public Optional<PipeComponent> component(Identifier typeId) {
         Objects.requireNonNull(typeId, "typeId");
-        return (apiComponents == null ? List.<PipeComponent>of() : apiComponents).stream().filter(component -> typeId.equals(component.typeId())).findFirst();
+        for (PipeComponent component : components()) {
+            if (typeId.equals(component.typeId())) return Optional.of(component);
+        }
+        return Optional.empty();
     }
 
     public Optional<ItemPort> itemPort(Direction side) {
@@ -597,9 +604,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             PipeAttachment::itemPipePort);
         if (attachmentPort.isPresent()) return attachmentPort;
         if (holder.getPluggable(side).isBlocking()) return Optional.empty();
-        for (PipeComponent component : components()) {
+        for (PipeRuntimeComponent provider : componentsOfType(PipeRuntimeComponent.class)) {
             if (!apiEnvironmentActive || apiEnvironmentInvalidated) break;
-            if (!(component instanceof PipeRuntimeComponent provider)) continue;
             try {
                 Optional<ItemPipePort> provided = Objects.requireNonNull(provider.itemPipePort(side), "pipe port");
                 if (provided.isPresent()) return provided;
@@ -646,9 +652,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             PipeAttachment::fluidPort);
         if (attachmentPort.isPresent()) return attachmentPort;
         if (holder.getPluggable(side).isBlocking()) return Optional.empty();
-        for (PipeComponent component : components()) {
+        for (PipeRuntimeComponent provider : componentsOfType(PipeRuntimeComponent.class)) {
             if (!apiEnvironmentActive || apiEnvironmentInvalidated) break;
-            if (!(component instanceof PipeRuntimeComponent provider)) continue;
             try {
                 Optional<FluidPort> provided = Objects.requireNonNull(provider.fluidPort(side), "pipe port");
                 if (provided.isPresent()) return provided;
@@ -699,9 +704,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             PipeAttachment::mjPort);
         if (attachmentPort.isPresent()) return attachmentPort;
         if (holder.getPluggable(side).isBlocking()) return Optional.empty();
-        for (PipeComponent component : components()) {
+        for (PipeRuntimeComponent provider : componentsOfType(PipeRuntimeComponent.class)) {
             if (!apiEnvironmentActive || apiEnvironmentInvalidated) break;
-            if (!(component instanceof PipeRuntimeComponent provider)) continue;
             try {
                 Optional<MjPort> provided = Objects.requireNonNull(provider.mjPort(side), "pipe port");
                 if (provided.isPresent()) return provided;
@@ -742,9 +746,8 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
             PipeAttachment::externalEnergyPort);
         if (attachmentPort.isPresent()) return attachmentPort;
         if (holder.getPluggable(side).isBlocking()) return Optional.empty();
-        for (PipeComponent component : components()) {
+        for (PipeRuntimeComponent provider : componentsOfType(PipeRuntimeComponent.class)) {
             if (!apiEnvironmentActive || apiEnvironmentInvalidated) break;
-            if (!(component instanceof PipeRuntimeComponent provider)) continue;
             try {
                 Optional<ExternalEnergyPort> provided = Objects.requireNonNull(provider.externalEnergyPort(side), "pipe port");
                 if (provided.isPresent()) return provided;
@@ -889,8 +892,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(mode, "mode");
         PipeActivationResult result = PipeActivationResult.PASS;
         PipeActivationContext context = new PipeActivationContext(this, side, held, actor, mode);
-        for (PipeComponent component : apiComponents) {
-            if (!(component instanceof PipeActivationComponent activation)) continue;
+        for (PipeActivationComponent activation : componentsOfType(PipeActivationComponent.class)) {
             final PipeActivationResult current;
             try { current = Objects.requireNonNull(activation.activate(context), "activation result"); }
             catch (RuntimeException exception) {
@@ -910,14 +912,13 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(mode, "mode");
         if (stack.isEmpty()) return false;
         ItemAdmissionContext context = null;
-        for (PipeComponent component : apiComponents) {
-            if (!(component instanceof ItemAdmissionComponent admission)) continue;
+        for (ItemAdmissionComponent admission : componentsOfType(ItemAdmissionComponent.class)) {
             try {
                 if (context == null) context = new ItemAdmissionContext(
                     buildcraft.transport.api2.ReadOnlyPipeView.of(this), input, stack, mode);
                 if (!admission.accepts(context)) return false;
             } catch (RuntimeException failure) {
-                BCLog.logger.warn("Pipe admission component {} failed at {}", component.typeId(), position(), failure);
+                BCLog.logger.warn("Pipe admission component {} failed at {}", admission.typeId(), position(), failure);
                 return false;
             }
         }
@@ -928,10 +929,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(candidates, "candidates");
-        List<ItemRouteComponent> routers = apiComponents.stream()
-            .filter(ItemRouteComponent.class::isInstance)
-            .map(ItemRouteComponent.class::cast)
-            .toList();
+        List<ItemRouteComponent> routers = componentsOfType(ItemRouteComponent.class);
         if (routers.isEmpty() || candidates.isEmpty()) return candidates;
 
         LinkedHashMap<Direction, Long> weights = new LinkedHashMap<>();
@@ -965,10 +963,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(inputs, "inputs");
         Objects.requireNonNull(volume, "volume");
         Objects.requireNonNull(candidates, "candidates");
-        List<FluidRouteComponent> routers = apiComponents.stream()
-            .filter(FluidRouteComponent.class::isInstance)
-            .map(FluidRouteComponent.class::cast)
-            .toList();
+        List<FluidRouteComponent> routers = componentsOfType(FluidRouteComponent.class);
         if (candidates.isEmpty()) return List.of();
 
         LinkedHashMap<Direction, Long> weights = initialRouteWeights(candidates);
@@ -989,8 +984,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(amount, "amount");
         Objects.requireNonNull(candidates, "candidates");
         LinkedHashMap<Direction, Long> weights = initialRouteWeights(candidates);
-        for (PipeComponent component : apiComponents) {
-            if (!(component instanceof MjRouteComponent router)) continue;
+        for (MjRouteComponent router : componentsOfType(MjRouteComponent.class)) {
             Set<Direction> active = activeDirections(weights);
             if (active.isEmpty()) break;
             try {
@@ -1007,8 +1001,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         Objects.requireNonNull(candidates, "candidates");
         if (amount < 0) throw new IllegalArgumentException("amount must be non-negative");
         LinkedHashMap<Direction, Long> weights = initialRouteWeights(candidates);
-        for (PipeComponent component : apiComponents) {
-            if (!(component instanceof ExternalEnergyRouteComponent router)) continue;
+        for (ExternalEnergyRouteComponent router : componentsOfType(ExternalEnergyRouteComponent.class)) {
             Set<Direction> active = activeDirections(weights);
             if (active.isEmpty()) break;
             try {
@@ -1044,8 +1037,7 @@ public final class Pipe implements IPipe, IDebuggable, PipeExecutionContext {
         PipeConnectionContext context = new PipeConnectionContext(holder.getPipeWorld(), this, side, neighbourState);
         PipeConnectionDecision result = PipeEndpointRuntime.attachmentDecision(holder.getPluggable(side), context);
         if (result == PipeConnectionDecision.DENY) return result;
-        for (PipeComponent component : apiComponents) {
-            if (!(component instanceof PipeConnectionComponent connection)) continue;
+        for (PipeConnectionComponent connection : componentsOfType(PipeConnectionComponent.class)) {
             PipeConnectionDecision current;
             try {
                 current = Objects.requireNonNull(connection.connection(context), "connection decision");

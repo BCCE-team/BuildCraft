@@ -51,6 +51,7 @@ public final class PipeComponentRuntime {
     private final boolean client;
     private final RuntimeExtensions<PipeComponent, Object> server;
     private final List<PipeComponent> components;
+    private final PipeComponentIndex componentIndex;
     private final Map<ResourceLocation, Channel<?>> channels = new LinkedHashMap<>();
     private final Set<ResourceLocation> requested = new LinkedHashSet<>();
     private byte[] unreadableState;
@@ -187,6 +188,7 @@ public final class PipeComponentRuntime {
             }
         }
         components = List.copyOf(created);
+        componentIndex = PipeComponentIndex.of(components);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -217,6 +219,10 @@ public final class PipeComponentRuntime {
     }
 
     public List<PipeComponent> components() { return components; }
+
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) {
+        return componentIndex.ofType(type);
+    }
 
     /**
      * Whether this instance is a client replica. Client copies cannot provide
@@ -252,8 +258,7 @@ public final class PipeComponentRuntime {
 
     public void addDrops(List<ItemStack> drops, int fortune) {
         if (client) return;
-        for (PipeComponent component : components) {
-            if (!(component instanceof PipeComponentLifecycle lifecycle)) continue;
+        for (PipeComponentLifecycle lifecycle : componentsOfType(PipeComponentLifecycle.class)) {
             List<ItemStack> additions = new ArrayList<>();
             try {
                 lifecycle.addDrops(additions, fortune);
@@ -265,8 +270,7 @@ public final class PipeComponentRuntime {
     }
 
     private void notifyComponents(String operation, Consumer<PipeComponentLifecycle> callback) {
-        for (PipeComponent component : components) {
-            if (!(component instanceof PipeComponentLifecycle lifecycle)) continue;
+        for (PipeComponentLifecycle lifecycle : componentsOfType(PipeComponentLifecycle.class)) {
             try { callback.accept(lifecycle); }
             catch (RuntimeException ex) { report("Pipe component " + operation + " failed", ex); }
         }
@@ -282,16 +286,15 @@ public final class PipeComponentRuntime {
     public void tick() {
         if (client) {
             if (clientInvalidated) return;
-            for (PipeComponent component : components) {
-                if (component instanceof PipeRuntimeComponent) continue; // Server-authoritative custom flows.
-                if (component instanceof PipeTickComponent ticking) {
-                    try { ticking.tick(pipe); }
-                    catch (RuntimeException ex) { report("Client component tick failed", ex); }
-                }
+            for (PipeTickComponent ticking : componentsOfType(PipeTickComponent.class)) {
+                if (ticking instanceof PipeRuntimeComponent) continue; // Server-authoritative custom flows.
+                try { ticking.tick(pipe); }
+                catch (RuntimeException ex) { report("Client component tick failed", ex); }
             }
         } else {
             onLoad();
-            if (server.phase() == RuntimeExtensions.Phase.ACTIVE) {
+            if (server.phase() == RuntimeExtensions.Phase.ACTIVE
+                    && !componentsOfType(PipeTickComponent.class).isEmpty()) {
                 server.tick();
             }
         }
@@ -299,8 +302,7 @@ public final class PipeComponentRuntime {
 
     public void postAttachmentTick() {
         if (client || removed || server.phase() != RuntimeExtensions.Phase.ACTIVE) return;
-        for (PipeComponent component : components) {
-            if (!(component instanceof PipeRuntimeComponent hook)) continue;
+        for (PipeRuntimeComponent hook : componentsOfType(PipeRuntimeComponent.class)) {
             long previous = activeCallback;
             activeCallback = ++callbackSerial;
             try { hook.postAttachmentTick(pipe); }
@@ -321,10 +323,8 @@ public final class PipeComponentRuntime {
         if (client) {
             if (clientInvalidated) return;
             clientInvalidated = true;
-            for (PipeComponent component : components) {
-                if (component instanceof PipeComponentLifecycle lifecycle) {
-                    try { lifecycle.invalidated(); } catch (RuntimeException ex) { report("Component invalidation failed", ex); }
-                }
+            for (PipeComponentLifecycle lifecycle : componentsOfType(PipeComponentLifecycle.class)) {
+                try { lifecycle.invalidated(); } catch (RuntimeException ex) { report("Component invalidation failed", ex); }
             }
         } else {
             server.invalidate();

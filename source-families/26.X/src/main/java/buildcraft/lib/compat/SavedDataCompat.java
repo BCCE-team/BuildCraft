@@ -5,6 +5,11 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import buildcraft.lib.internal.debug.BCLog;
 
@@ -17,16 +22,23 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /** 26.1 compatibility for SavedData's move from flat string ids to namespaced ids. */
 public final class SavedDataCompat {
+    // Do not retain unloaded dimensions. The values contain only data identifiers and legacy names.
+    private static final Map<ServerLevel, Map<Identifier, Set<String>>> CHECKED = new WeakHashMap<>();
+
     private SavedDataCompat() {}
 
     /**
      * Moves an existing pre-26.1 {@code data/<legacyName>.dat} file to the location
      * selected by the 26.1 {@link SavedDataType} id. Existing new-format data wins.
      */
-    public static void migrateLegacyFlatFile(ServerLevel level, SavedDataType<?> type, String legacyName) {
+    public static synchronized void migrateLegacyFlatFile(ServerLevel level, SavedDataType<?> type, String legacyName) {
+        Identifier id = type.id();
+        // The data storage itself loads this id only once. An unsuccessful migration is logged once;
+        // a restart can retry without repeatedly hitting the filesystem from machine ticks.
+        if (!CHECKED.computeIfAbsent(level, ignored -> new HashMap<>())
+                .computeIfAbsent(id, ignored -> new HashSet<>()).add(legacyName)) return;
         Path dataRoot = dimensionRoot(level).resolve("data");
         Path legacy = dataRoot.resolve(legacyName + ".dat");
-        Identifier id = type.id();
         Path current = dataRoot.resolve(id.getNamespace()).resolve(id.getPath() + ".dat");
 
         if (!Files.isRegularFile(legacy) || Files.exists(current)) return;

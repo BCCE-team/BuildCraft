@@ -532,12 +532,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                 if (!routingChecked) {
                     // Do not inspect API components when there is no energy to route.
                     routingChecked = true;
-                    for (var component : runtimePipe.components()) {
-                        if (component instanceof buildcraft.api.v2.pipe.MjRouteComponent) {
-                            customRouting = true;
-                            break;
-                        }
-                    }
+                    customRouting = !runtimePipe.componentsOfType(buildcraft.api.v2.pipe.MjRouteComponent.class).isEmpty();
                 }
                 Map<Direction, Long> routeWeights = null;
                 if (customRouting) {

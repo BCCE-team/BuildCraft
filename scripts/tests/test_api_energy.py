@@ -302,6 +302,9 @@ import buildcraft.api.v2.pipe.*; import buildcraft.transport.internal.pipe.*;
 public class Pipe implements IPipe,PipeView {
  private final List<PipeComponent> components=new ArrayList<>();
  public List<PipeComponent> components(){return components;}
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) {
+        return components().stream().filter(type::isInstance).map(type::cast).toList();
+    }
  public Object position(){return "test-position";}
  public Holder getHolder(){return new Holder();}
  public static class Holder { public Level world=new Level(); public Level getPipeWorld(){return world;} }

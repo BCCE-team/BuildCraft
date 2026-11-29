@@ -161,6 +161,9 @@ public class Pipe implements PipeView {
     public Pipe(Level level) { holder=new Holder(level); }
     public Holder getHolder() { return holder; }
     public List<PipeComponent> components() { return listeners; }
+    public <T extends PipeComponent> List<T> componentsOfType(Class<T> type) {
+        return components().stream().filter(type::isInstance).map(type::cast).toList();
+    }
     public void markChanged() { dirty++; }
     public BlockPos position() { return new BlockPos(0,0,0); }
     public record Holder(Level world) {
