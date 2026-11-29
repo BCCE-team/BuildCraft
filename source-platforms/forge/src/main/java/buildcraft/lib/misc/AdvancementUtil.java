@@ -25,12 +25,16 @@ public class AdvancementUtil {
     private static final Set<ResourceLocation> UNKNOWN_ADVANCEMENTS = new HashSet<>();
 
     public static void unlockAdvancement(Player player, ResourceLocation advancementName) {
+        awardAdvancement(player, advancementName, false);
+    }
+
+    private static boolean awardAdvancement(Player player, ResourceLocation advancementName, boolean verifyCompletion) {
         if (player instanceof ServerPlayer) {
             ServerPlayer playerMP = (ServerPlayer) player;
             ServerAdvancementManager advancementManager = playerMP.getServer().getAdvancements();
             if (advancementManager == null) {
                 // Because this *can* happen
-                return;
+                return false;
             }
             Advancement advancement = advancementManager.getAdvancement(advancementName);
             if (advancement != null) {
@@ -40,10 +44,12 @@ public class AdvancementUtil {
                 // (So this just harmlessly removes it)
                 tracker.setPlayer(playerMP);
                 tracker.award(advancement, "code_trigger");
+                return !verifyCompletion || tracker.getOrStartProgress(advancement).isDone();
             } else if (UNKNOWN_ADVANCEMENTS.add(advancementName)) {
                 BCLog.logger.warn("[lib.advancement] Attempted to trigger undefined advancement: " + advancementName);
             }
         }
+        return false;
     }
 
     public static boolean unlockAdvancement(UUID player, ResourceLocation advancementName) {
@@ -53,5 +59,13 @@ public class AdvancementUtil {
             return true;
         }
         return false;
+    }
+
+    /** True only when the connected player has completed the advancement. */
+    public static boolean tryUnlockAdvancement(UUID player, ResourceLocation advancementName) {
+        var server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || player == null) return false;
+        ServerPlayer connected = server.getPlayerList().getPlayer(player);
+        return connected != null && connected.connection != null && awardAdvancement(connected, advancementName, true);
     }
 }

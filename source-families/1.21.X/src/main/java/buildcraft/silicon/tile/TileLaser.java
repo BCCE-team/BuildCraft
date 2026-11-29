@@ -33,6 +33,7 @@ import buildcraft.lib.misc.LocaleUtil;
 import buildcraft.lib.misc.MessageUtil;
 import buildcraft.lib.misc.NBTUtilBC;
 import buildcraft.lib.misc.VolumeUtil;
+import buildcraft.lib.misc.PositionUtil;
 import buildcraft.lib.misc.data.AverageLong;
 import buildcraft.lib.misc.data.Box;
 import buildcraft.lib.internal.mj.MjBatteryReceiver;
@@ -66,6 +67,9 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
     private BlockPos targetPos;
     public Vec3 laserPos;
     private boolean levelHasUpdated = true;
+    private static final long MIN_RESCAN_INTERVAL = 10L;
+    private long lastScanTime = Long.MIN_VALUE;
+    private Direction lastScanSide;
 
     private final AverageLong avgPower = new AverageLong(100);
     private long averageClient;
@@ -99,6 +103,12 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
         return false;
     }
 
+    private boolean shouldRescan(long now, Direction side) {
+        return lastScanTime == Long.MIN_VALUE || now < lastScanTime || side != lastScanSide
+            || (levelHasUpdated && now - lastScanTime >= MIN_RESCAN_INTERVAL)
+            || (now + worldPosition.asLong()) % 100L == 0L;
+    }
+
     private void findPossibleTargets() {
         targetPositions.clear();
         BlockState state = level.getBlockState(worldPosition);
@@ -106,12 +116,14 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
             return;
         }
         Direction face = state.getValue(BuildCraftProperties.BLOCK_FACING_6);
+        Direction side = face.getOpposite();
+        var targets = laserTargets();
 
         VolumeUtil.iterateCone(level, worldPosition, face, TARGETING_RANGE, true, (w, s, p, visible) -> {
             if (!visible) {
                 return;
             }
-            if (laserTargets().target(level, p, laserTargetSide()).isPresent()) {
+            if (targets.target(level, p, side).isPresent()) {
                 targetPositions.add(p);
             }
         });
@@ -150,8 +162,16 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
             .transferred().microMj() > 0;
     }
 
+    private boolean isTargetPathClear(BlockPos position) {
+        // Use the same intermediate cells as VolumeUtil; exclude the laser itself.
+        for (BlockPos cell : PositionUtil.getAllOnPath(position, worldPosition)) {
+            if (!cell.equals(worldPosition) && (!level.isLoaded(cell) || !level.isEmptyBlock(cell))) return false;
+        }
+        return level.isLoaded(position);
+    }
+
     private LaserTarget getTarget(BlockPos position) {
-        if (position == null) return null;
+        if (position == null || (levelHasUpdated && !isTargetPathClear(position))) return null;
         return laserTargets().target(level, position, laserTargetSide()).orElse(null);
     }
 
@@ -195,6 +215,7 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
             targetPositions.clear();
             lastSentBeamActive = false;
             levelHasUpdated = true;
+            lastScanTime = Long.MIN_VALUE;
             if (!level.isClientSide && changed) {
                 sendNetworkUpdate(NET_RENDER_DATA);
                 markChunkDirty();
@@ -216,16 +237,23 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
         BlockPos previousTargetPos = targetPos;
         // Chunk loads need not emit block-change game events. Rediscover targets periodically,
         // staggered by laser position to avoid synchronised rescans across large builds.
-        if (levelHasUpdated || (level.getGameTime() + worldPosition.asLong()) % 100L == 0L) {
-            findPossibleTargets();
+        long gameTime = level.getGameTime();
+        Direction side = laserTargetSide();
+        if (shouldRescan(gameTime, side)) {
+            // Consume pending events before invoking addon providers; callbacks may mark us dirty again.
             levelHasUpdated = false;
+            lastScanTime = gameTime;
+            lastScanSide = side;
+            findPossibleTargets();
+            // A previously selected target can disappear from the visible cone without being removed.
+            if (targetPos != null && !targetPositions.contains(targetPos)) targetPos = null;
         }
 
         if (!isPowerNeededAt(targetPos)) {
             targetPos = null;
         }
 
-        if (serverTargetMoveInterval.markTimeIfDelay(level) || !isPowerNeededAt(targetPos)) {
+        if (serverTargetMoveInterval.markTimeIfDelay(level) || targetPos == null) {
             randomlyChooseTargetPos();
         }
 
@@ -299,6 +327,8 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
         CompoundTag nbt = bcData.tag();
         HolderLookup.Provider registries = bcData.registries();
         super.readData(bcData);
+        lastScanTime = Long.MIN_VALUE;
+        levelHasUpdated = true;
         // The persisted key "mj_battery" is accepted as a legacy battery alias.
         if (bcData.has("mj_battery")) {
             nbt.put("battery", nbt.get("mj_battery"));

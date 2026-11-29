@@ -36,13 +36,21 @@ public class AdvancementUtil {
 //? } else {
     public static void unlockAdvancement(Player player, ResourceLocation advancementName) {
 //?}
+        awardAdvancement(player, advancementName, false);
+    }
+
+//? if mc_26_x {
+    private static boolean awardAdvancement(Player player, Identifier advancementName, boolean verifyCompletion) {
+//? } else {
+    private static boolean awardAdvancement(Player player, ResourceLocation advancementName, boolean verifyCompletion) {
+//?}
         if (!(player instanceof ServerPlayer requestedPlayer)) {
-            return;
+            return false;
         }
 
         ServerPlayer playerMP = resolveConnectedPlayer(requestedPlayer);
         if (playerMP == null) {
-            return;
+            return false;
         }
 
 //? if mc_26_x {
@@ -52,7 +60,7 @@ public class AdvancementUtil {
 //?}
         if (advancementManager == null) {
             // Because this *can* happen
-            return;
+            return false;
         }
         AdvancementHolder advancement = advancementManager.get(advancementName);
         if (advancement != null) {
@@ -62,9 +70,11 @@ public class AdvancementUtil {
             PlayerAdvancements tracker = playerMP.getAdvancements();
             tracker.setPlayer(playerMP);
             tracker.award(advancement, "code_trigger");
+            return !verifyCompletion || tracker.getOrStartProgress(advancement).isDone();
         } else if (UNKNOWN_ADVANCEMENTS.add(advancementName)) {
             BCLog.logger.warn("[lib.advancement] Attempted to trigger undefined advancement: " + advancementName);
         }
+        return false;
     }
 
     private static ServerPlayer resolveConnectedPlayer(ServerPlayer requestedPlayer) {
@@ -97,5 +107,17 @@ public class AdvancementUtil {
             return true;
         }
         return false;
+    }
+
+    /** True only when the connected player has completed the advancement. */
+//? if mc_26_x {
+    public static boolean tryUnlockAdvancement(UUID player, Identifier advancementName) {
+//? } else {
+    public static boolean tryUnlockAdvancement(UUID player, ResourceLocation advancementName) {
+//?}
+        var server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || player == null) return false;
+        ServerPlayer connected = server.getPlayerList().getPlayer(player);
+        return connected != null && connected.connection != null && awardAdvancement(connected, advancementName, true);
     }
 }

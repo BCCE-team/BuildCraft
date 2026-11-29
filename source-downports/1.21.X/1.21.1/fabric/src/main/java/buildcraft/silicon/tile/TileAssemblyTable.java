@@ -113,6 +113,10 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
     private static final ResourceLocation ADVANCEMENT = ResourceLocation.parse("buildcraftsilicon:precision_crafting");
 
     protected boolean isDirty = true;
+    private static final long STATE_RECHECK_INTERVAL = 20L;
+    private boolean statesDirty = true;
+    private boolean hasDynamicRecipes;
+    private com.mojang.authlib.GameProfile advancementAwardedFor;
     private long lastApiRecipeGeneration = -1;
     private long lastBlacklistGeneration = -1;
     /** Last advertised work target; progress packets are rate-limited while the recipe is unchanged. */
@@ -134,7 +138,10 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
 
     public TileAssemblyTable(BlockPos pos, BlockState state) {
         super(BCSiliconBlocks.ASSEMBLY_TABLE_TILE.get(), pos, state);
-        inv.setCallback((a,b,c,d) -> isDirty = true);
+        inv.setCallback((a,b,c,d) -> {
+            isDirty = true;
+            statesDirty = true;
+        });
     }
 
     @Override
@@ -149,6 +156,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         Object manager = level.getRecipeManager();
         Object recipeMap = manager;
         if (lastVanillaRecipeManager != manager || lastVanillaRecipeMap != recipeMap) {
+            advancementAwardedFor = null; // A reload can replace the advancement definition.
             lastVanillaRecipeManager = manager;
             lastVanillaRecipeMap = recipeMap;
             changed |= recipesStates.entrySet().removeIf(entry ->
@@ -171,6 +179,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
                 entry.getKey().recipe instanceof ApiAssemblyRecipeAdapter adapter && !adapter.registered());
         }
         if (isDirty) {
+            statesDirty = true;
             int previousSize = recipesStates.size();
             for (RecipeHolder<AssemblyRecipeBasic> holder : level.getRecipeManager().getAllRecipesFor(BCSiliconRecipes.ASSEMBLY_TYPE.get())) {
                 ResourceLocation recipeId = holder.id();
@@ -213,6 +222,12 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
             isDirty = false;
         }
 
+        boolean checkAll = statesDirty || changed
+            || (level.getGameTime() + worldPosition.asLong()) % STATE_RECHECK_INTERVAL == 0L;
+        if (!checkAll && !hasDynamicRecipes) return;
+        // Clear before callbacks so changes made during a recipe check survive to the next tick.
+        statesDirty = false;
+        hasDynamicRecipes = false;
         boolean findActive = false;
         for (Iterator<Map.Entry<AssemblyInstruction, EnumAssemblyRecipeState>> iterator = recipesStates.entrySet().iterator(); iterator.hasNext();) {
             Map.Entry<AssemblyInstruction, EnumAssemblyRecipeState> entry = iterator.next();
@@ -226,7 +241,11 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
                 changed = true;
                 continue;
             }
-            boolean enough = canConsume(instruction, true);
+            boolean dynamic = instruction.recipe instanceof ApiAssemblyRecipeAdapter;
+            hasDynamicRecipes |= dynamic;
+            // Addon recipes may consult changing external state; never cache their match results.
+            boolean enough = checkAll || dynamic ? canConsume(instruction, true)
+                : state != EnumAssemblyRecipeState.SAVED;
             if (state == EnumAssemblyRecipeState.POSSIBLE) {
                 if (!enough) {
                     iterator.remove();
@@ -271,10 +290,14 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
     }
 
     private AssemblyInstruction getActiveRecipe() {
-        return recipesStates.entrySet().stream().filter(entry -> entry.getValue() == EnumAssemblyRecipeState.SAVED_ENOUGH_ACTIVE).map(Map.Entry::getKey).findFirst().orElse(null);
+        for (Map.Entry<AssemblyInstruction, EnumAssemblyRecipeState> entry : recipesStates.entrySet()) {
+            if (entry.getValue() == EnumAssemblyRecipeState.SAVED_ENOUGH_ACTIVE) return entry.getKey();
+        }
+        return null;
     }
 
     private void activateNextRecipe() {
+        statesDirty = true;
         List<Map.Entry<AssemblyInstruction, EnumAssemblyRecipeState>> available = new ArrayList<>();
         for (Map.Entry<AssemblyInstruction, EnumAssemblyRecipeState> entry : recipesStates.entrySet()) {
             if (entry.getValue() == EnumAssemblyRecipeState.SAVED_ENOUGH
@@ -307,6 +330,15 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
             : instruction.recipe.getRequiredMicroJoulesFor(instruction.output);
     }
 
+    private void awardPrecisionCrafting() {
+        com.mojang.authlib.GameProfile owner = getOwner();
+        if (owner == advancementAwardedFor) return;
+        // Only latch a successful award (or an already completed advancement). Offline owners retry.
+        if (AdvancementUtil.tryUnlockAdvancement(owner.getId(), ADVANCEMENT)) {
+            advancementAwardedFor = owner;
+        }
+    }
+
     @Override
     public void update() {
         // Keep stored energy and inputs intact while the GUI remains usable.
@@ -325,7 +357,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         long target = getTarget();
         boolean completed = false;
         if (target > 0) {
-            AdvancementUtil.unlockAdvancement(getOwner().getId(), ADVANCEMENT);
+            awardPrecisionCrafting();
             if (power >= target) {
                 AssemblyInstruction instruction = getActiveRecipe();
                 if (instruction != null && canConsume(instruction, false)) {
@@ -369,6 +401,9 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         HolderLookup.Provider registries = bcData.registries();
         super.readData(bcData);
         recipesStates.clear();
+        statesDirty = true;
+        isDirty = true;
+        advancementAwardedFor = null;
         pendingRecipeStates.clear();
         ListTag recipesStatesTag = nbt.getList("recipes_states", Tag.TAG_COMPOUND);
         for (int i = 0; i < recipesStatesTag.size(); i++) {
@@ -396,6 +431,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
                 : lookupServerRecipe(pending.recipeName(), pending.output());
             if (instruction != null) {
                 recipesStates.put(instruction, pending.state());
+                statesDirty = true;
             }
         }
         pendingRecipeStates.clear();
@@ -456,6 +492,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
             if (knownOutput && stateIndex >= 0 && stateIndex < EnumAssemblyRecipeState.values().length
                 && recipesStates.containsKey(recipe)) {
                 recipesStates.put(recipe, EnumAssemblyRecipeState.values()[stateIndex]);
+                statesDirty = true;
                 // Echo the authoritative state immediately instead of waiting for a later laser-table tick.
                 sendNetworkGuiUpdate(NET_GUI_DATA);
             }

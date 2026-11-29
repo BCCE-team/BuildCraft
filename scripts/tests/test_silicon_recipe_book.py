@@ -126,7 +126,7 @@ class SiliconRecipeBookSweep(unittest.TestCase):
         for target in self.roots:
             laser = self.java(target, "buildcraft/silicon/tile/TileLaser.java")
             base = self.java(target, "buildcraft/silicon/tile/TileLaserTableBase.java")
-            self.assertIn("laserTargets().target(level, p, laserTargetSide()).isPresent()", laser, target)
+            self.assertIn("targets.target(level, p, side).isPresent()", laser, target)
             self.assertIn("insert(MjAmount.ofMicro(getMaxPowerPerTick()), OperationMode.SIMULATE)", laser, target)
             self.assertIn("targetsNeedingPower.add(position)", laser, target)
             self.assertIn("level != null && level.isClientSide", base, target)
