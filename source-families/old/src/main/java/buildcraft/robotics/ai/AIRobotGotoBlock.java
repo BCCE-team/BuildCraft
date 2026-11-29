@@ -44,6 +44,9 @@ public class AIRobotGotoBlock extends AIRobotGoto {
     private boolean stationReturn;
     private int returnStationX, returnStationY, returnStationZ;
     private RobotStationPathPlanner stationPlanner;
+    private WorkPathSearch workPathSearch;
+    private static final int WORK_NODES_PER_TICK = 1024;
+    private static final Direction[] DIRECTIONS = Direction.values();
 
     public AIRobotGotoBlock(EntityRobotBase robot) {
         super(robot);
@@ -94,7 +97,7 @@ public class AIRobotGotoBlock extends AIRobotGoto {
     @Override
     public int getEnergyCost() {
         // Deliberation is not travel: no battery cost before a route is ready.
-        return stationReturn && path == null ? 0 : super.getEnergyCost();
+        return path == null ? 0 : super.getEnergyCost();
     }
 
     @Override
@@ -138,7 +141,7 @@ public class AIRobotGotoBlock extends AIRobotGoto {
                     "visited=%d waypoints=%d", stationPlanner.exploredNodes(), path.size());
                 stationPlanner = null;
             } else {
-                path = findPath();
+                if (!advanceWorkPath()) return;
             }
             if (path == null || path.isEmpty()) {
                 setSuccess(false);
@@ -229,58 +232,88 @@ public class AIRobotGotoBlock extends AIRobotGoto {
 
     private long nextRepathTick;
 
-    private LinkedList<BlockIndex> findPath() {
+    /** Resume the original path search instead of doing thousands of block reads in one tick. */
+    private boolean advanceWorkPath() {
+        robot.setDeltaMovement(Vec3.ZERO);
         BlockPos start = robot.blockPosition();
         BlockPos target = new BlockPos(finalX, finalY, finalZ);
         if (start.equals(target)) {
-            LinkedList<BlockIndex> single = new LinkedList<>();
-            single.add(new BlockIndex(target));
-            return single;
+            workPathSearch = null;
+            path = new LinkedList<>();
+            path.add(new BlockIndex(target));
+            return true;
         }
-
         Level level = robotLevel();
-        if (!isSoft(level, target)) return null;
-
-        LinkedList<BlockIndex> direct = directFallback(start, target, level);
-        if (direct != null) return direct;
-        return findAStarPath(start, target, level);
+        if (!isSoft(level, target)) { workPathSearch = null; return true; }
+        if (workPathSearch == null || !workPathSearch.start.equals(start)) {
+            int hardLimit = maxDistance > 0 ? Math.max(1, (int) Math.ceil(maxDistance)) : 256;
+            workPathSearch = new WorkPathSearch(start, target, hardLimit);
+        }
+        if (!workPathSearch.advance(level, WORK_NODES_PER_TICK)) return false;
+        path = workPathSearch.result;
+        workPathSearch = null;
+        return true;
     }
 
-    private LinkedList<BlockIndex> findAStarPath(BlockPos start, BlockPos target, Level level) {
-        int hardLimit = maxDistance > 0 ? Math.max(1, (int) Math.ceil(maxDistance)) : 256;
-        int maxVisited = (int) Math.min(8192L, Math.max(512L, (long) hardLimit * 8L));
-        PriorityQueue<PathNode> open = new PriorityQueue<>((a, b) -> {
-            int score = Double.compare(a.score(), b.score());
-            return score != 0 ? score : Long.compare(a.sequence(), b.sequence());
-        });
-        Map<BlockPos, BlockPos> parent = new HashMap<>();
-        Map<BlockPos, Integer> bestCost = new HashMap<>();
-        Set<BlockPos> closed = new HashSet<>();
-        long sequence = 0;
+    private static final class WorkPathSearch {
+        final BlockPos start, target;
+        final long hardLimitSqr;
+        final int maxVisited;
+        PriorityQueue<PathNode> open;
+        Map<BlockPos, BlockPos> parent;
+        Map<BlockPos, Integer> bestCost;
+        Set<BlockPos> closed;
+        RobotStationPathPlanner.AxisProbe direct;
+        LinkedList<BlockIndex> result;
+        long sequence;
 
-        bestCost.put(start, 0);
-        open.add(new PathNode(start, heuristic(start, target), sequence++));
+        WorkPathSearch(BlockPos start, BlockPos target, int hardLimit) {
+            this.start = start.immutable();
+            this.target = target.immutable();
+            hardLimitSqr = (long) hardLimit * hardLimit;
+            maxVisited = (int) Math.min(8192L, Math.max(512L, (long) hardLimit * 8L));
+            direct = new RobotStationPathPlanner.AxisProbe(start, target);
+        }
 
-        while (!open.isEmpty() && closed.size() < maxVisited) {
-            PathNode node = open.poll();
-            BlockPos current = node.pos();
-            if (!closed.add(current)) continue;
-            if (current.equals(target)) return reconstruct(start, target, parent);
-            int currentCost = bestCost.getOrDefault(current, Integer.MAX_VALUE);
-            for (Direction dir : Direction.values()) {
-                BlockPos next = current.relative(dir);
-                if (closed.contains(next)) continue;
-                if (distanceSqr(next, start) > (long) hardLimit * hardLimit) continue;
-                if (!isSoft(level, next)) continue;
+        boolean advance(Level level, int budget) {
+            if (direct != null) {
+                budget = direct.advance(level, budget);
+                if (!direct.done) return false;
+                result = direct.path;
+                direct = null;
+                if (result != null) return true;
+            }
+            // The common open-air route does not need any A* collections.
+            if (budget <= 0) return false;
+            if (open == null) {
+                open = new PriorityQueue<>((a, b) -> {
+                    int score = Double.compare(a.score(), b.score());
+                    return score != 0 ? score : Long.compare(a.sequence(), b.sequence());
+                });
+                parent = new HashMap<>();
+                bestCost = new HashMap<>();
+                closed = new HashSet<>();
+                bestCost.put(start, 0);
+                open.add(new PathNode(start, heuristic(start, target), sequence++));
+            }
+            while (budget-- > 0 && !open.isEmpty() && closed.size() < maxVisited) {
+                PathNode node = open.poll();
+                BlockPos current = node.pos();
+                if (!closed.add(current)) continue;
+                if (current.equals(target)) { result = reconstruct(start, target, parent); return true; }
+                int currentCost = bestCost.getOrDefault(current, Integer.MAX_VALUE);
                 int newCost = currentCost + 1;
-                if (newCost < bestCost.getOrDefault(next, Integer.MAX_VALUE)) {
+                for (Direction dir : DIRECTIONS) {
+                    BlockPos next = current.relative(dir);
+                    if (closed.contains(next) || distanceSqr(next, start) > hardLimitSqr) continue;
+                    if (newCost >= bestCost.getOrDefault(next, Integer.MAX_VALUE) || !isSoft(level, next)) continue;
                     bestCost.put(next, newCost);
                     parent.put(next, current);
                     open.add(new PathNode(next, newCost + heuristic(next, target), sequence++));
                 }
             }
+            return open.isEmpty() || closed.size() >= maxVisited;
         }
-        return null;
     }
 
     private static LinkedList<BlockIndex> reconstruct(BlockPos start, BlockPos target, Map<BlockPos, BlockPos> parent) {
@@ -300,35 +333,6 @@ public class AIRobotGotoBlock extends AIRobotGoto {
         return Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) + Math.abs(a.getZ() - b.getZ());
     }
 
-    private static LinkedList<BlockIndex> directFallback(BlockPos start, BlockPos target, Level level) {
-        int[][] orders = {
-                {0, 1, 2}, {0, 2, 1},
-                {1, 0, 2}, {1, 2, 0},
-                {2, 0, 1}, {2, 1, 0}
-        };
-        for (int[] order : orders) {
-            LinkedList<BlockIndex> out = traceAxisPath(start, target, level, order);
-            if (out != null) return out;
-        }
-        return null;
-    }
-
-    private static LinkedList<BlockIndex> traceAxisPath(BlockPos start, BlockPos target, Level level, int[] order) {
-        LinkedList<BlockIndex> out = new LinkedList<>();
-        int[] current = {start.getX(), start.getY(), start.getZ()};
-        int[] end = {target.getX(), target.getY(), target.getZ()};
-
-        for (int axis : order) {
-            while (current[axis] != end[axis]) {
-                current[axis] += Integer.compare(end[axis], current[axis]);
-                BlockPos pos = new BlockPos(current[0], current[1], current[2]);
-                if (!isSoft(level, pos)) return null;
-                out.add(new BlockIndex(pos));
-            }
-        }
-        return out;
-    }
-
     private record PathNode(BlockPos pos, double score, long sequence) { }
 
     // The old family includes both 1.19.2 (field) and 1.20.1 (method).
@@ -340,6 +344,7 @@ public class AIRobotGotoBlock extends AIRobotGoto {
     public void end() {
         robot.setDeltaMovement(Vec3.ZERO);
         stationPlanner = null;
+        workPathSearch = null;
     }
 
     @Override
@@ -374,6 +379,7 @@ public class AIRobotGotoBlock extends AIRobotGoto {
             returnStationZ = nbt.getInt("returnStationZ");
         }
         stationPlanner = null; // Rebuild the transient search after a reload.
+        workPathSearch = null;
         loadedFromNBT = true;
     }
 }

@@ -552,21 +552,31 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
     // Intentionally empty for a newly placed machine. Robot discovery does not
     // create links; a future binding tool will explicitly add/remove robot IDs.
     private final Set<Long> linkedRobotIds = new LinkedHashSet<>();
+    private List<Long> linkedRobotSnapshot;
+    private buildcraft.robotics.internal.legacy.robots.RobotIdentityLedger snapshotLedger;
+    private long snapshotRevision;
+    private String snapshotDisk;
     private final Map<Long, Long> forceChunkExpiries = new LinkedHashMap<>();
     private final Set<ChunkPos> legacyForcedTicketCleanup = new HashSet<>();
     /** A station is the pair (pipe block, mounted face), not just a position. */
     public record StationKey(BlockPos pos, Direction side) {}
     private final Set<StationKey> linkedStations = new LinkedHashSet<>();
+    private List<StationKey> linkedStationSnapshot;
 
     public List<StationKey> getLinkedStations() {
-        return hasMountedDisk() && linksInThisDimension() ? List.copyOf(linkedStations) : List.of();
+        if (!hasMountedDisk() || !linksInThisDimension()) return List.of();
+        if (linkedStationSnapshot == null) linkedStationSnapshot = List.copyOf(linkedStations);
+        return linkedStationSnapshot;
     }
 
     public boolean linkStation(BlockPos pos, Direction side) {
         if (!isOperational() || !linksInThisDimension()) return false;
         if (pos == null || side == null || linkedStations.size() >= 64) return false;
         boolean added = linkedStations.add(new StationKey(pos.immutable(), side));
-        if (added) saveDisk(false);
+        if (added) {
+            linkedStationSnapshot = null;
+            saveDisk(false);
+        }
         return added;
     }
 
@@ -574,6 +584,7 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
         if (!isOperational() || !linksInThisDimension()) return false;
         boolean removed = linkedStations.remove(new StationKey(pos, side));
         if (removed) {
+            linkedStationSnapshot = null;
             stationNames.remove(new StationKey(pos, side));
             saveDisk(false);
         }
@@ -631,6 +642,9 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
                            long[] knownPositions, long[] forcedIds) {
         linkedRobotIds.clear();
         linkedStations.clear();
+        linkedRobotSnapshot = null;
+        linkedStationSnapshot = null;
+        snapshotLedger = null;
         lastKnownRobotPositions.clear();
         forceLoadedRobotIds.clear();
         forceChunkExpiries.clear();
@@ -808,7 +822,17 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
         var registry = controllerRegistry();
         if (registry == null) return List.of();
         var identities = registry.robotIdentities();
-        return linkedRobotIds.stream().filter(id -> identities.controls(id, diskIdentity)).toList();
+        long revision = identities.controllerRevision();
+        if (linkedRobotSnapshot == null || snapshotLedger != identities || snapshotRevision != revision
+                || !diskIdentity.equals(snapshotDisk)) {
+            List<Long> linked = new java.util.ArrayList<>();
+            for (long id : linkedRobotIds) if (identities.controls(id, diskIdentity)) linked.add(id);
+            linkedRobotSnapshot = List.copyOf(linked);
+            snapshotLedger = identities;
+            snapshotRevision = revision;
+            snapshotDisk = diskIdentity;
+        }
+        return linkedRobotSnapshot;
     }
 
     public boolean isRobotLinked(long robotId) {
@@ -830,6 +854,7 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
         registry.robotIdentities().assign(robotId, diskIdentity);
         registry.registryMarkDirty();
         linkedRobotIds.add(robotId);
+        linkedRobotSnapshot = null;
         if (location != null) lastKnownRobotPositions.put(robotId, location.immutable());
         workScheduler.onLinkChanged();
         saveDisk(false);
@@ -866,6 +891,7 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
 
     private boolean removeLocalRobotLink(long robotId) {
         if (!linkedRobotIds.remove(robotId)) return false;
+        linkedRobotSnapshot = null;
         robotNames.remove(robotId);
         lastKnownRobotPositions.remove(robotId);
         forceChunkExpiries.remove(robotId);

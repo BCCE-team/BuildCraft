@@ -37,7 +37,9 @@ public final class RobotStationPathPlanner {
         {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
     };
 
+    private static final Direction[] DIRECTIONS = Direction.values();
     private final BlockPos origin;
+    private AxisProbe axisProbe;
     private final List<BlockPos> goals;
     private final Set<BlockPos> goalSet;
     private final PriorityQueue<Node> open = new PriorityQueue<>(
@@ -74,6 +76,7 @@ public final class RobotStationPathPlanner {
             result = Result.FOUND;
             return;
         }
+        if (heuristic(this.origin) <= 4096) axisProbe = new AxisProbe(this.origin, goals.get(0));
         int estimate = heuristic(this.origin);
         costs.put(this.origin, 0);
         open.add(new Node(this.origin, estimate * HEURISTIC_WEIGHT, estimate, sequence++));
@@ -97,23 +100,22 @@ public final class RobotStationPathPlanner {
      */
     public Result advance(Level level, int budget) {
         if (result != Result.SEARCHING) return result;
-        if (visited.isEmpty()) {
-            for (BlockPos goal : goals) {
-                for (int[] order : AXIS_ORDERS) {
-                    LinkedList<BlockIndex> direct = traceAxisRoute(level, origin, goal, order);
-                    if (direct != null) {
-                        completedPath = direct;
-                        result = Result.FOUND;
-                        return result;
-                    }
-                }
+        if (axisProbe != null) {
+            budget = axisProbe.advance(level, budget);
+            if (!axisProbe.done) return result;
+            if (axisProbe.path != null) {
+                completedPath = axisProbe.path;
+                axisProbe = null;
+                result = Result.FOUND;
+                return result;
             }
+            axisProbe = null;
         }
-        for (int expanded = 0; expanded < budget && !open.isEmpty(); ) {
+        // Count every poll, including duplicate frontier nodes, against the tick budget.
+        while (budget-- > 0 && !open.isEmpty()) {
             Node node = open.poll();
             BlockPos at = node.pos();
             if (!visited.add(at)) continue;
-            expanded++;
             if (goalSet.contains(at)) {
                 completedPath = reconstruct(at);
                 result = Result.FOUND;
@@ -124,16 +126,16 @@ public final class RobotStationPathPlanner {
                 return result;
             }
             int currentCost = costs.getOrDefault(at, Integer.MAX_VALUE);
-            for (Direction side : Direction.values()) {
+            for (Direction side : DIRECTIONS) {
                 BlockPos next = at.relative(side);
                 if (visited.contains(next)) continue;
                 if (!level.isLoaded(next)) {
                     sawUnloadedChunk = true;
                     continue;
                 }
-                if (!isOpen(level, next)) continue;
                 int candidateCost = currentCost + 1;
-                if (candidateCost < costs.getOrDefault(next, Integer.MAX_VALUE)) {
+                if (candidateCost >= costs.getOrDefault(next, Integer.MAX_VALUE)) continue;
+                if (isOpenLoaded(level, next)) {
                     costs.put(next, candidateCost);
                     parents.put(next, at);
                     int estimate = heuristic(next);
@@ -169,29 +171,48 @@ public final class RobotStationPathPlanner {
         return out;
     }
 
-    private static LinkedList<BlockIndex> traceAxisRoute(Level level, BlockPos start,
-                                                         BlockPos goal, int[] order) {
-        LinkedList<BlockIndex> route = new LinkedList<>();
-        int[] point = {start.getX(), start.getY(), start.getZ()};
-        int[] end = {goal.getX(), goal.getY(), goal.getZ()};
-        // A direct-ray probe is only an optimization. Large routes must be
-        // processed incrementally rather than checked millions of cells in one tick.
-        int probeLength = Math.abs(point[0] - end[0]) + Math.abs(point[1] - end[1])
-            + Math.abs(point[2] - end[2]);
-        if (probeLength > 4096) return null;
-        for (int axis : order) {
-            while (point[axis] != end[axis]) {
+    /** Resumable axis probe shared by station and ordinary work navigation. */
+    static final class AxisProbe {
+        private final int[] start, end, point;
+        private int orderIndex, axisIndex;
+        boolean done;
+        LinkedList<BlockIndex> path = new LinkedList<>();
+
+        AxisProbe(BlockPos from, BlockPos to) {
+            start = new int[] {from.getX(), from.getY(), from.getZ()};
+            end = new int[] {to.getX(), to.getY(), to.getZ()};
+            point = start.clone();
+        }
+
+        /** Return the unspent budget. Every tested cell consumes one unit, including a failed cell. */
+        int advance(Level level, int budget) {
+            while (!done && budget > 0) {
+                if (axisIndex == 3) { done = true; break; }
+                int axis = AXIS_ORDERS[orderIndex][axisIndex];
+                if (point[axis] == end[axis]) { axisIndex++; continue; }
                 point[axis] += Integer.compare(end[axis], point[axis]);
                 BlockPos next = new BlockPos(point[0], point[1], point[2]);
-                if (!isOpen(level, next)) return null;
-                route.add(new BlockIndex(next));
+                budget--;
+                if (isOpen(level, next)) {
+                    path.add(new BlockIndex(next));
+                } else if (++orderIndex == AXIS_ORDERS.length) {
+                    path = null;
+                    done = true;
+                } else {
+                    System.arraycopy(start, 0, point, 0, 3);
+                    path = new LinkedList<>();
+                    axisIndex = 0;
+                }
             }
+            return budget;
         }
-        return route;
     }
 
     private static boolean isOpen(Level level, BlockPos position) {
-        if (!level.isLoaded(position)) return false; // Never generate unloaded chunks.
+        return level.isLoaded(position) && isOpenLoaded(level, position);
+    }
+
+    private static boolean isOpenLoaded(Level level, BlockPos position) {
         BlockState state = level.getBlockState(position);
         return state.isAir() || state.getCollisionShape(level, position).isEmpty();
     }

@@ -52,6 +52,7 @@ public class AIRobotSearchNearestBlock extends AIRobot {
     private static final int MAX_FRESH_PROBE_GOALS = 8;
     private static final int MIN_DEFERRED_FOR_PROBE = 8;
     private static final int NODES_PER_TICK = 1_024;
+    private static final Direction[] DIRECTIONS = Direction.values();
 
     public BlockIndex blockFound;
     public LinkedList<BlockIndex> path;
@@ -262,7 +263,7 @@ public class AIRobotSearchNearestBlock extends AIRobot {
             }
             expanded++;
 
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : DIRECTIONS) {
                 BlockPos next = here.relative(direction);
                 if (!insideSearchBounds(level, next) || !level.isLoaded(next)) continue;
                 BlockState state = level.getBlockState(next);
@@ -270,8 +271,7 @@ public class AIRobotSearchNearestBlock extends AIRobot {
                         && (zone == null || zone.contains(center(next)))
                         && (activeSearchTargets == null || activeSearchTargets.contains(next))
                         && filter.matches(level, next)
-                        && (robot.getRegistry() == null
-                                || !robot.getRegistry().isTaken(new ResourceIdBlock(next)))) {
+                        && isUnreserved(next)) {
                     LinkedList<BlockIndex> foundPath = reconstruct(here);
                     if (freshProbeActive && !probeProvesNearest(next, foundPath.size())) {
                         // A previously failed ore may actually be reachable:
@@ -519,6 +519,11 @@ public class AIRobotSearchNearestBlock extends AIRobot {
 
     /** A fast probe can finish early ONLY if the omitted goals cannot have
      * a shorter grid path, even assuming unobstructed Manhattan movement. */
+    private boolean isUnreserved(BlockPos pos) {
+        var registry = robot.getRegistry();
+        return registry == null || !registry.isTaken(new ResourceIdBlock(pos));
+    }
+
     private boolean probeProvesNearest(BlockPos chosen, int pathLength) {
         if (!freshProbeActive) return true;
         for (BlockPos goal : queuedTargets) {

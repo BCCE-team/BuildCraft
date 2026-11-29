@@ -475,6 +475,8 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
     }
 
     private void resolveStations() {
+        if ((linkedStation != null || linkedStationIndex == null)
+                && (dockingStation != null || dockingStationIndex == null)) return;
         IRobotRegistry registry = getRegistry();
         if (registry == null) return;
         if (linkedStation == null && linkedStationIndex != null) {
@@ -486,6 +488,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
     }
 
     private void validateStationReferences() {
+        if (dockingStation == null && linkedStation == null) return;
         IRobotRegistry registry = getRegistry();
 
         DockingStation currentDockingStation = dockingStation;
@@ -569,26 +572,19 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
     }
 
     private boolean isStationGone(DockingStation station) {
-        if (station == null) {
-            return true;
-        }
-        // The registry can temporarily lack an unloaded station. That is not evidence of removal.
-        if (!level.isLoaded(station.index().toBlockPos())) return false;
-
+        if (station == null) return true;
+        BlockPos pos = station.index().toBlockPos();
+        Level robotLevel = level;
+        // Missing unloaded stations are not evidence of removal.
+        if (!robotLevel.isLoaded(pos)) return false;
         IRobotRegistry registry = getRegistry();
-        if (registry != null && registry.getStation(station.index().toBlockPos(), station.side()) != station) {
-            return true;
-        }
-
+        Direction side = station.side();
+        if (registry != null && registry.getStation(pos, side) != station) return true;
         Level stationLevel = station.level();
-        if (stationLevel != null && stationLevel.isLoaded(station.index().toBlockPos())) {
-            if (!station.isInitialized()) {
-                return true;
-            }
-            return registry != null && registry.getStation(station.index().toBlockPos(), station.side()) != station;
-        }
-
-        return false;
+        if (stationLevel == null || (stationLevel != robotLevel && !stationLevel.isLoaded(pos))) return false;
+        if (!station.isInitialized()) return true;
+        // Initialization can replace/remove a station; the second registry check remains necessary.
+        return registry != null && registry.getStation(pos, side) != station;
     }
 
     /**
@@ -863,10 +859,13 @@ public class EntityRobot extends EntityRobotBase implements IEntityAdditionalSpa
     }
 
     private void refreshRobotBoundingBox() {
-        setBoundingBox(new AABB(
-                getX() - ROBOT_HALF_SIZE, getY() - ROBOT_HALF_SIZE, getZ() - ROBOT_HALF_SIZE,
-                getX() + ROBOT_HALF_SIZE, getY() + ROBOT_HALF_SIZE, getZ() + ROBOT_HALF_SIZE
-        ));
+        double x = getX(), y = getY(), z = getZ();
+        double minX = x - ROBOT_HALF_SIZE, minY = y - ROBOT_HALF_SIZE, minZ = z - ROBOT_HALF_SIZE;
+        double maxX = x + ROBOT_HALF_SIZE, maxY = y + ROBOT_HALF_SIZE, maxZ = z + ROBOT_HALF_SIZE;
+        AABB box = getBoundingBox();
+        if (box.minX == minX && box.minY == minY && box.minZ == minZ
+                && box.maxX == maxX && box.maxY == maxY && box.maxZ == maxZ) return;
+        setBoundingBox(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
     }
 
     protected AABB makeBoundingBox() {

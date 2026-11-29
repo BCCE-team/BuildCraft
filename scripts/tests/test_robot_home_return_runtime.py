@@ -221,11 +221,11 @@ import net.minecraft.world.level.block.state.BlockState;
 public class Level {
  public final Set<BlockPos> air=new HashSet<>();
  public final Set<BlockPos> missing=new HashSet<>();
- public long time;
+ public long time; public int blockReads;
  public boolean isLoaded(BlockPos p){return !missing.contains(p);}
  public long getGameTime(){return time;}
  public BlockState getBlockState(BlockPos p){if(!isLoaded(p))throw new AssertionError("Unloaded block access: "+p);
-  return new BlockState(air.contains(p));}
+  blockReads++; return new BlockState(air.contains(p));}
 }'''
 STUBS['net/minecraft/world/level/block/state/BlockState.java'] = '''package net.minecraft.world.level.block.state;
 import net.minecraft.world.level.Level;import net.minecraft.core.BlockPos;
@@ -495,7 +495,40 @@ public class HomeReturnFixture {
   r.docked=null;action.actionActivate(container,new IStatementParameter[0]);
   check(r.gateCommands==2,"Gate cannot command an undocked robot");
  }
+ static void boundedWorkAndAxisProbes(){
+  var robot=new EntityRobotBase(.5,.5,.5);
+  for(int x=0;x<=2050;x++) robot.level.air.add(new BlockPos(x,0,0));
+  var planner=new RobotStationPathPlanner(robot.level,robot.blockPosition(),new BlockPos(2050,-1,0),new BlockPos(2050,0,0));
+  int before=robot.level.blockReads;
+  check(planner.advance(robot.level,16)==RobotStationPathPlanner.Result.SEARCHING,"long direct probe was not deferred");
+  check(robot.level.blockReads-before<=16,"station probe exceeded cell budget");
+  while(planner.result()==RobotStationPathPlanner.Result.SEARCHING){
+   before=robot.level.blockReads; planner.advance(robot.level,1024);
+   check(robot.level.blockReads-before<=1024,"station direct probe exceeded budget");
+  }
+  check(planner.result()==RobotStationPathPlanner.Result.FOUND && planner.path().size()==2050,"direct station path changed");
+  var move=new AIRobotGotoBlock(robot,2050,0,0);move.start();
+  for(int tick=0;tick<2;tick++){
+   before=robot.level.blockReads; move.update();
+   check(!move.isTerminated()&&move.getEnergyCost()==0&&robot.velocity.length()==0,"work probe must wait without movement/energy");
+   check(robot.level.blockReads-before<=1025,"work direct probe exceeded budget");
+  }
+  move.update();check(robot.velocity.length()>0&&!move.isTerminated(),"work direct probe did not resume");
+  var blocked=new EntityRobotBase(.5,.5,.5);
+  for(int x=0;x<=40;x++)for(int z=0;z<=40;z++)blocked.level.air.add(new BlockPos(x,0,z));
+  blocked.level.air.add(new BlockPos(45,0,0)); // target open, but isolated
+  var search=new AIRobotGotoBlock(blocked,45,0,0,1000);search.start();
+  before=blocked.level.blockReads;search.update();
+  check(!search.isTerminated()&&search.getEnergyCost()==0,"unreachable A* ran to completion in one tick");
+  check(blocked.level.blockReads-before<=6*1024+1,"A* exceeded per-tick node envelope");
+  for(int tick=0;tick<12&&!search.isTerminated();tick++){
+   before=blocked.level.blockReads;search.update();
+   check(blocked.level.blockReads-before<=6*1024+1,"resumed A* exceeded budget");
+  }
+  check(search.isTerminated(),"unreachable A* never finished");
+ }
  public static void main(String[] args){
+  boundedWorkAndAxisProbes();
   incrementalFinderUsesLongDetour();gateReturnsWithoutPhasingThroughRock();
   blockedDockFaceNeverCrossesStone();temporaryDockUsesReachablePipeFace();
   failedReturnRecoversAfterTunnelOpens();temporaryStationRetriesAfterTunnelOpens();

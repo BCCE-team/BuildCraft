@@ -89,6 +89,9 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
         private boolean restoredLeasesInitialized;
         private final Map<ResourceId, Long> resources = new HashMap<>();
         private final Map<StationKey, DockingStation> stations = new LinkedHashMap<>();
+        private final Map<ChunkPos, Map<StationKey, DockingStation>> stationsByChunk = new HashMap<>();
+        private Collection<DockingStation> stationSnapshot;
+        private Collection<EntityRobotBase> robotSnapshot;
         private long nextRobotId = 1;
 
         private SimpleRobotRegistry() {
@@ -156,6 +159,7 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
             EntityRobotBase previous = robots.get(robotId);
             if (previous != robot) {
                 robots.put(robotId, robot);
+                robotSnapshot = null;
                 changed = true;
             }
             if (unloadedRobotIds.remove(robotId)) {
@@ -175,7 +179,7 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
                 releaseResources(robot, true, false);
                 unloadedRobotIds.remove(robot.getRobotId());
                 restoredLeaseDeadlines.remove(robot.getRobotId());
-                robots.remove(robot.getRobotId());
+                if (robots.remove(robot.getRobotId()) != null) robotSnapshot = null;
                 registryMarkDirty();
             }
         }
@@ -190,7 +194,7 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
                 // must survive until the same entity's chunk is loaded again.
                 restoredLeaseDeadlines.remove(robot.getRobotId());
                 releaseStations(robot, false, true);
-                robots.remove(robot.getRobotId());
+                if (robots.remove(robot.getRobotId()) != null) robotSnapshot = null;
                 registryMarkDirty();
             }
         }
@@ -202,7 +206,8 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
 
         @Override
         public Collection<EntityRobotBase> getLoadedRobots() {
-            return Collections.unmodifiableList(new ArrayList<>(robots.values()));
+            if (robotSnapshot == null) robotSnapshot = Collections.unmodifiableList(new ArrayList<>(robots.values()));
+            return robotSnapshot;
         }
 
         @Override
@@ -333,7 +338,8 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
             // robot station). Returning a live values view lets that removal invalidate an AI search iterator and
             // produce a ConcurrentModificationException every robot tick. A snapshot keeps one search cycle stable;
             // registry changes are visible to the next cycle.
-            return Collections.unmodifiableList(new ArrayList<>(stations.values()));
+            if (stationSnapshot == null) stationSnapshot = Collections.unmodifiableList(new ArrayList<>(stations.values()));
+            return stationSnapshot;
         }
 
         @Override
@@ -348,7 +354,11 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
 
         private void putStation(DockingStation station) {
             station.setLevel(level);
-            stations.put(new StationKey(new BlockPos(station.x(), station.y(), station.z()), station.side()), station);
+            StationKey key = new StationKey(new BlockPos(station.x(), station.y(), station.z()), station.side());
+            if (stations.put(key, station) != station) {
+                stationsByChunk.computeIfAbsent(stationChunk(station), ignored -> new LinkedHashMap<>()).put(key, station);
+                stationSnapshot = null;
+            }
         }
 
         @Override
@@ -369,7 +379,16 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
             }
 
             resources.entrySet().removeIf(entry -> entry.getKey() instanceof StationResourceId id && id.matches(station));
-            stations.remove(new StationKey(new BlockPos(station.x(), station.y(), station.z()), station.side()));
+            StationKey key = new StationKey(new BlockPos(station.x(), station.y(), station.z()), station.side());
+            if (stations.remove(key) != null) {
+                ChunkPos chunk = stationChunk(station);
+                Map<StationKey, DockingStation> bucket = stationsByChunk.get(chunk);
+                if (bucket != null) {
+                    bucket.remove(key);
+                    if (bucket.isEmpty()) stationsByChunk.remove(chunk);
+                }
+                stationSnapshot = null;
+            }
             registryMarkDirty();
         }
 
@@ -452,11 +471,14 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
         @Override
         public void readFromNBT(CompoundTag nbt) {
             robots.clear();
+            robotSnapshot = null;
             unloadedRobotIds.clear();
             restoredLeaseDeadlines.clear();
             restoredLeasesInitialized = false;
             resources.clear();
             stations.clear();
+            stationsByChunk.clear();
+            stationSnapshot = null;
 
             if (nbt.contains("nextRobotId", Tag.TAG_LONG)) {
                 nextRobotId = Math.max(1, nbt.getLong("nextRobotId"));
@@ -526,21 +548,22 @@ public enum SimpleRobotRegistryProvider implements IRobotRegistryProvider {
             setDirty();
         }
 
+        private static ChunkPos stationChunk(DockingStation station) {
+            return new ChunkPos(station.x() >> 4, station.z() >> 4);
+        }
+
         private void onChunkUnload(ChunkPos chunkPos) {
-            for (EntityRobotBase robot : new ArrayList<>(robots.values())) {
+            // Robots move between chunks independently of registration; use their live position.
+            for (EntityRobotBase robot : getLoadedRobots()) {
                 if (robot != null && chunkPos.equals(robot.chunkPosition())) {
                     robot.onChunkUnload();
                 }
             }
 
-            for (DockingStation station : new ArrayList<>(stations.values())) {
-                if (station == null) {
-                    continue;
-                }
-                ChunkPos stationChunk = new ChunkPos(new BlockPos(station.x(), station.y(), station.z()));
-                if (chunkPos.equals(stationChunk)) {
-                    station.onChunkUnload();
-                }
+            Map<StationKey, DockingStation> bucket = stationsByChunk.get(chunkPos);
+            if (bucket != null) {
+                // Callback may remove a station, so retain snapshot iteration for this chunk only.
+                for (DockingStation station : new ArrayList<>(bucket.values())) station.onChunkUnload();
             }
         }
     }

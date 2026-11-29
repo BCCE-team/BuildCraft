@@ -122,9 +122,13 @@ public class CheckIdentity {
   check(RobotItemIdentity.claimPlacement(stack,restored,42));
   check(RobotItemIdentity.preparePlacement(copy,new EntityRobot(restored),owner)==-1);
   check(restored.ledger.controls(42,"old-disk")); // pickup/placement never unlinks HDD
-  restored.ledger.assign(42,"new-disk");
+  long revision=restored.ledger.controllerRevision();
+  restored.ledger.assign(42,"old-disk");check(restored.ledger.controllerRevision()==revision);
+  restored.ledger.assign(42,"new-disk");check(restored.ledger.controllerRevision()==revision+1);
   check(!restored.ledger.adopt(42,"old-disk")&&restored.ledger.controls(42,"new-disk"));
+  check(restored.ledger.controllerRevision()==revision+1);
   check(!restored.ledger.release(42,"old-disk")&&restored.ledger.release(42,"new-disk"));
+  check(restored.ledger.controllerRevision()==revision+2);
   check(!restored.ledger.adopt(42,"old-disk")); // explicit unlink tombstone
   check(RobotItemIdentity.preparePlacement(new ItemStack(),placed,owner)==0);
  }
