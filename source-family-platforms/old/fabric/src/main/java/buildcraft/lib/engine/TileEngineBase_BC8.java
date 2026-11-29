@@ -555,44 +555,49 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
             return;
         }
 
-        boolean pulsedPower = isPulsedPowerReceiver(currentDirection);
-        if (progressPart != 0) {
-            // isPumping is transient, while progressPart is persisted. Resume a loaded stroke
-            // on both the server and client without waiting for another complete cycle.
-            setPumping(true);
-            progress += getPistonSpeed();
-
-            if (progress > 0.5 && progressPart == 1) {
-                progressPart = 2;
-                if (pulsedPower) {
-                    sendPower();
-                }
-            } else if (progress >= 1) {
-                progress = 0;
-                progressPart = 0;
-            }
-        } else if (isRedstonePowered && isActive()) {
-            if (canStartPistonStroke()) {
-                progressPart = 1;
-                boolean wasPumping = isPumping;
+        beginPowerTargetReuse();
+        try {
+            boolean pulsedPower = isPulsedPowerReceiver(currentDirection);
+            if (progressPart != 0) {
+                // isPumping is transient, while progressPart is persisted. Resume a loaded stroke
+                // on both the server and client without waiting for another complete cycle.
                 setPumping(true);
-                if (wasPumping) {
-                    // setPumping(true) only sends when the boolean changes. A continuously working engine still
-                    // starts a new authoritative stroke here, so refresh progress + exact piston speed every cycle.
-                    sendNetworkUpdate(NET_RENDER_DATA);
+                progress += getPistonSpeed();
+
+                if (progress > 0.5 && progressPart == 1) {
+                    progressPart = 2;
+                    if (pulsedPower) {
+                        sendPower();
+                    }
+                } else if (progress >= 1) {
+                    progress = 0;
+                    progressPart = 0;
+                }
+            } else if (isRedstonePowered && isActive()) {
+                if (canStartPistonStroke()) {
+                    progressPart = 1;
+                    boolean wasPumping = isPumping;
+                    setPumping(true);
+                    if (wasPumping) {
+                        // setPumping(true) only sends when the boolean changes. A continuously working engine still
+                        // starts a new authoritative stroke here, so refresh progress + exact piston speed every cycle.
+                        sendNetworkUpdate(NET_RENDER_DATA);
+                    }
+                } else {
+                    setPumping(false);
                 }
             } else {
                 setPumping(false);
             }
-        } else {
-            setPumping(false);
-        }
 
-        // Ordinary MJ consumers still receive power continuously. Redstone receivers are pulse-driven by design:
-        // wooden extraction pipes must receive one transfer at the piston midpoint so their extraction cadence stays
-        // in lockstep with the engine stroke instead of turning into a per-tick stream of closely spaced items.
-        if (!pulsedPower && isRedstonePowered && isActive()) {
-            sendPower();
+            // Ordinary MJ consumers still receive power continuously. Redstone receivers are pulse-driven by design:
+            // wooden extraction pipes must receive one transfer at the piston midpoint so their extraction cadence stays
+            // in lockstep with the engine stroke instead of turning into a per-tick stream of closely spaced items.
+            if (!pulsedPower && isRedstonePowered && isActive()) {
+                sendPower();
+            }
+        } finally {
+            endPowerTargetReuse();
         }
 
         if (!overheat) {
@@ -647,8 +652,42 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         return getPowerToExtract(false) > 0;
     }
 
+    // Only the engine's own transfer phase uses this cache. Rotation and chain probes stay live.
+    private boolean reusingPowerTarget;
+    private boolean powerTargetResolved;
+    private Direction powerTargetSide;
+    private Level powerTargetLevel;
+    private MjPort powerTarget;
+
+    private void beginPowerTargetReuse() {
+        endPowerTargetReuse();
+        reusingPowerTarget = true;
+    }
+
+    private void endPowerTargetReuse() {
+        reusingPowerTarget = false;
+        powerTargetResolved = false;
+        powerTargetSide = null;
+        powerTargetLevel = null;
+        powerTarget = null;
+    }
+
+    private MjPort getUpdatePowerTarget() {
+        if (!reusingPowerTarget) return getPortToPower(currentDirection);
+        if (!powerTargetResolved || powerTargetSide != currentDirection || powerTargetLevel != level) {
+            Direction side = currentDirection;
+            Level world = level;
+            MjPort resolved = getPortToPower(side);
+            powerTarget = resolved;
+            powerTargetSide = side;
+            powerTargetLevel = world;
+            powerTargetResolved = true;
+        }
+        return powerTarget;
+    }
+
     protected long getPowerToExtract(boolean doExtract) {
-        MjPort receiver = getPortToPower(currentDirection);
+        MjPort receiver = getUpdatePowerTarget();
         if (receiver == null) return 0;
         long available = extractPower(0, maxPowerExtracted(), false);
         if (available <= 0) return 0;
@@ -659,7 +698,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
     }
 
     protected void sendPower() {
-        MjPort receiver = getPortToPower(currentDirection);
+        MjPort receiver = getUpdatePowerTarget();
         if (receiver == null) return;
         long offered = getPowerToExtract(false);
         if (offered <= 0) return;
