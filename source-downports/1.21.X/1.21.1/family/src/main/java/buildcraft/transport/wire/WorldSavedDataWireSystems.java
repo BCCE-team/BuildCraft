@@ -12,10 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import org.apache.commons.lang3.tuple.Pair;
 
 import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.api.v2.BuildCraftApi;
@@ -33,6 +30,7 @@ import buildcraft.transport.internal.pipe.IPipeHolder;
 import buildcraft.lib.net.MessageManager;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -57,6 +55,7 @@ public class WorldSavedDataWireSystems extends SavedData {
     public final List<Player> changedPlayers = new ArrayList<>();
 
     private final Map<WireSystem.WireElement, List<WireSystem>> elementsToWireSystemsIndex = new HashMap<>();
+    private final java.util.Set<WireSystem> dirtySystems = new java.util.LinkedHashSet<>();
     /** Stable unique wire ids for the current topology, including 32-bit hash collisions. */
     private final Map<WireSystem, Integer> syncIds = new HashMap<>();
 
@@ -94,7 +93,20 @@ public class WorldSavedDataWireSystems extends SavedData {
         return this.elementsToWireSystemsIndex.getOrDefault(element, Collections.emptyList());
     }
 
+    /** Mark just the networks reached by this emitter and colour; return whether that endpoint exists. */
+    public boolean markEmitterChanged(BlockPos pos, Direction side, DyeColor color) {
+        boolean found = false;
+        for (WireSystem system : getWireSystemsWithElementAsReadOnlyList(new WireSystem.WireElement(pos, side))) {
+            if (system.color == color) {
+                dirtySystems.add(system);
+                found = true;
+            }
+        }
+        return found;
+    }
+
     public void removeWireSystem(WireSystem wireSystem) {
+        dirtySystems.remove(wireSystem);
         wireSystems.remove(wireSystem);
         wireSystem.elements.forEach(elementIn -> {
             elementsToWireSystemsIndex.computeIfPresent(elementIn, (element, wireSystems) -> {
@@ -189,37 +201,51 @@ public class WorldSavedDataWireSystems extends SavedData {
         }
     }
 
-    public void tick() {
-        // Consume the current dirty flag before recalculating. If an update itself marks gates dirty again, that new
-        // change remains set for the next tick instead of being accidentally cleared at the end of this one.
+    private void updateDirtySystems() {
+        // Consume pending work before calling emitters/receivers: callbacks may schedule the next tick.
         boolean updateGates = gatesChanged;
         gatesChanged = false;
-        if(updateGates) {
+        if (updateGates) {
+            dirtySystems.clear();
             wireSystems.replaceAll((wireSystem, oldPowered) -> {
                 boolean newPowered = wireSystem.update(this);
-                if (oldPowered != newPowered) {
-                    changedSystems.add(wireSystem);
-                }
+                if (oldPowered != newPowered) changedSystems.add(wireSystem);
                 publishExternalSignal(wireSystem, newPowered);
                 return newPowered;
             });
+        } else if (!dirtySystems.isEmpty()) {
+            List<WireSystem> pending = new ArrayList<>(dirtySystems);
+            dirtySystems.clear();
+            for (WireSystem system : pending) {
+                Boolean oldPowered = wireSystems.get(system);
+                if (oldPowered == null) continue;
+                boolean newPowered = system.update(this);
+                if (oldPowered != newPowered) changedSystems.add(system);
+                publishExternalSignal(system, newPowered);
+                // A callback may remove the topology. Never resurrect a removed system.
+                wireSystems.replace(system, newPowered);
+            }
         }
+    }
+
+    public void tick() {
+        updateDirtySystems();
         //to debug
         if(!world.isClientSide && (structureChanged || !changedSystems.isEmpty() || !changedPlayers.isEmpty()))
         ((ServerLevel)world).players().forEach(player -> {
-            Map<Integer, WireSystem> changedWires = this.wireSystems.keySet().stream()
-                    .filter(wireSystem -> (structureChanged || changedPlayers.contains(player)) && wireSystem.isPlayerWatching(player))
-                    .collect(Collectors.toMap(this::syncId, Function.identity()));
-            if (structureChanged || changedPlayers.contains(player)) {
-                MessageWireSystems.sendSnapshot(changedWires, player);
+            boolean fullSnapshot = structureChanged || changedPlayers.contains(player);
+            Map<Integer, WireSystem> changedWires = fullSnapshot ? new HashMap<>() : null;
+            Map<Integer, Boolean> hashesPowered = new HashMap<>();
+            // Ordinary signal changes need neither a topology snapshot nor a scan of unrelated networks.
+            Iterable<WireSystem> candidates = fullSnapshot ? wireSystems.keySet() : changedSystems;
+            for (WireSystem system : candidates) {
+                Boolean powered = wireSystems.get(system);
+                if (powered == null || !system.isPlayerWatching(player)) continue;
+                int id = syncId(system);
+                if (fullSnapshot) changedWires.put(id, system);
+                hashesPowered.put(id, powered);
             }
-            Map<Integer, Boolean> hashesPowered = this.wireSystems.entrySet().stream()
-                    .filter(systemPower ->
-                            (structureChanged || changedSystems.contains(systemPower.getKey()) || changedPlayers.contains(player)) &&
-                                    systemPower.getKey().isPlayerWatching(player)
-                    )
-                    .map(systemPowered -> Pair.of(syncId(systemPowered.getKey()), systemPowered.getValue()))
-                    .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+            if (fullSnapshot) MessageWireSystems.sendSnapshot(changedWires, player);
             if(!hashesPowered.isEmpty()) {
                 MessageManager.sendTo(new MessageWireSystemsPowered(hashesPowered), player);
             }

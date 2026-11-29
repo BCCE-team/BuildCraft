@@ -266,20 +266,20 @@ public class WireManager {
 
     /** Updates one API2 signal source attached to this pipe side. */
     public boolean setSignalOutput(Direction side, DyeColor color, boolean active) {
-        EnumSet<DyeColor> outputs = signalOutputs.computeIfAbsent(side, ignored -> EnumSet.noneOf(DyeColor.class));
+        EnumSet<DyeColor> outputs = signalOutputs.get(side);
+        if (outputs == null) {
+            if (!active) return false;
+            outputs = EnumSet.noneOf(DyeColor.class);
+            signalOutputs.put(side, outputs);
+        }
         boolean changed = active ? outputs.add(color) : outputs.remove(color);
         if (outputs.isEmpty()) signalOutputs.remove(side);
         if (changed && !holder.getPipeWorld().isClientSide()) {
             WorldSavedDataWireSystems systems = getWireSystems();
-            systems.gatesChanged = true;
-            // Legacy wire-system save topology may omit sides that did not host emitter pluggables.
-            // Rebuild once when an active source is missing from the saved topology; complete
-            // systems already contain every side endpoint, so normal signal toggles are O(1).
-            if (active && hasPartOfColor(color)) {
-                WireSystem.WireElement endpoint = new WireSystem.WireElement(holder.getPipePos(), side);
-                boolean endpointKnown = systems.getWireSystemsWithElementAsReadOnlyList(endpoint).stream()
-                    .anyMatch(system -> system.color == color);
-                if (!endpointKnown) systems.rebuildWireSystemsAround(holder);
+            boolean endpointKnown = systems.markEmitterChanged(holder.getPipePos(), side, color);
+            // Old saved topologies can omit sides that did not host emitter pluggables.
+            if (active && !endpointKnown && hasPartOfColor(color)) {
+                systems.rebuildWireSystemsAround(holder);
             }
             holder.getPipeTile().setChanged();
         }

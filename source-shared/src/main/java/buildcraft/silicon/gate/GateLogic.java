@@ -40,7 +40,6 @@ import buildcraft.lib.internal.statement.StatementManager;
 import buildcraft.lib.internal.statement.StatementSlot;
 import buildcraft.lib.internal.statement.containers.IRedstoneStatementContainer;
 import buildcraft.transport.internal.pipe.IPipeHolder;
-import buildcraft.transport.internal.pipe.PipeEvent;
 import buildcraft.transport.internal.pipe.PipeEventActionActivate;
 import buildcraft.lib.misc.MessageUtil;
 import buildcraft.lib.misc.NBTUtilBC;
@@ -508,6 +507,21 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
     // Internal Logic
 
 
+    private static final DyeColor[] WIRE_COLOURS = DyeColor.values();
+    private static final IStatementParameter[] NO_PARAMETERS = new IStatementParameter[0];
+
+    /** Gate materials have at most eight rows; a bit mask replaces two boolean array snapshots. */
+    private static int activeMask(boolean[] state) {
+        int mask = 0;
+        for (int i = 0; i < state.length; i++) if (state[i]) mask |= 1 << i;
+        return mask;
+    }
+
+    private static IStatementParameter[] snapshotParameters(FullStatement<?> statement) {
+        IStatementParameter[] params = statement.getParameters();
+        return params.length == 0 ? NO_PARAMETERS : params.clone();
+    }
+
     private static final class PendingGateAction {
         final int actionIndex;
         final ActionWrapper action;
@@ -532,14 +546,14 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
 
         boolean prevIsOn = isOn;
         isOn = false;
-        boolean[] prevTriggers = Arrays.copyOf(triggerOn, triggerOn.length);
-        boolean[] prevActions = Arrays.copyOf(actionOn, actionOn.length);
+        int prevTriggers = activeMask(triggerOn);
+        int prevActions = activeMask(actionOn);
 
         Arrays.fill(triggerOn, false);
         Arrays.fill(actionOn, false);
 
         activeActions.clear();
-        List<PendingGateAction> pendingActions = new ArrayList<>();
+        List<PendingGateAction> pendingActions = null;
 
         EnumSet<DyeColor> previousBroadcasts = EnumSet.copyOf(wireBroadcasts);
         wireBroadcasts.clear();
@@ -549,10 +563,7 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
             TriggerWrapper trigger = pair.trigger.get();
             groupCount++;
             if (trigger != null) {
-                IStatementParameter[] params = new IStatementParameter[pair.trigger.getParamCount()];
-                for (int p = 0; p < pair.trigger.getParamCount(); p++) {
-                    params[p] = pair.trigger.getParamRef(p).get();
-                }
+                IStatementParameter[] params = snapshotParameters(pair.trigger);
                 if (trigger.isTriggerActive(this, params)) {
                     groupActive++;
                     triggerOn[triggerIndex] = true;
@@ -572,8 +583,9 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
                     if (action == null) {
                         actionOn[actionIndex] = allActionsActive;
                     } else if (allActionsActive) {
+                        if (pendingActions == null) pendingActions = new ArrayList<>();
                         pendingActions.add(new PendingGateAction(
-                            actionIndex, action, fullAction.action.getParameters().clone()
+                            actionIndex, action, snapshotParameters(fullAction.action)
                         ));
                     } else {
                         action.actionDeactivated(this, fullAction.action.getParameters());
@@ -587,7 +599,7 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
         // A gate is ordered: when multiple active rows write the same setting, the last row wins. Apply only the
         // final value to avoid intermediate mutations/events (for example EAST immediately followed by WEST on a
         // directional pipe action). Different source parts remain independent targets.
-        for (int i = 0; i < pendingActions.size(); i++) {
+        for (int i = 0; pendingActions != null && i < pendingActions.size(); i++) {
             PendingGateAction pending = pendingActions.get(i);
             boolean overridden = false;
             for (int j = i + 1; j < pendingActions.size(); j++) {
@@ -609,16 +621,17 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
             slot.part = pending.action.getSourcePart();
             activeActions.add(slot);
             pending.action.actionActivate(this, slot.parameters);
-            PipeEvent evt = new PipeEventActionActivate(
-                getPipeHolder(), pending.action.getDelegate(), slot.parameters, pending.action.getSourcePart()
-            );
-            getPipeHolder().fireEvent(evt);
+            if (getPipeHolder().hasEventHandlers(PipeEventActionActivate.class)) {
+                getPipeHolder().fireEvent(new PipeEventActionActivate(
+                    getPipeHolder(), pending.action.getDelegate(), slot.parameters, pending.action.getSourcePart()
+                ));
+            }
         }
 
         if (BCModules.TRANSPORT.isLoaded() && !getPipeHolder().getPipeWorld().isClientSide
             && (!signalOutputsSynced || !previousBroadcasts.equals(wireBroadcasts))) {
             var signalService = BuildCraftApi.service(BuildCraftServices.SIGNALS);
-            for (DyeColor colour : DyeColor.values()) {
+            for (DyeColor colour : WIRE_COLOURS) {
                 boolean before = previousBroadcasts.contains(colour);
                 boolean now = wireBroadcasts.contains(colour);
                 if (signalOutputsSynced && before == now) continue;
@@ -641,7 +654,7 @@ public class GateLogic implements IGate, IRedstoneStatementContainer, GateView, 
             sendIsOn();
         }
 
-        if (!Arrays.equals(prevTriggers, triggerOn) || !Arrays.equals(prevActions, actionOn)) {
+        if (prevTriggers != activeMask(triggerOn) || prevActions != activeMask(actionOn)) {
             sendResolveData();
         }
     }

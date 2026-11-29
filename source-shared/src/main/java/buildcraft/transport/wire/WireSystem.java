@@ -181,8 +181,14 @@ public final class WireSystem {
     }
 
     public boolean update(WorldSavedDataWireSystems wireSystems) {
-        return elements.stream().filter(element -> element.type == WireElement.Type.EMITTER_SIDE).map(element -> wireSystems.isEmitterEmitting(element, color)).reduce(Boolean::logicalOr).orElse(
-            false);
+        boolean powered = false;
+        for (WireElement element : elements) {
+            // Do not short-circuit: external signal providers were polled in full before this optimisation.
+            if (element.type == WireElement.Type.EMITTER_SIDE) {
+                powered |= wireSystems.isEmitterEmitting(element, color);
+            }
+        }
+        return powered;
     }
 
     public List<ChunkPos> getChunkPoses() {
