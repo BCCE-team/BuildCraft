@@ -184,6 +184,15 @@ public class TileQuarry extends BaseTile {
 
 
 class QuarryNetworkUpdatesTest(unittest.TestCase):
+    def test_render_comparison_import(self):
+        # The Java harness imports java.util.*; check the real class separately
+        # so the fixture cannot hide a missing import in production.
+        for target in target_ids():
+            with self.subTest(target=target):
+                source = read_materialized_java(target, 'src/main/java/buildcraft/builders/tile/TileQuarry.java')
+                if 'Objects.equals(' in source:
+                    self.assertRegex(source, r'(?m)^import java\.util\.(?:Objects|\*);$')
+
     def test_selected_production_methods(self):
         if not shutil.which('javac') or not shutil.which('java'):
             self.skipTest('JDK required')
