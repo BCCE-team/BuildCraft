@@ -381,6 +381,11 @@ public final class FabricParityGameTests {
         buildcraft.transport.pipe.flow.PipeFluidPowerGameTests.fluidForceInsertionSimulationMixingAndNbtRoundTrip(helper);
     }
 
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 50)
+    public void paintingSettledPipeUpdatesBothSides(GameTestHelper helper) throws Exception {
+        buildcraft.transport.pipe.PipeTopologySettleGameTests.paintingSettledPipeUpdatesBothSides(helper);
+    }
+
     @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 20)
     public void petroleumBucketsExposeNativeFluidHandlers(GameTestHelper helper) throws Exception {
         buildcraft.gametest.FluidCompatibilityGameTests.petroleumBucketsExposeNativeFluidHandlers(helper);
@@ -896,6 +901,16 @@ public final class FabricParityGameTests {
         buildcraft.gametest.BuildCraftLogicGameTests.schematicPlacementHonoursVanillaCanSurvive(helper);
     }
 
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 60)
+    public void settledPipeRowIsNotRescannedWhenANeighbourSaves(GameTestHelper helper) throws Exception {
+        buildcraft.transport.pipe.PipeTopologySettleGameTests.settledPipeRowIsNotRescannedWhenANeighbourSaves(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 50)
+    public void settledPipeStillConnectsAndDisconnects(GameTestHelper helper) throws Exception {
+        buildcraft.transport.pipe.PipeTopologySettleGameTests.settledPipeStillConnectsAndDisconnects(helper);
+    }
+
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 180)
     public void shorteningFourSectionsRetainsValidThreeSectionStructure(GameTestHelper helper) throws Exception {
         buildcraft.gametest.HeatExchangerReassemblyGameTests.shorteningFourSectionsRetainsValidThreeSectionStructure(helper);
@@ -1044,6 +1059,11 @@ public final class FabricParityGameTests {
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 760)
     public void unbreakableTemplateCellDoesNotStarveIndependentPlacement(GameTestHelper helper) throws Exception {
         buildcraft.gametest.SystemBuilderLifecycleGameTests.unbreakableTemplateCellDoesNotStarveIndependentPlacement(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 40)
+    public void unchangedScanDoesNotQueueBehaviourPacket(GameTestHelper helper) throws Exception {
+        buildcraft.transport.pipe.PipeTopologySettleGameTests.unchangedScanDoesNotQueueBehaviourPacket(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 40)

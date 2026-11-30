@@ -25,6 +25,10 @@ jobs:
     name: Validate source architecture and parity
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      ci_matrix: ${{ steps.targets.outputs.ci_matrix }}
+      compatibility_matrix: ${{ steps.targets.outputs.compatibility_matrix }}
+      has_compatibility: ${{ steps.targets.outputs.has_compatibility }}
 
     steps:
       - name: Checkout
@@ -36,6 +40,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Generate canonical CI matrices
+        id: targets
+        run: python scripts/target_matrix.py github-outputs
 
       - name: Install Python test dependencies
         run: python -m pip install --disable-pip-version-check 'Pillow==12.3.0'
@@ -130,7 +138,7 @@ jobs:
       # Compiled public-API addon tests above enforce the actual contracts.
 
       - name: Test legacy Forge compiler compatibility
-        run: python -m unittest discover -s scripts/tests -p test_legacy_forge_compiler_compat.py -v
+        run: python -m unittest discover -s scripts/tests -p test_old_compile_regressions.py -v
 
       - name: Test shared blueprint inventory and station compatibility
         run: python -m unittest discover -s scripts/tests -p test_shared_blueprint_inventory_and_station.py -v
@@ -148,7 +156,7 @@ jobs:
         run: python -m unittest discover -s scripts/tests -p test_neoforge_compiler_compat.py -v
 
       - name: Test Fabric 1.21.1 storage and neighbor regressions
-        run: python -m unittest discover -s scripts/tests -p test_fabric_1_21_1_storage_lifecycle.py -v
+        run: python -m unittest discover -s scripts/tests -p test_fabric_1_21_1_storage_regressions.py -v
 
       - name: Validate repository cleanliness
         run: python scripts/validate-repository-cleanliness.py
@@ -183,9 +191,9 @@ jobs:
       - name: Test Volume Box and Filler Planner gameplay
         run: python -m unittest discover -s scripts/tests -p test_volume_filler_gameplay.py -v
       - name: Test redstone control module resources and blockstate transitions
-        run: python -m unittest discover -s scripts/tests -p test_redstone_module_state.py -v
+        run: python -m unittest discover -s scripts/tests -p test_redstone_module_regressions.py -v
       - name: Test Fabric 26.3 RCM installation, state and render variants
-        run: python -m unittest discover -s scripts/tests -p test_fabric_redstone_module.py -v
+        run: python -m unittest discover -s scripts/tests -p test_fabric_rcm_regressions.py -v
 
       - name: Test 26.X builders native boundaries
         run: python -m unittest discover -s scripts/tests -p test_builders_26.py -v
@@ -304,44 +312,7 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix:
-        include:
-          - target: 1.19.2-forge
-            generation: old
-            java: '17'
-          - target: 1.20.1-forge
-            generation: old
-            java: '17'
-          - target: 1.21.1-neoforge
-            generation: 1.21.X
-            java: '21'
-          - target: 1.21.11-neoforge
-            generation: 1.21.X
-            java: '21'
-          - target: 1.21.1-fabric
-            generation: 1.21.X
-            java: '21'
-          - target: 1.21.11-fabric
-            generation: 1.21.X
-            java: '21'
-          - target: 26.1.2-neoforge
-            generation: 26.X
-            java: '25'
-          - target: 26.2-neoforge
-            generation: 26.X
-            java: '25'
-          - target: 26.3-neoforge
-            generation: 26.X
-            java: '25'
-          - target: 26.3-fabric
-            generation: 26.X
-            java: '25'
-          - target: 26.2-fabric
-            generation: 26.X
-            java: '25'
-          - target: 26.1.2-fabric
-            generation: 26.X
-            java: '25'
+      matrix: ${{ fromJSON(needs.validate.outputs.ci_matrix) }}
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dfile.encoding=UTF-8
       BUILD_GENERATION: ${{ matrix.generation }}
@@ -566,6 +537,7 @@ jobs:
             run-modpack-join/${{ matrix.generation }}/${{ matrix.target }}/**/crash-reports/**
 
   Compatibility:
+    if: needs.validate.outputs.has_compatibility == 'true'
     needs:
       - validate
       - build-test-server
@@ -573,17 +545,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: 1.19.2-forge
-            profile: forestry
-          - target: 1.19.2-forge
-            profile: ic2
-          - target: 1.20.1-forge
-            profile: forestry
+      matrix: ${{ fromJSON(needs.validate.outputs.compatibility_matrix) }}
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dfile.encoding=UTF-8
-      BUILD_GENERATION: old
+      BUILD_GENERATION: ${{ matrix.generation }}
       STONECUTTER_TARGET: ${{ matrix.target }}
 
     steps:

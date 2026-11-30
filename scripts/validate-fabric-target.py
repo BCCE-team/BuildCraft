@@ -32,17 +32,19 @@ def contains(path: str, *needles: str) -> None:
         require(needle in data, f"{path}: missing {needle!r}")
 
 
-def validate_gametest_parity(fabric: Path, neoforge: Path, *, legacy: bool = False) -> None:
-    """Keep the native Fabric registry in sync with the canonical gameplay suite."""
+def validate_gametest_parity(fabric: Path, canonical: Path, *, legacy: bool = False,
+                             old_forge: bool = False) -> None:
+    """Keep the native Fabric registry in sync with its same-version gameplay suite."""
+    loader = "Forge" if old_forge else "NeoForge"
     expected = {}
-    neo_sources = sorted((neoforge / "java").rglob("*.java"))
-    for path in neo_sources:
+    canonical_sources = sorted((canonical / "java").rglob("*.java"))
+    for path in canonical_sources:
         text = path.read_text(encoding="utf-8")
-        if legacy:
-            # Extract metadata from the already preprocessed 1.21.1 annotations.
+        if legacy or old_forge:
+            # Extract metadata from the preprocessed legacy annotations.
             # This does not upgrade the actual test source or alter its bodies.
             text = transform_gametest_source(text, minecraft="1.21.11",
-                relative="src/gametest/java/" + path.relative_to(neoforge / "java").as_posix())
+                relative="src/gametest/java/" + path.relative_to(canonical / "java").as_posix())
         for raw in re.findall(r"// bc-gametest-v2: (\{[^\n]+\})", text):
             marker = json.loads(raw)
             template = marker["template"]
@@ -50,17 +52,17 @@ def validate_gametest_parity(fabric: Path, neoforge: Path, *, legacy: bool = Fal
                             "buildcraft.gametest.PipeGameTestSupport.LARGE_EMPTY_TEMPLATE"):
                 template = '"empty7x3x7"'
             require(template in ('"empty3x3x3"', '"empty7x3x7"'),
-                    f"Unknown NeoForge GameTest template: {template}")
+                    f"Unknown {loader} GameTest template: {template}")
             require(marker["template_namespace"] == "buildcraft.lib.BCLib.MODID",
-                    "Unknown NeoForge GameTest namespace")
+                    f"Unknown {loader} GameTest namespace")
             key = (marker["owner"], marker["method"])
-            require(key not in expected, f"Duplicate NeoForge GameTest: {key}")
+            require(key not in expected, f"Duplicate {loader} GameTest: {key}")
             expected[key] = ("buildcraftlib:" + template.strip('"'), marker["timeout"])
-    require(expected, "Canonical NeoForge GameTest suite is missing")
+    require(expected, f"Canonical {loader} GameTest suite is missing")
     registry = fabric / "java/buildcraft/gametest/FabricParityGameTests.java"
     source = registry.read_text(encoding="utf-8")
     actual = {}
-    annotation = (r'@GameTest\(template = "([^"]+)", timeoutTicks = (\d+)\)\s+' if legacy
+    annotation = (r'@GameTest\(template = "([^"]+)", timeoutTicks = (\d+)\)\s+' if legacy or old_forge
                   else r'@GameTest\(structure = "([^"]+)", maxTicks = (\d+)\)\s+')
     pattern = (annotation + r'public void (\w+)\(GameTestHelper helper\) throws Exception \{\s+'
                r'([\w.]+)\.(\w+)\(helper\);\s+\}')
@@ -88,13 +90,17 @@ def validate_gametest_parity(fabric: Path, neoforge: Path, *, legacy: bool = Fal
     def traces(paths):
         return sorted(name for path in paths for name in re.findall(
             r'SystemTrace\.emit\("([^"\n]+)"', path.read_text(encoding="utf-8")))
-    require(traces(sources) == traces(neo_sources) and len(traces(sources)) == 4,
-            "Fabric SystemTrace scenarios diverge from NeoForge")
+    require(traces(sources) == traces(canonical_sources) and len(traces(sources)) == 4,
+            f"Fabric SystemTrace scenarios diverge from {loader}")
     for template in {structure.split(":")[1] for structure, _ in expected.values()}:
-        relative = (f"resources/data/buildcraftlib/structure/{template}.nbt" if legacy else
-                    f"resources/data/buildcraftlib/gametest/structure/{template}.snbt")
+        if old_forge:
+            relative = f"resources/data/buildcraftlib/structures/{template}.nbt"
+        elif legacy:
+            relative = f"resources/data/buildcraftlib/structure/{template}.nbt"
+        else:
+            relative = f"resources/data/buildcraftlib/gametest/structure/{template}.snbt"
         require((fabric / relative).is_file(), f"Missing Fabric GameTest fixture: {template}")
-    print(f"PASS: Fabric registers all {len(expected)} NeoForge GameTests and all four SystemTrace scenarios")
+    print(f"PASS: Fabric registers all {len(expected)} {loader} GameTests and all four SystemTrace scenarios")
 
 
 def validate(target: str = "26.3-fabric") -> None:
@@ -350,7 +356,19 @@ def validate_old_fabric(target: str) -> None:
     validate_matrix_wiring(target)
     lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8"))
     require(lock["targets"][target]["generation"] == "old", "Invalid old Fabric world-join generation")
-    # Detailed Java 17 materialization, metadata and source checks run in test_fabric_1_20_1_port.py.
+    # Compare against Forge on the same Minecraft version, not the modern
+    # registry API: 1.20.1 still uses vanilla annotations and plural structures.
+    # Materialize only the test source sets here; Java 17 parsing of the entire
+    # project is covered by test_fabric_1_20_1_port.py.
+    with tempfile.TemporaryDirectory(prefix=f"buildcraft-{target}-gametests-") as tmp:
+        fabric = Path(tmp) / "fabric"
+        forge = Path(tmp) / "forge"
+        forge_layout = target_layout(target.replace("-fabric", "-forge"), props)
+        for selected, destination in ((layout, fabric), (forge_layout, forge)):
+            for source_set in ("src/gametest/java", "src/gametest/resources"):
+                for relative, source in effective_source_files(selected, props, source_set).items():
+                    materialize_source_file(selected, props, relative, source, destination / relative)
+        validate_gametest_parity(fabric / "src/gametest", forge / "src/gametest", old_forge=True)
     print(f"PASS: {target}: old Fabric build, CI, IT16 and publication wiring")
 
 

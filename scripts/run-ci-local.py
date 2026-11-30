@@ -24,20 +24,9 @@ from typing import Iterable, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 LOG_ROOT = ROOT / "logs" / "ci-local"
-TARGETS = (
-    ("1.19.2-forge", "old", 17),
-    ("1.20.1-forge", "old", 17),
-    ("1.21.1-neoforge", "1.21.X", 21),
-    ("1.21.11-neoforge", "1.21.X", 21),
-    ("1.21.11-fabric", "1.21.X", 21),
-    ("1.21.1-fabric", "1.21.X", 21),
-    ("26.1.2-neoforge", "26.X", 25),
-    ("26.2-neoforge", "26.X", 25),
-    ("26.3-neoforge", "26.X", 25),
-    ("26.3-fabric", "26.X", 25),
-    ("26.2-fabric", "26.X", 25),
-    ("26.1.2-fabric", "26.X", 25),
-)
+from target_matrix import load_targets
+
+TARGETS = tuple((target.id, target.generation, int(target.java)) for target in load_targets())
 
 
 def gradle_java_major(generation: str) -> int:
@@ -85,13 +74,13 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test machine recipe syncing", _unittest_command("test_machine_recipe_sync.py")),
     ("Test Programming Table tooltip ranges", _unittest_command("test_programming_tooltip_range.py")),
     ("Test machine recipe datapacks and recovery", _unittest_command("test_recipe_*.py")),
-    ("Test legacy Forge compiler compatibility", _unittest_command("test_legacy_forge_compiler_compat.py")),
+    ("Test legacy Forge compiler compatibility", _unittest_command("test_old_compile_regressions.py")),
     ("Test shared blueprint inventory and station compatibility", _unittest_command("test_shared_blueprint_inventory_and_station.py")),
     ("Test shared coordinate NBT callers", _unittest_command("test_legacy_block_pos_nbt.py")),
     ("Test shared snapshot and schematic compatibility", _unittest_command("test_shared_schematic_and_robot_operations.py")),
     ("Test shared algorithm ownership and materialization", _unittest_command("test_shared_algorithm_ownership.py")),
     ("Test NeoForge compiler compatibility", _unittest_command("test_neoforge_compiler_compat.py")),
-    ("Test Fabric 1.21.1 storage and neighbor regressions", _unittest_command("test_fabric_1_21_1_storage_lifecycle.py")),
+    ("Test Fabric 1.21.1 storage and neighbor regressions", _unittest_command("test_fabric_1_21_1_storage_regressions.py")),
     ("Validate repository cleanliness", (sys.executable, "scripts/validate-repository-cleanliness.py")),
     ("Validate cross-version gameplay parity", (sys.executable, "scripts/validate-behavior-parity.py")),
     ("Validate 1.21.11 parity", (sys.executable, "scripts/validate-1.21.11-parity.py")),
@@ -103,8 +92,8 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test 26.X transport native boundaries", _unittest_command("test_transport_26.py")),
     ("Test 26.X factory native boundaries", _unittest_command("test_factory_26.py")),
     ("Test Volume Box and Filler Planner gameplay", _unittest_command("test_volume_filler_gameplay.py")),
-    ("Test redstone control module resources and blockstate transitions", _unittest_command("test_redstone_module_state.py")),
-    ("Test Fabric 26.3 RCM installation, state and render variants", _unittest_command("test_fabric_redstone_module.py")),
+    ("Test redstone control module resources and blockstate transitions", _unittest_command("test_redstone_module_regressions.py")),
+    ("Test Fabric 26.3 RCM installation, state and render variants", _unittest_command("test_fabric_rcm_regressions.py")),
     ("Test 26.X builders native boundaries", _unittest_command("test_builders_26.py")),
     ("Test 26.X silicon native boundaries", _unittest_command("test_silicon_26.py")),
     ("Test 26.X compat and bucket presentation", _unittest_command("test_compat_buckets_26.py")),
@@ -286,10 +275,8 @@ def workflow_alignment_check() -> None:
         if found < 0:
             raise LocalCIError(f"Local test runner is stale: build step missing/out of order: {name}")
         position = found + len(name)
-    for target, generation, java in TARGETS:
-        block = f"- target: {target}\n            generation: {generation}\n            java: '{java}'"
-        if block not in build_text:
-            raise LocalCIError(f"Local test runner is stale: build matrix entry changed for {target}")
+    if 'matrix: ${{ fromJSON(needs.validate.outputs.ci_matrix) }}' not in build_text:
+        raise LocalCIError("Local test runner requires the canonical CI target matrix")
     for fragment in (
         '":${STONECUTTER_TARGET}:buildAndCollect"',
         '":${STONECUTTER_TARGET}:runGameTestServer"',
