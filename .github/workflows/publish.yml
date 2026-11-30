@@ -16,13 +16,13 @@ env:
   CURSEFORGE_PROJECT_ID: '1592400'
   MODRINTH_DEPENDENCIES: 'MhqIcygN(incompatible)'
   CURSEFORGE_DEPENDENCIES: '421463(incompatible)'
-  PUBLISH_DELAY_SECONDS: '60'
 
 jobs:
   metadata:
     runs-on: ubuntu-24.04
     outputs:
       localizations_sha: ${{ steps.localizations.outputs.sha }}
+      build_matrix: ${{ steps.targets.outputs.build_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,10 +71,12 @@ jobs:
 
       - name: Validate release tag
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           expected="$(sed -n 's/^common\.mod\.version=//p' build-config/common.properties)"
-          actual="${{ github.event.release.tag_name }}"
+          actual="$RELEASE_TAG"
           if [ -z "$expected" ]; then
             echo "::error::common.mod.version is missing from build-config/common.properties."
             exit 1
@@ -84,16 +86,9 @@ jobs:
             exit 1
           fi
 
-      - name: Validate publication targets
-        shell: bash
-        run: |
-          set -euo pipefail
-          expected='1.19.2-forge,1.20.1-forge,1.21.1-neoforge,1.21.11-neoforge,26.1.2-neoforge,26.2-neoforge,26.3-neoforge,26.3-fabric,26.2-fabric,26.1.2-fabric,1.21.11-fabric,1.21.1-fabric'
-          actual="$(sed -n 's/^targets=//p' build-config/targets.properties)"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::Publication workflow target list is stale. Expected '$expected', repository has '$actual'."
-            exit 1
-          fi
+      - name: Generate and validate target matrices
+        id: targets
+        run: python scripts/target_matrix.py github-outputs
 
       - name: Validate publishing secrets
         shell: bash
@@ -119,17 +114,7 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - generation: old
-            java: '17'
-            targets: '1.19.2-forge,1.20.1-forge'
-          - generation: 1.21.X
-            java: '21'
-            targets: '1.21.1-neoforge,1.21.11-neoforge,1.21.11-fabric,1.21.1-fabric'
-          - generation: 26.X
-            java: '25'
-            targets: '26.1.2-neoforge,26.2-neoforge,26.3-neoforge,26.3-fabric,26.2-fabric,26.1.2-fabric'
+      matrix: ${{ fromJSON(needs.metadata.outputs.build_matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -226,357 +211,31 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download old release artifacts
+      - name: Download all release build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: bcce-release-old
+          pattern: bcce-release-*
           path: release
+          merge-multiple: true
 
-      - name: Download 1.21.X release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: bcce-release-1.21.X
-          path: release
-
-      - name: Download 26.X release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: bcce-release-26.X
-          path: release
-
-      - name: Require the exact nine ABI-verified release JARs
+      - name: Require every configured ABI-verified release JAR
         run: python scripts/verify-api-artifacts.py verify-all --directory release
 
-      - name: Publish 1.19.2 Forge
-        uses: Kira-NT/mc-publish@v3
+      - name: Generate sequential publication action
+        run: python scripts/target_matrix.py publish-action --output build/generated-publish-action/action.yml
+
+      - name: Publish configured targets sequentially
+        uses: ./build/generated-publish-action
         with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.19.2+forge.jar
-          name: ${{ github.event.release.tag_name }}+1.19.2+forge
-          version: ${{ github.event.release.tag_name }}+1.19.2+forge
-          version-type: release
-          loaders: forge
-          game-versions: 1.19.2
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 1.20.1
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 1.20.1 Forge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.20.1+forge.jar
-          name: ${{ github.event.release.tag_name }}+1.20.1+forge
-          version: ${{ github.event.release.tag_name }}+1.20.1+forge
-          version-type: release
-          loaders: forge
-          game-versions: 1.20.1
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 1.21.1
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 1.21.1 NeoForge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.21.1+neoforge.jar
-          name: ${{ github.event.release.tag_name }}+1.21.1+neoforge
-          version: ${{ github.event.release.tag_name }}+1.21.1+neoforge
-          version-type: release
-          loaders: neoforge
-          game-versions: 1.21.1
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 1.21.11
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 1.21.11 NeoForge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.21.11+neoforge.jar
-          name: ${{ github.event.release.tag_name }}+1.21.11+neoforge
-          version: ${{ github.event.release.tag_name }}+1.21.11+neoforge
-          version-type: release
-          loaders: neoforge
-          game-versions: 1.21.11
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.1.2
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.1.2 NeoForge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.1.2+neoforge.jar
-          name: ${{ github.event.release.tag_name }}+26.1.2+neoforge
-          version: ${{ github.event.release.tag_name }}+26.1.2+neoforge
-          version-type: release
-          loaders: neoforge
-          game-versions: 26.1.2
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.2
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.2 NeoForge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.2+neoforge.jar
-          name: ${{ github.event.release.tag_name }}+26.2+neoforge
-          version: ${{ github.event.release.tag_name }}+26.2+neoforge
-          version-type: release
-          loaders: neoforge
-          game-versions: 26.2
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.3
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.3 NeoForge
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.3+neoforge.jar
-          name: ${{ github.event.release.tag_name }}+26.3+neoforge
-          version: ${{ github.event.release.tag_name }}+26.3+neoforge
-          version-type: release
-          loaders: neoforge
-          game-versions: 26.3
-          game-version-filter: none
-          environment: client | server
-
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
-
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
-
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.3 Fabric
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.3 Fabric
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.3+fabric.jar
-          name: ${{ github.event.release.tag_name }}+26.3+fabric
-          version: ${{ github.event.release.tag_name }}+26.3+fabric
-          version-type: release
-          loaders: fabric
-          game-versions: 26.3
-          game-version-filter: none
-          environment: client | server
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: 'fabric-api(required)'
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: '306612(required)'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.2 Fabric
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.2 Fabric
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.2+fabric.jar
-          name: ${{ github.event.release.tag_name }}+26.2+fabric
-          version: ${{ github.event.release.tag_name }}+26.2+fabric
-          version-type: release
-          loaders: fabric
-          game-versions: 26.2
-          game-version-filter: none
-          environment: client | server
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: 'fabric-api(required)'
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: '306612(required)'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 26.1.2 Fabric
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 26.1.2 Fabric
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+26.1.2+fabric.jar
-          name: ${{ github.event.release.tag_name }}+26.1.2+fabric
-          version: ${{ github.event.release.tag_name }}+26.1.2+fabric
-          version-type: release
-          loaders: fabric
-          game-versions: 26.1.2
-          game-version-filter: none
-          environment: client | server
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: 'fabric-api(required)'
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: '306612(required)'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 1.21.11 Fabric
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 1.21.11 Fabric
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.21.11+fabric.jar
-          name: ${{ github.event.release.tag_name }}+1.21.11+fabric
-          version: ${{ github.event.release.tag_name }}+1.21.11+fabric
-          version-type: release
-          loaders: fabric
-          game-versions: 1.21.11
-          game-version-filter: none
-          environment: client | server
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: 'fabric-api(required)'
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: '306612(required)'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
-      - name: Wait 1 minute before 1.21.1 Fabric
-        run: sleep "$PUBLISH_DELAY_SECONDS"
-
-      - name: Publish 1.21.1 Fabric
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: release/BuildCraft-Community-Edition-${{ github.event.release.tag_name }}+1.21.1+fabric.jar
-          name: ${{ github.event.release.tag_name }}+1.21.1+fabric
-          version: ${{ github.event.release.tag_name }}+1.21.1+fabric
-          version-type: release
-          loaders: fabric
-          game-versions: 1.21.1
-          game-version-filter: none
-          environment: client | server
-          modrinth-id: ${{ env.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          modrinth-changelog: ${{ github.event.release.body }}
-          modrinth-dependencies: 'fabric-api(required)'
-          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          curseforge-changelog: ${{ github.event.release.body }}
-          curseforge-dependencies: '306612(required)'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          github-tag: ${{ github.event.release.tag_name }}
-          github-changelog: ''
-
+          tag: ${{ github.event.release.tag_name }}
+          changelog: ${{ github.event.release.body }}
+          modrinth_id: ${{ env.MODRINTH_PROJECT_ID }}
+          modrinth_token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge_id: ${{ env.CURSEFORGE_PROJECT_ID }}
+          curseforge_token: ${{ secrets.CURSEFORGE_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          modrinth_dependencies: ${{ env.MODRINTH_DEPENDENCIES }}
+          curseforge_dependencies: ${{ env.CURSEFORGE_DEPENDENCIES }}
 
       - name: Generate and attach BCCE release manifest
         shell: bash
@@ -586,7 +245,10 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PYCODE'
-          import json, os, pathlib, re, subprocess
+          import json, os, pathlib, re, subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from target_matrix import load_targets
+          expected = {target.id for target in load_targets()}
           targets = []
           pattern = re.compile(r"^BuildCraft-Community-Edition-(.+)\+([0-9.]+)\+(forge|neoforge|fabric)\.jar$")
           published_assets = subprocess.check_output([
@@ -596,10 +258,10 @@ jobs:
           ], text=True).splitlines()
           for asset_name in sorted(published_assets):
               match = pattern.match(asset_name)
-              if match:
+              if match and match.group(1) == os.environ['RELEASE_TAG']:
                   targets.append(f"{match.group(2)}-{match.group(3)}")
-          if not targets:
-              raise SystemExit("No published BuildCraft targets found; refusing to publish an empty manifest")
+          if set(targets) != expected or len(targets) != len(expected):
+              raise SystemExit(f'Published target mismatch: missing={sorted(expected-set(targets))}, unexpected={sorted(set(targets)-expected)}')
           manifest = {"version": os.environ["RELEASE_TAG"], "targets": sorted(set(targets))}
           pathlib.Path("bcce-release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(manifest, indent=2))

@@ -1,0 +1,152 @@
+"""Registry-driven build plans: coverage, validation, ordered publication and docs."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import target_matrix as matrix
+from source_config import read_properties, TARGETS_PROPERTIES
+
+
+def fixture() -> dict[str, str]:
+    props = {"targets": "1.20.1-forge,1.20.1-fabric,1.21.11-neoforge,26.2-fabric,26.3-fabric",
+             "publication.loader_order": "fabric,forge,neoforge", "publication.target_delay_seconds": "60",
+             "publication.wave_delay_seconds": "300"}
+    for target, generation, java, status, priority in (
+        ("1.20.1-forge", "old", "17", "primary", "Core"),
+        ("1.20.1-fabric", "old", "17", "experimental", "Medium"),
+        ("1.21.11-neoforge", "1.21.X", "21", "supported", "Low"),
+        ("26.2-fabric", "26.X", "25", "supported", "Low"),
+        ("26.3-fabric", "26.X", "25", "supported", "High"),
+    ):
+        mc, loader = target.rsplit('-', 1)
+        for k, v in {"build.generation": generation, "java.version": java, "source.platform": loader,
+                     "deps.minecraft": mc, "support.status": status, "support.priority": priority}.items():
+            props[f"target.{target}.{k}"] = v
+    props["target.1.20.1-forge.ci.compat.profiles"] = "forestry"
+    props["target.1.20.1-forge.deps.forestry"] = "group:artifact:version"
+    return props
+
+
+class TargetMatrixTests(unittest.TestCase):
+    def setUp(self):
+        self.props = fixture()
+        self.targets = matrix.parse_targets(self.props, {"old", "1.21.X", "26.X"})
+
+    def test_all_plans_cover_every_target_including_experimental(self):
+        matrix.validate_plans(self.targets, self.props)
+        expected = {t.id for t in self.targets}
+        self.assertEqual({r['target'] for r in matrix.ci_matrix(self.targets)['include']}, expected)
+        self.assertEqual({t for r in matrix.build_matrix(self.targets)['include'] for t in r['targets'].split(',')}, expected)
+        self.assertEqual({r['target'] for r in matrix.publication_matrix(self.targets, self.props)['include']}, expected)
+        self.assertIn({'target': '1.20.1-fabric', 'generation': 'old', 'java': '17'}, matrix.ci_matrix(self.targets)['include'])
+        self.assertEqual(matrix.compatibility_matrix(self.targets)['include'], [
+            {'target': '1.20.1-forge', 'generation': 'old', 'java': '17', 'profile': 'forestry'}])
+
+    def test_publication_is_sequential_sorted_and_has_loader_specific_dependencies(self):
+        action = matrix.publication_action(self.targets, self.props)
+        self.assertEqual(action['runs']['using'], 'composite')
+        steps = action['runs']['steps']
+        uploads = [s for s in steps if 'uses' in s]
+        self.assertEqual([s['name'] for s in uploads], [
+            'Publish 1.20.1-fabric', 'Publish 26.2-fabric', 'Publish 26.3-fabric',
+            'Publish 1.20.1-forge', 'Publish 1.21.11-neoforge'])
+        self.assertEqual([s['run'] for s in steps if 'run' in s], ['sleep 60', 'sleep 60', 'sleep 300', 'sleep 300'])
+        for s in uploads:
+            config = s['with']
+            if config['loaders'] == 'fabric':
+                self.assertEqual(config['modrinth-dependencies'], 'fabric-api(required)')
+                self.assertEqual(config['curseforge-dependencies'], '306612(required)')
+            else:
+                self.assertNotIn('fabric-api', config['modrinth-dependencies'])
+                self.assertNotIn('306612', config['curseforge-dependencies'])
+            self.assertEqual(config['github-token'], '${{ inputs.github_token }}')
+            self.assertIn('${{ inputs.tag }}', config['files'])
+        self.assertNotIn('secrets.', json.dumps(action))
+
+    def test_new_target_appears_in_all_generated_plans_without_workflow_edits(self):
+        self.props['targets'] += ',26.4-fabric'
+        self.props.update({f'target.26.4-fabric.{k}': v for k, v in {
+            'build.generation': '26.X', 'java.version': '25', 'source.platform': 'fabric',
+            'deps.minecraft': '26.4', 'support.status': 'experimental', 'support.priority': 'Low'}.items()})
+        targets = matrix.parse_targets(self.props)
+        matrix.validate_plans(targets, self.props)
+        self.assertEqual(len(matrix.ci_matrix(targets)['include']), 6)
+        self.assertIn('26.4-fabric', matrix.build_matrix(targets)['include'][-1]['targets'])
+        self.assertIn('Publish 26.4-fabric', [s['name'] for s in matrix.publication_action(targets, self.props)['runs']['steps']])
+        self.assertIn('| 26.4 |', matrix.readme_section(targets))
+
+    def test_bad_metadata_fails_closed(self):
+        for key, value in (
+            ('targets', self.props['targets'] + ',1.20.1-fabric'),
+            ('target.1.20.1-fabric.java.version', 'not-java'),
+            ('target.1.20.1-fabric.source.platform', 'forge'),
+            ('target.1.20.1-fabric.support.status', 'planned'),
+            ('target.1.20.1-fabric.ci.runtime.enabled', 'false'),
+            ('target.1.20.1-forge.compat.forestry.enabled', 'false'),
+            ('target.1.20.1-forge.ci.compat.profiles', 'forestry,forestry'),
+            ('target.1.20.1-fabric.build.generation', 'unknown'),
+            ('target.99.0-fabric.java.version', '25'),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                matrix.parse_targets({**self.props, key: value}, {'old', '1.21.X', '26.X'})
+        with self.assertRaises(ValueError):
+            matrix.publication_matrix(self.targets, {**self.props, 'publication.loader_order': 'fabric,forge,forge'})
+        with self.assertRaises(ValueError):
+            matrix.publication_action(self.targets, {**self.props, 'publication.target_delay_seconds': '-1'})
+
+    def test_readme_regeneration_and_lock_coverage(self):
+        text = f'before\n{matrix.README_START}\nstale\n{matrix.README_END}\nafter\n'
+        updated = matrix.sync_readme(text, self.targets)
+        self.assertEqual(updated, matrix.sync_readme(updated, self.targets))
+        self.assertIn('Experimental (Medium)', updated)
+        self.assertTrue(updated.startswith('before\n'))
+        self.assertTrue(updated.endswith('\nafter\n'))
+        lock = {'schema': 2, 'targets': {t.id: {'generation': t.generation} for t in self.targets}}
+        matrix.validate_lock(self.targets, lock)
+        del lock['targets']['1.20.1-fabric']
+        with self.assertRaises(ValueError):
+            matrix.validate_lock(self.targets, lock)
+
+    def test_abi_baseline_must_cover_all_targets(self):
+        expected = {t.id for t in self.targets}
+        direct = expected - {'1.20.1-fabric'}
+        baseline = {'sha256': {t: 'a' * 64 for t in direct}, 'asset_ids': {t: i for i,t in enumerate(direct)},
+                    'first_release_reference': {'1.20.1-fabric': '1.20.1-forge'}}
+        matrix.validate_baseline_coverage(self.targets, baseline)
+        for bad in ({**baseline, 'first_release_reference': {}},
+                    {**baseline, 'first_release_reference': {'1.20.1-fabric': 'not-configured'}}):
+            with self.assertRaises(ValueError):
+                matrix.validate_baseline_coverage(self.targets, bad)
+
+    def test_outputs_are_single_line_github_matrix_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'outputs'
+            matrix.write_outputs(self.targets, self.props, path)
+            outputs = {key: json.loads(value) for key, value in (line.split('=', 1) for line in path.read_text().splitlines())}
+            self.assertEqual(outputs['ci_matrix'], matrix.ci_matrix(self.targets))
+            self.assertEqual(outputs['build_matrix'], matrix.build_matrix(self.targets))
+            self.assertTrue(outputs['has_compatibility'])
+            self.assertEqual(outputs['publication_matrix'], matrix.publication_matrix(self.targets, self.props))
+
+    def test_repository_has_no_stale_matrix_or_readme(self):
+        targets = matrix.load_targets()
+        props = read_properties(TARGETS_PROPERTIES)
+        matrix.check_repository(targets, props)
+        ci = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        publish = (ROOT / '.github/workflows/publish.yml').read_text(encoding='utf-8')
+        self.assertIn('matrix: ${{ fromJSON(needs.validate.outputs.ci_matrix) }}', ci)
+        self.assertIn('matrix: ${{ fromJSON(needs.validate.outputs.compatibility_matrix) }}', ci)
+        self.assertIn('matrix: ${{ fromJSON(needs.metadata.outputs.build_matrix) }}', publish)
+        self.assertIn('uses: ./build/generated-publish-action', publish)
+        self.assertNotIn('Validate publication targets', publish)
+        self.assertIn('1.20.1-fabric', {r['target'] for r in matrix.ci_matrix(targets)['include']})
+
+
+if __name__ == '__main__':
+    unittest.main()

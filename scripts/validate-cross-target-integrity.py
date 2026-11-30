@@ -17,6 +17,7 @@ from pathlib import Path
 
 from source_layout import ROOT, load_properties, materialize_target, preprocess_text, resolve_effective_source, target_ids, target_layout
 from source_preprocessor import strip_source_condition
+from target_matrix import load_targets, ci_matrix, compatibility_matrix
 
 
 def fail(message: str) -> None:
@@ -793,23 +794,16 @@ def validate_ci_wiring(props: dict[str, str]) -> None:
     if "python scripts/validate-1.20.1-target.py" in validate:
         fail("1.20.1-only validation must run in the 1.20.1 target job, not block every target")
 
-    matrix_entries = re.findall(
-        r"- target:\s*([^\s]+)\s*\n\s+generation:\s*([^\s]+)\s*\n\s+java:\s*['\"]?([^'\"\s]+)['\"]?",
-        runtime,
-    )
-    if len(matrix_entries) != len({target for target, _generation, _java in matrix_entries}):
-        fail("target runtime CI matrix contains duplicate target entries")
-    actual_matrix = {target: (generation, java) for target, generation, java in matrix_entries}
-    expected_matrix = {
-        target: (
-            props[f"target.{target}.build.generation"],
-            props[f"target.{target}.java.version"],
-        )
-        for target in target_ids(props)
-        if props.get(f"target.{target}.ci.runtime.enabled", "true").strip().lower() != "false"
-    }
+    targets = load_targets()
+    actual_matrix = {row["target"]: (row["generation"], row["java"]) for row in ci_matrix(targets)["include"]}
+    expected_matrix = {target: (props[f"target.{target}.build.generation"], props[f"target.{target}.java.version"])
+                       for target in target_ids(props)}
     if actual_matrix != expected_matrix:
         fail(f"target runtime CI matrix drifted: expected {expected_matrix}, found {actual_matrix}")
+    if "matrix: ${{ fromJSON(needs.validate.outputs.ci_matrix) }}" not in runtime:
+        fail("Runtime CI must consume the canonical target matrix")
+    if "python scripts/target_matrix.py github-outputs" not in validate:
+        fail("CI no longer generates its target matrix")
 
     for token in (
         "name: Build, test and smoke ${{ matrix.target }}",
@@ -873,13 +867,10 @@ def validate_ci_wiring(props: dict[str, str]) -> None:
         if forbidden in runtime:
             fail(f"target runtime CI still contains family-wide execution: {forbidden}")
 
-    for entry in (
-        "- target: 1.19.2-forge\n            profile: forestry",
-        "- target: 1.19.2-forge\n            profile: ic2",
-        "- target: 1.20.1-forge\n            profile: forestry",
-    ):
-        if entry not in ci:
-            fail(f"compatibility CI matrix lost required target/profile pair: {entry.replace(chr(10), ' / ')}")
+    if "matrix: ${{ fromJSON(needs.validate.outputs.compatibility_matrix) }}" not in ci:
+        fail("Compatibility CI must consume the canonical profile matrix")
+    if not compatibility_matrix(targets)["include"]:
+        fail("Compatibility CI lost all configured smoke profiles")
     if "continue-on-error: true" in ci:
         fail("compatibility smoke must be blocking; continue-on-error is still enabled")
 

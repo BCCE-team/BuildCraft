@@ -150,11 +150,20 @@ class BaselineAndReleaseGateTest(unittest.TestCase):
         baseline = abi.load_baseline()
         self.assertEqual(baseline['release'], '8.0.30')
         self.assertEqual(baseline['api'], '2.1.0')
-        self.assertEqual(len(baseline['sha256']), 9)
-        self.assertEqual(baseline['first_release_reference'], {'26.2-fabric': '26.3-fabric'})
-        self.assertEqual(len(set(baseline['sha256'].values())), 8)
-        self.assertEqual(set(baseline['asset_ids']), set(baseline['sha256']))
-        self.assertEqual(len(set(baseline['asset_ids'].values())), 8)
+        from target_matrix import load_targets
+        pinned = json.loads(abi.BASELINE.read_text(encoding='utf-8'))
+        direct, references = pinned['sha256'], pinned.get('first_release_reference', {})
+        expected = {target.id for target in load_targets()}
+        self.assertEqual(set(baseline['sha256']), expected)
+        self.assertEqual(set(baseline['asset_ids']), expected)
+        self.assertEqual(set(direct) | set(references), expected)
+        self.assertFalse(set(direct) & set(references))
+        self.assertEqual(len(set(baseline['sha256'].values())), len(direct))
+        self.assertEqual(len(set(baseline['asset_ids'].values())), len(direct))
+        self.assertEqual(baseline.get('first_release_reference', {}), references)
+        for target, reference in references.items():
+            self.assertEqual(baseline['sha256'][target], direct[reference])
+            self.assertEqual(baseline['asset_ids'][target], pinned['asset_ids'][reference])
 
     def test_offline_cache_fails_closed_on_missing_or_modified_baseline(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -267,7 +276,7 @@ class BaselineAndReleaseGateTest(unittest.TestCase):
         self.assertIn('name: bcce-release-${{ matrix.generation }}', release)
         self.assertLess(release.index('buildAndCollect'), release.index('scripts/verify-api-artifacts.py stage'))
         self.assertLess(release.index('scripts/verify-api-artifacts.py stage'), release.index('name: bcce-release-${{ matrix.generation }}'))
-        self.assertLess(release.index('verify-api-artifacts.py verify-all --directory release'), release.index('uses: Kira-NT/mc-publish@v3'))
+        self.assertLess(release.index('verify-api-artifacts.py verify-all --directory release'), release.index('uses: ./build/generated-publish-action'))
         self.assertLess(ci.index('SERVER_RUNTIME_PROFILE=base bash scripts/ci-server-smoke.sh'), ci.index('name: bcce-verified-${{ matrix.target }}'))
         self.assertIn('verify-api-artifacts.py verify-all --directory build/verified-production-targets', ci)
 

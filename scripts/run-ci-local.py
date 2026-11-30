@@ -89,6 +89,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test shared blueprint inventory and station compatibility", _unittest_command("test_shared_blueprint_inventory_and_station.py")),
     ("Test shared coordinate NBT callers", _unittest_command("test_legacy_block_pos_nbt.py")),
     ("Test shared snapshot and schematic compatibility", _unittest_command("test_shared_schematic_and_robot_operations.py")),
+    ("Test shared algorithm ownership and materialization", _unittest_command("test_shared_algorithm_ownership.py")),
     ("Test NeoForge compiler compatibility", _unittest_command("test_neoforge_compiler_compat.py")),
     ("Test Fabric 1.21.1 storage and neighbor regressions", _unittest_command("test_fabric_1_21_1_storage_regressions.py")),
     ("Validate repository cleanliness", (sys.executable, "scripts/validate-repository-cleanliness.py")),

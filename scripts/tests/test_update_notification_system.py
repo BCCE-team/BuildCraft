@@ -182,7 +182,7 @@ class UpdateNotificationSystemTests(unittest.TestCase):
         self.assertIn("bcce-release-manifest.json", workflow)
         self.assertIn('"gh", "release", "view"', workflow)
         self.assertGreater(workflow.index("Generate and attach BCCE release manifest"),
-                           workflow.index("Publish 26.3 NeoForge"))
+                           workflow.index("Publish configured targets sequentially"))
 
     def test_manifest_generation_and_upload_do_not_require_git_checkout(self):
         workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")

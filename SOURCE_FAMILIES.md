@@ -381,7 +381,7 @@ python scripts/source_layout.py 1.20.1-forge --output build/manual/1.20.1-forge
 
 ## Adding targets
 
-1. Add the target once to `build-config/targets.properties` and assign `build.generation`, `source.family` and `source.platform`.
+1. Add the target once to `build-config/targets.properties` and assign `build.generation`, `source.family`, `source.platform`, `support.status` and `support.priority`. CI and publication are derived from this registry; experimental targets remain mandatory. Refresh the README with `python scripts/target_matrix.py write-readme`, update the independent IT16 lock and ABI baseline policy, then run `python scripts/target_matrix.py check`.
 2. Reuse the existing build-root selector; only add a new build root when the toolchain truly requires one.
 3. Reuse `source-shared`, the family, platform and family-platform layers.
 4. Add only irreducible files to `version-src/<target>`.

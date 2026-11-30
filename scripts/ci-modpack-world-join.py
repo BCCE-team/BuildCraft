@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """IT16: actual Minecraft modpack -> world login -> save -> server restart -> rejoin.
 
-Tests the real client/server handshake and world persistence on all nine
-maintained targets. JEI and Jade are mandatory. AE2, Forestry CE and IC2 Classic
+Tests the real client/server handshake and world persistence on all configured
+targets. JEI and Jade are mandatory. AE2, Forestry CE and IC2 Classic
 are included wherever matching target releases exist. Two original targets retain
 full item NBT, recipe reload and chunk lifecycle fixtures; others run a real
 server+client join/rejoin smoke until equivalent NBT fixtures are available.
@@ -30,26 +30,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "build-config" / "modpack-world-join-lock.json"
-TARGETS = {
-    "1.19.2-forge": "old",
-    "1.20.1-forge": "old",
-    "1.21.1-neoforge": "1.21.X",
-    "1.21.11-neoforge": "1.21.X",
-    "1.21.11-fabric": "1.21.X",
-    "1.21.1-fabric": "1.21.X",
-    "26.1.2-neoforge": "26.X",
-    "26.2-neoforge": "26.X",
-    "26.3-neoforge": "26.X",
-    "26.3-fabric": "26.X",
-    "26.2-fabric": "26.X",
-    "26.1.2-fabric": "26.X",
-}
+sys.path.insert(0, str(ROOT / 'scripts'))
+from target_matrix import load_targets
+
+TARGETS = {target.id: target.generation for target in load_targets()}
 # Supported upstream releases, not a claim that BCCE integration has been implemented.
 # These expectations are intentionally independent of the lock contents: removing
 # a dependency from the lock must not silently turn the world-join test green.
 EXPECTED_PRESENCE = {
     "1.19.2-forge": (True, True, True, False),
     "1.20.1-forge": (True, True, False, False),
+    "1.20.1-fabric": (False, False, False, False),  # JEI/Jade required; no optional stack pinned yet.
     "1.21.1-neoforge": (True, True, False, False),
     "1.21.11-neoforge": (False, False, False, False),
     "1.21.11-fabric": (False, False, False, False),
@@ -93,6 +84,8 @@ def native_mod_present(props: dict[str, str], mod: str) -> bool:
 
 def validate_modpack_lock(target: str) -> dict:
     data = json.loads(LOCK.read_text(encoding="utf-8"))
+    if set(EXPECTED_PRESENCE) != set(TARGETS):
+        raise ValueError("IT16 optional-mod expectations must cover every canonical target")
     if data.get("schema") != 2 or set(data.get("targets", {})) != set(TARGETS):
         raise ValueError("IT16 lock must declare every supported BCCE target (schema 2)")
     props = target_properties(target)

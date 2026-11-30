@@ -15,6 +15,7 @@ import tempfile
 from source_layout import (ROOT, _materialize_text_file, effective_source_files, load_properties,
                            materialize_source_file, materialize_target, target_ids, target_layout)
 from transforms.gametest import transform_gametest_source
+from target_matrix import load_targets, ci_matrix
 from transforms.java_symbols import OPAQUE
 
 TARGET = "26.3-fabric"
@@ -181,10 +182,7 @@ def validate(target: str = "26.3-fabric") -> None:
     contains("source-family-platforms/26.X/fabric/src/test/java/buildcraft/lib/fluid/FabricTankStateTest.java",
              "@BeforeAll", "SharedConstants.tryDetectVersion();", "Bootstrap.bootStrap();")
     contains("scripts/ci-server-smoke.sh", "fabric-installer", "fabric-server-launch.jar", "collectFabricServerMods")
-    contains("scripts/ci-modpack-world-join.py", f'"{TARGET}": "26.X"', "ci_world_join")
-    contains("scripts/run-ci-local.py", f'("{TARGET}", "26.X", 25)')
-    contains(".github/workflows/ci.yml", f"- target: {TARGET}", "Collect installed Fabric server dependencies")
-    contains(".github/workflows/publish.yml", TARGET, f"Publish {TARGET.split('-')[0]} Fabric", "loaders: fabric")
+    validate_matrix_wiring(TARGET)
 
     lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8"))
     require(TARGET in lock.get("targets", {}), f"{TARGET} is absent from the locked client/server test")
@@ -329,6 +327,33 @@ def validate(target: str = "26.3-fabric") -> None:
     print(f"PASS: {TARGET} is wired to Stonecutter, Loom, GameTests, installed server CI, IT16 and publication")
 
 
+def validate_matrix_wiring(target: str) -> None:
+    require(target in {row["target"] for row in ci_matrix(load_targets())["include"]},
+            f"{target}: missing canonical CI matrix entry")
+    contains(".github/workflows/ci.yml", "fromJSON(needs.validate.outputs.ci_matrix)",
+             "Collect installed Fabric server dependencies")
+    contains(".github/workflows/publish.yml", "fromJSON(needs.metadata.outputs.build_matrix)",
+             "uses: ./build/generated-publish-action")
+    contains("scripts/run-ci-local.py", "for target in load_targets()")
+    contains("scripts/ci-modpack-world-join.py", "for target in load_targets()")
+
+
+def validate_old_fabric(target: str) -> None:
+    props = load_properties()
+    layout = target_layout(target, props)
+    require(layout.family == "old" and layout.platform == "fabric", f"Wrong old Fabric layout: {target}")
+    require(props[f"target.{target}.java.version"] == "17", f"{target}: Java 17 is required")
+    for key in ("fabric_loader", "fabric_api", "fabric_installer", "energy", "jei", "jade", "rei", "emi", "modmenu"):
+        require(props.get(f"target.{target}.deps.{key}"), f"{target}: missing dependency {key}")
+    contains("builds/old/build.fabric.gradle", "fabric-loom", "loaders/fabric-target.gradle")
+    contains("build-logic/loaders/fabric-target.gradle", "officialMojangMappings()", "remapJar")
+    validate_matrix_wiring(target)
+    lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8"))
+    require(lock["targets"][target]["generation"] == "old", "Invalid old Fabric world-join generation")
+    # Detailed Java 17 materialization, metadata and source checks run in test_fabric_1_20_1_port.py.
+    print(f"PASS: {target}: old Fabric build, CI, IT16 and publication wiring")
+
+
 def validate_121x(target: str):
     legacy = target == "1.21.1-fabric"
     minecraft = target.split("-")[0]
@@ -340,10 +365,7 @@ def validate_121x(target: str):
         require(props.get(f"target.{target}.deps.{key}"), f"Missing dependency: {key}")
     contains("builds/1.21.X/build.fabric.gradle", "net.fabricmc.fabric-loom-remap")
     contains("build-logic/loaders/fabric-target.gradle", "officialMojangMappings()", "modImplementation", "remapJar")
-    contains(".github/workflows/ci.yml", f"- target: {target}")
-    contains(".github/workflows/publish.yml", f"Publish {minecraft} Fabric")
-    contains("scripts/run-ci-local.py", f'("{target}", "1.21.X", 21)')
-    contains("scripts/ci-modpack-world-join.py", f'"{target}": "1.21.X"')
+    validate_matrix_wiring(target)
     with tempfile.TemporaryDirectory(prefix=f"buildcraft-{target}-") as tmp:
         dest = Path(tmp) / "fabric"
         materialize_target(target, dest, props)
@@ -389,8 +411,12 @@ def validate_121x(target: str):
 
 if __name__ == "__main__":
     try:
-        for target in (sys.argv[1:] or ["26.3-fabric", "26.2-fabric", "26.1.2-fabric", "1.21.11-fabric", "1.21.1-fabric"]):
-            if target in ("1.21.11-fabric", "1.21.1-fabric"):
+        configured = {target.id: target for target in load_targets() if target.loader == "fabric"}
+        for target in (sys.argv[1:] or list(configured)):
+            generation = configured[target].generation
+            if generation == "old":
+                validate_old_fabric(target)
+            elif generation == "1.21.X":
                 validate_121x(target)
             else:
                 validate(target)

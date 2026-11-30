@@ -7,8 +7,12 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from source_config import load_properties, target_ids
+from source_lookup import read_materialized_java
 SCHEDULER = ROOT / 'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotProcessorWorkScheduler.java'
 INDEX = ROOT / 'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotWorkIndex.java'
 LEASES = ROOT / 'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotWorkLeases.java'
@@ -103,14 +107,12 @@ public class VerifyWorkIndex {
         self.assertIn('RobotProcessorWorkScheduler.releaseHint(robot, processorHint)', ai)
         self.assertIn('nearestByRoute && !random', ai)
         self.assertIn('!prioritizeShortestPath()', BOARD.read_text())
-        for path in (ROOT / 'source-families/old/src/main/java/buildcraft/robotics/ai/AIRobotSearchBlock.java',
-                     ROOT / 'source-families/1.21.X/src/main/java/buildcraft/robotics/ai/AIRobotSearchBlock.java',
-                     ROOT / 'source-families/26.X/src/main/java/buildcraft/robotics/ai/AIRobotSearchBlock.java',
-                     ROOT / 'version-src/26.1.2-neoforge/src/main/java/buildcraft/robotics/ai/AIRobotSearchBlock.java'):
-            text = path.read_text()
-            self.assertIn('preferredTargets.removeFirst()', text)
-            self.assertIn('while (scanner != null && !scanner.isDone()', text)
-            self.assertIn('SearchResult proposed = evaluateCandidate(hinted, budget)', text)
+        for target in target_ids(load_properties()):
+            with self.subTest(target=target):
+                text = read_materialized_java(target, 'src/main/java/buildcraft/robotics/ai/AIRobotSearchBlock.java')
+                self.assertIn('preferredTargets.removeFirst()', text)
+                self.assertIn('while (scanner != null && !scanner.isDone()', text)
+                self.assertIn('SearchResult proposed = evaluateCandidate(hinted, budget)', text)
 
     def test_panel_lifecycle_invalidation_and_no_extra_chunk_loading(self):
         source = TILE.read_text()

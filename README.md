@@ -16,20 +16,29 @@ The goal of the project is to preserve and continue the classic BuildCraft exper
 
 Make sure to download the version matching your Minecraft version and mod loader.
 
-## Supported versions (including planned)
+## Supported versions
 
+<!-- BCCE TARGETS BEGIN -->
 | Minecraft | Forge | NeoForge | Fabric |
-| --- | --- |--- | --- |
-| 1.19.2 | Core |❌ |❌ |
-| 1.20.1 | Core |❌ |Medium |
-| 1.21.1 | ❌ | Core | Medium |
-| 1.21.11 | ❌ | Low | High |
-| 26.1.2 | ❌ | Medium | Low |
-| 26.2 | ❌ | Low | Low |
-| 26.3 | ❌ | Medium | High |
-| 26.4 | ❌ | Planned | Planned |
+| --- | --- | --- | --- |
+| 1.19.2 | Primary (Core) | — | — |
+| 1.20.1 | Primary (Core) | — | Experimental (Medium) |
+| 1.21.1 | — | Primary (Core) | Supported (Medium) |
+| 1.21.11 | — | Supported (Low) | Supported (High) |
+| 26.1.2 | — | Supported (Medium) | Supported (Low) |
+| 26.2 | — | Supported (Low) | Supported (Low) |
+| 26.3 | — | Supported (Medium) | Supported (High) |
 
-Support for 1.21.11 and 26.2 neoforge may be dropped
+**13 configured build targets.** All configured targets, including experimental ones,
+participate in CI and release publication. Status and priority describe support, not a bypass of quality gates.
+<!-- BCCE TARGETS END -->
+
+Minecraft 26.4 (NeoForge and Fabric) is planned, not a configured build target.
+
+Support for 1.21.11 and 26.2 NeoForge may be dropped in a future release.
+
+The table is generated from `build-config/targets.properties`. After changing the registry, run
+`python scripts/target_matrix.py write-readme` and commit the refreshed table.
 
 ## Roadmap 
 
@@ -69,7 +78,7 @@ Documentation: [BCCE API Documentation](https://bcce-team.github.io/BuildCraft/)
 
 ## Configuration and datapacks
 
-All nine configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative. See [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
+All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative. See [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
 
 ## Multi-version build and source architecture
 
@@ -77,7 +86,7 @@ BCCE has three active Stonecutter/Gradle build generations:
 
 - **old** — Minecraft 1.19.2 and 1.20.1;
 - **1.21.X** — Minecraft 1.21.1 and 1.21.11;
-- **26.X** — Minecraft 26.1.2, 26.2 and 26.3 (NeoForge), plus 26.2 and 26.3 Fabric.
+- **26.X** — Minecraft 26.1.2, 26.2 and 26.3 (NeoForge and Fabric).
 
 Each generation has its own Gradle Wrapper and Stonecutter controller under `builds/<generation>`.
 
@@ -99,7 +108,7 @@ The 1.19.2 implementation is the gameplay reference, but source code is allowed 
 
 The compatibility target is player-visible behaviour: **different implementation, indistinguishable BuildCraft**.
 
-CI builds and tests all nine configured targets independently. Each target has production-JAR API compatibility checks, GameTests, a real client/server world-join and restart/rejoin check, and an installed dedicated-server smoke with an independent API test addon. The aggregate job compares four semantic gameplay traces across all nine configured targets. Release publication independently rebuilds all nine configured targets from the release tag with a freshly pinned external localization revision, verifies the resulting JARs and their ABI reports, and does not consume CI artifacts. Configured targets and checks are not a claim that every runtime behavior has been tested.
+CI derives its per-target build and test matrix from the canonical registry and tests all configured targets independently. Each target has production-JAR API compatibility checks, GameTests, a real client/server world-join and restart/rejoin check, and an installed dedicated-server smoke with an independent API test addon. The aggregate job compares four semantic gameplay traces across all configured targets. Release publication independently rebuilds all configured targets from the release tag with a freshly pinned external localization revision, verifies the resulting JARs and their ABI reports, and does not consume CI artifacts. Configured targets and checks are not a claim that every runtime behavior has been tested.
 
 See [`SOURCE_FAMILIES.md`](SOURCE_FAMILIES.md) for layout rules, parity policy and build commands.
 

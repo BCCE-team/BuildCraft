@@ -436,7 +436,7 @@ class HeadlessWorldJoinDiagnosticsTest(unittest.TestCase):
 class ModpackCoverageContractTest(unittest.TestCase):
     """The lock, Gradle profiles, real join workflow and declared coverage must agree."""
 
-    def test_all_seven_targets_have_strict_modpack_lock_and_required_jei_jade(self):
+    def test_all_configured_targets_have_strict_modpack_lock_and_required_jei_jade(self):
         config = json.loads(probe.LOCK.read_text(encoding="utf-8"))
         self.assertEqual(config["schema"], 2)
         self.assertEqual(set(config["targets"]), set(probe.TARGETS))
@@ -534,8 +534,9 @@ class ModpackCoverageContractTest(unittest.TestCase):
 
     def test_standard_ci_runs_real_world_join_for_all_targets_without_separate_workflow(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        for target in probe.TARGETS:
-            self.assertIn("- target: " + target, workflow)
+        from target_matrix import ci_matrix, load_targets
+        self.assertIn("matrix: ${{ fromJSON(needs.validate.outputs.ci_matrix) }}", workflow)
+        self.assertEqual(set(probe.TARGETS), {row["target"] for row in ci_matrix(load_targets())["include"]})
         self.assertIn('Start dedicated server, join world with client and rejoin (IT16)', workflow)
         self.assertIn('python3 scripts/ci-modpack-world-join.py', workflow)
         self.assertIn('flags+=(--chunk-cycle)', workflow)

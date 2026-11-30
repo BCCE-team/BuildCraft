@@ -28,7 +28,7 @@ public class CreativeTabManager {
     private static final Map<String, CreativeTabBC> tabMap = new HashMap<>();
     private static final Map<String, Map<String, Integer>> ITEM_ORDERS = createItemOrders();
 
-    public static CreativeModeTab getTab(String name) {
+    public static synchronized CreativeModeTab getTab(String name) {
         if (name.startsWith("vanilla.")) {
             String after = name.substring("vanilla.".length());
             switch (after) {
@@ -45,7 +45,10 @@ public class CreativeTabManager {
         }
     }
 
-    public static CreativeTabBC createTab(String name) {
+    // Forge can initialize independent modules concurrently. The native tab constructor
+    // registers a tab immediately, so the lookup and construction must share one lock
+    // even for different names. Never create an untracked duplicate native tab.
+    public static synchronized CreativeTabBC createTab(String name) {
         CreativeTabBC tab = tabMap.get(name);
         if (tab != null) {
             return tab;
@@ -61,7 +64,7 @@ public class CreativeTabManager {
         }
     }
 
-    public static void setItemStack(String name, ItemStack item) {
+    public static synchronized void setItemStack(String name, ItemStack item) {
         CreativeTabBC tab = tabMap.get(name);
         if (tab != null) {
             tab.setItem(item);
