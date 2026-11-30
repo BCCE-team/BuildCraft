@@ -17,11 +17,21 @@ public class ItemStackKey {
     private final int hash;
 
     public ItemStackKey(@Nonnull ItemStack stack) {
+        this(stack, false);
+    }
+
+    /** A defensive key for one item, without first copying a stack merely to normalize its count. */
+    public static ItemStackKey single(@Nonnull ItemStack stack) {
+        return new ItemStackKey(stack, true);
+    }
+
+    private ItemStackKey(@Nonnull ItemStack stack, boolean single) {
         if (stack.isEmpty()) {
             baseStack = StackUtil.EMPTY;
             hash = 0;
         } else {
             this.baseStack = stack.copy();
+            if (single) baseStack.setCount(1);
             this.hash = StackUtil.hash(baseStack);
         }
     }

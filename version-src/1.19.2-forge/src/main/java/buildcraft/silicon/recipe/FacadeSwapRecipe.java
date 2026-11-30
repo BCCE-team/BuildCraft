@@ -62,10 +62,10 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
 
     @Override
     public boolean matches(CraftingContainer inv, Level world) {
-        if (!BCSiliconConfig.enableFacades) {
-            return false;
-        }
-        return !assemble(inv).isEmpty();
+        if (!BCSiliconConfig.enableFacades) return false;
+        ItemStack input = findInput(inv);
+        // Retain decoding and legacy migration, but do not build/serialize a result just to match.
+        return !input.isEmpty() && ItemPluggableFacade.getStates(input) != null;
     }
 
     @Override
@@ -73,6 +73,14 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
         if (!BCSiliconConfig.enableFacades) {
             return StackUtil.EMPTY;
         }
+        ItemStack stackIn = findInput(inv);
+        if (stackIn.isEmpty()) return StackUtil.EMPTY;
+        FacadeInstance states = ItemPluggableFacade.getStates(stackIn);
+        states = states.withSwappedIsHollow();
+        return BCSiliconItems.PLUG_FACADE_ITEM.get().createItemStack(states);
+    }
+
+    private static ItemStack findInput(CraftingContainer inv) {
         ItemStack stackIn = StackUtil.EMPTY;
         for (int s = 0; s < inv.getContainerSize(); s++) {
             ItemStack stack = inv.getItem(s);
@@ -84,12 +92,10 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
                 }
             }
         }
-        if (stackIn.getItem() != BCSiliconItems.PLUG_FACADE_ITEM.get()) {
+        if (stackIn.isEmpty() || stackIn.getItem() != BCSiliconItems.PLUG_FACADE_ITEM.get()) {
             return StackUtil.EMPTY;
         }
-        FacadeInstance states = ItemPluggableFacade.getStates(stackIn);
-        states = states.withSwappedIsHollow();
-        return BCSiliconItems.PLUG_FACADE_ITEM.get().createItemStack(states);
+        return stackIn;
     }
 
     @Override
@@ -120,8 +126,7 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
     }
 
     private static ItemStack createFacade(FacadeBlockStateInfo info, boolean isHollow) {
-        FacadeInstance state = FacadeInstance.createSingle(info, isHollow);
-        return BCSiliconItems.PLUG_FACADE_ITEM.get().createItemStack(state);
+        return BCSiliconItems.PLUG_FACADE_ITEM.get().createCachedSingle(info, isHollow);
     }
 
     @Override

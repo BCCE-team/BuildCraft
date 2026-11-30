@@ -78,16 +78,23 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
     }
 
     public boolean matches(CraftingInput inventory, Level level) {
-        if (!BCSiliconConfig.enableFacades) {
-            return false;
-        }
-        return !assemble(inventory, level.registryAccess()).isEmpty();
+        if (!BCSiliconConfig.enableFacades) return false;
+        ItemStack input = findInput(inventory);
+        // Retain decoding and legacy migration, but do not build/serialize a result just to match.
+        return !input.isEmpty() && ItemPluggableFacade.getStates(input) != null;
     }
 
     public ItemStack assemble(CraftingInput inventory, HolderLookup.Provider registries) {
         if (!BCSiliconConfig.enableFacades) {
             return StackUtil.EMPTY;
         }
+        ItemStack input = findInput(inventory);
+        if (input.isEmpty()) return StackUtil.EMPTY;
+        FacadeInstance states = ItemPluggableFacade.getStates(input).withSwappedIsHollow();
+        return BCSiliconItems.PLUG_FACADE_ITEM.get().createItemStack(states);
+    }
+
+    private static ItemStack findInput(CraftingInput inventory) {
         ItemStack input = StackUtil.EMPTY;
         for (int slot = 0; slot < inventory.size(); slot++) {
             ItemStack stack = inventory.getItem(slot);
@@ -99,11 +106,10 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
                 }
             }
         }
-        if (input.getItem() != BCSiliconItems.PLUG_FACADE_ITEM.get()) {
+        if (input.isEmpty() || input.getItem() != BCSiliconItems.PLUG_FACADE_ITEM.get()) {
             return StackUtil.EMPTY;
         }
-        FacadeInstance states = ItemPluggableFacade.getStates(input).withSwappedIsHollow();
-        return BCSiliconItems.PLUG_FACADE_ITEM.get().createItemStack(states);
+        return input;
     }
 
     public ItemStack getResultItem(HolderLookup.Provider registries) {
@@ -131,8 +137,7 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
     }
 
     private static ItemStack createFacade(FacadeBlockStateInfo info, boolean isHollow) {
-        return BCSiliconItems.PLUG_FACADE_ITEM.get()
-            .createItemStack(FacadeInstance.createSingle(info, isHollow));
+        return BCSiliconItems.PLUG_FACADE_ITEM.get().createCachedSingle(info, isHollow);
     }
 
     public int getRecipeWidth() {
@@ -161,5 +166,11 @@ public enum FacadeSwapRecipe implements CraftingRecipe, IRecipeViewable.IViewabl
 
     public CraftingBookCategory category() {
         return CraftingBookCategory.MISC;
+    }
+
+    /** Dynamic facade recipes have no fixed recipe-book placement. */
+    @Override
+    public boolean isSpecial() {
+        return true;
     }
 }

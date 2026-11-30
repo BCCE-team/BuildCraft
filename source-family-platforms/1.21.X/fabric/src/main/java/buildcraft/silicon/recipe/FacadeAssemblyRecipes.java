@@ -8,8 +8,8 @@ package buildcraft.silicon.recipe;
 
 import buildcraft.api.v2.energy.MjAmount;
 
-import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -117,21 +117,26 @@ public class FacadeAssemblyRecipes extends AssemblyRecipeBasic implements IRecip
             return Collections.emptySet();
         }
 
-        ArrayList<ItemStack> stacks = new ArrayList<>();
+        ImmutableSet.Builder<ItemStack> outputs = null;
+        Set<FacadeBlockStateInfo> seen = null;
         int size = inputs.getSlots();
-        for (int i = 0;i<size;i++) {
-            ItemStack stack = inputs.getStackInSlot(i).copy();
-            stack.setCount(1);
-            List<FacadeBlockStateInfo> infos = FacadeStateManager.stackFacades.get(new ItemStackKey(stack));
-            if (infos == null || infos.isEmpty()) {
-                continue;
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = inputs.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            List<FacadeBlockStateInfo> infos = FacadeStateManager.stackFacades.get(ItemStackKey.single(stack));
+            if (infos == null || infos.isEmpty()) continue;
+            if (outputs == null) {
+                outputs = ImmutableSet.builder();
+                seen = Collections.newSetFromMap(new IdentityHashMap<>());
             }
+            // Multiple slots can point to the same indexed facade. Each variant is a single recipe.
             for (FacadeBlockStateInfo info : infos) {
-                stacks.add(createFacadeStack(info, false));
-                stacks.add(createFacadeStack(info, true));
+                if (!seen.add(info)) continue;
+                outputs.add(createFacadeStack(info, false));
+                outputs.add(createFacadeStack(info, true));
             }
         }
-        return ImmutableSet.copyOf(stacks);
+        return outputs == null ? Collections.emptySet() : outputs.build();
     }
 
     private static ItemStack baseRequirementStack() {
@@ -169,11 +174,10 @@ public class FacadeAssemblyRecipes extends AssemblyRecipeBasic implements IRecip
         if (!BCSiliconConfig.enableFacades) {
             return ItemStack.EMPTY;
         }
-        return FacadeStateManager.validFacadeStates.values().stream()
-            .filter(info -> info.isVisible && !info.requiredStack.isEmpty())
-            .findFirst()
-            .map(info -> createFacadeStack(info, false))
-            .orElse(ItemStack.EMPTY);
+        for (FacadeBlockStateInfo info : FacadeStateManager.validFacadeStates.values()) {
+            if (info.isVisible && !info.requiredStack.isEmpty()) return createFacadeStack(info, false);
+        }
+        return ItemStack.EMPTY;
     }
 
     public RecipeSerializer<? extends Recipe<RecipeInput>> getSerializer() {
@@ -193,4 +197,10 @@ public class FacadeAssemblyRecipes extends AssemblyRecipeBasic implements IRecip
         }
     }
 
+
+    /** Dynamic facade recipes have no fixed recipe-book placement. */
+    @Override
+    public boolean isSpecial() {
+        return true;
+    }
 }
