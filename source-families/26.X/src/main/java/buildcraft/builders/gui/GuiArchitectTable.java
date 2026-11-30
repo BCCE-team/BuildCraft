@@ -6,6 +6,7 @@ package buildcraft.builders.gui;
 
 import java.util.List;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -196,8 +197,11 @@ public class GuiArchitectTable extends GuiBC8<ContainerArchitectTable> {
 
 	@Override
 	public boolean keyPressed(int a, int b, int c) {
-		if (a == 256) {
-			this.minecraft.player.closeContainer();
+		// Use the native key code (SDL on 26.3, GLFW on older versions).
+		// Close before the focused name field can consume Escape.
+		if (a == InputConstants.KEY_ESCAPE) {
+			this.onClose();
+			return true;
 		}
 		return !this.nameField.keyPressed(a, b, c) && !this.nameField.canConsumeInput() ? super.keyPressed(a, b, c)
 				: true;
