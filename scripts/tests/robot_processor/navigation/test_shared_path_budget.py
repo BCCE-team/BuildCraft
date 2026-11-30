@@ -148,7 +148,7 @@ class SharedNavigationIntegrationTests(unittest.TestCase):
         for version, family, loader in [('1.19.2', 'old', 'forge'),
                                         ('1.21.11', '1.21.X', 'neoforge'),
                                         ('26.3', '26.X', 'fabric')]:
-            with self.subTest(target=version+'-'+loader), tempfile.TemporaryDirectory(prefix='bc-stage14-sim-') as tmp:
+            with self.subTest(target=version+'-'+loader), tempfile.TemporaryDirectory(prefix='bc-path-budget-sim-') as tmp:
                 folder=Path(tmp)
                 sources=dict(STUBS)
                 board='buildcraft/robotics/boards/BoardRobotGenericSearchBlock.java'

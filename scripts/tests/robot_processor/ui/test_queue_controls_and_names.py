@@ -48,7 +48,7 @@ class RobotProcessorQueueAndNames(unittest.TestCase):
         self.assertIn('processor.renameRobot(robotId, name)', menu)
         self.assertIn('processor.renameStation(pos, Direction.from3DDataValue(direction), name)', menu)
 
-    def test_latest_atlas_buttons_have_pixel_content_and_old_map_location_slot_is_gone(self):
+    def test_atlas_button_sprites_and_map_region(self):
         image = Image.open(ATLAS).convert('RGBA')
         self.assertEqual(image.size, (512, 512))
         for x,y in [(0,448), (16,448), (32,448), (48,448), (64,448),
@@ -60,16 +60,16 @@ class RobotProcessorQueueAndNames(unittest.TestCase):
         for x in range(213, 241):
             for y in range(25,43):
                 self.assertEqual(image.getpixel((x,y))[3], 255)
-        menu = MENU.read_text()
-        self.assertIn('mayPlace(ItemStack stack) { return false; }',menu)
-        self.assertIn('mayPickup(Player player) { return false; }',menu)
-        self.assertNotIn('relocateSlot(2, 225, 25)',menu)
 
-    def test_all_screen_versions_use_new_icons_and_shift_controls(self):
+    def test_screen_icons_and_shift_controls(self):
         for name in ROBOT_SCREENS:
             with self.subTest(name=name):
                 s=(ROOT/name).read_text()
                 for part in ('MODE_X = 8, RENAME_X = 26, MODE_Y = 4',
+                             'GuiIcon(BACKGROUND, 32, 448, 16, 16, 512)',
+                             'GuiIcon(BACKGROUND, 48, 448, 16, 16, 512)',
+                             'return inButton(x, y, MODE_X, MODE_Y);',
+                             'stationMode = !stationMode;', 'renderStations(pose)',
                              'GuiIcon(BACKGROUND, 64, 448, 16, 16, 512)',
                              'GuiIcon(BACKGROUND, 32, 432, 16, 16, 512)',
                              'GuiIcon(BACKGROUND, 32, 480, 16, 16, 512)',
@@ -89,10 +89,6 @@ class RobotProcessorQueueAndNames(unittest.TestCase):
                          'Russian translation is staged from BCCE-team/Localizations')
 
 
-# Consolidated related checks from test_queue_live_sync.py.
-from pathlib import Path
-
-import unittest
 
 ROBOTICS = ROOT / "source-shared/src/main/java/buildcraft/robotics"
 

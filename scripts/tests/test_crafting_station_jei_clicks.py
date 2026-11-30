@@ -26,6 +26,7 @@ AREAS = {
     'GuiIntegrationTable': (160, 21, 12, 72, 'INTEGRATION'),
     'GuiAdvancedCraftingTable': (93, 32, 23, 16, 'RecipeTypes.CRAFTING'),
     'GuiAutoCraftItems': (90, 47, 23, 10, 'RecipeTypes.CRAFTING'),
+    'ScreenHeatExchange': (73, 36, 30, 21, 'HEAT_EXCHANGE'),
 }
 # Conservative exclusion masks: known slots and interactive controls.
 SLOTS = {
@@ -40,6 +41,9 @@ SLOTS = {
                                 + [(109 + 18 * x, 85 + 18 * y, 16, 16) for x in range(3) for y in range(3)],
     'GuiAutoCraftItems': [(30 + 18 * x, 17 + 18 * y, 16, 16) for x in range(3) for y in range(3)]
                          + [(93, 27, 16, 16), (124, 35, 16, 16)],
+    'ScreenHeatExchange': [(44, 64, 34, 17), (116, 43, 16, 38), (44, 12, 16, 38),
+                           (98, 12, 34, 17), (8, 23, 18, 18), (8, 64, 18, 18),
+                           (152, 12, 18, 18), (152, 54, 18, 18)],
 }
 GUI = {
     'GuiAssemblyTable': 'buildcraft/silicon/gui/GuiAssemblyTable.java',
@@ -47,6 +51,7 @@ GUI = {
     'GuiIntegrationTable': 'buildcraft/silicon/gui/GuiIntegrationTable.java',
     'GuiAdvancedCraftingTable': 'buildcraft/silicon/gui/GuiAdvancedCraftingTable.java',
     'GuiAutoCraftItems': 'buildcraft/factory/gui/GuiAutoCraftItems.java',
+    'ScreenHeatExchange': 'buildcraft/factory/client/gui/ScreenHeatExchange.java',
 }
 
 def intersects(a, b):
@@ -80,9 +85,9 @@ class CraftingStationJeiShortcuts(unittest.TestCase):
                     expected = f'registration.addRecipeClickArea({name}.class, {x}, {y}, {w}, {h}, {category});'
                     self.assertEqual(plugin.count(expected), 1, f'{target}: {expected}')
                     self.assertEqual(plugin.count(f'addRecipeClickArea({name}.class'), 1, f'{target}: duplicate {name}')
-                    self.assertIn('import ' + ('buildcraft.factory.gui.' if name == 'GuiAutoCraftItems' else 'buildcraft.silicon.gui.') + name + ';', plugin)
+                    self.assertIn('import ' + GUI[name].removesuffix('.java').replace('/', '.') + ';', plugin)
                     self.assertIsNotNone(docs['gui'][name], f'{target}: {name} missing from materialization')
-                self.assertIn('registration.addRecipeClickArea(ScreenHeatExchange.class, 73, 36, 30, 21, HEAT_EXCHANGE);', plugin)
+                self.assertIn('"heat_exchange", HeatExchangeRecipeView.class', plugin)
                 self.assertNotIn('addRecipeClickArea(GuiEngineIron_BC8.class', plugin)
 
     def test_jei_shortcuts_do_not_cover_machine_slots_or_page_controls(self):
@@ -103,20 +108,19 @@ class CraftingStationJeiShortcuts(unittest.TestCase):
             'GuiProgrammingTable': (164, 36, 4, 70),
             'GuiIntegrationTable': (164, 22, 4, 70),
         }
-        for target, docs in self.sources.items():
-            for name, (gx, gy, gw, gh) in gauges.items():
-                with self.subTest(target=target, machine=name):
-                    area = AREAS[name][:4]
-                    self.assertLessEqual(area[0], gx)
-                    self.assertLessEqual(area[1], gy)
-                    self.assertGreaterEqual(area[0] + area[2], gx + gw)
-                    self.assertGreaterEqual(area[1] + area[3], gy + gh)
-                    text = docs['gui'][name].read_text(encoding='utf-8')
-                    self.assertRegex(text, r'RECT_PROGRESS\s*=\s*new GuiRectangle\('+f'{gx}, {gy}, {gw}, {gh}'+r'\)')
+        for name, (gx, gy, gw, gh) in gauges.items():
+            with self.subTest(machine=name):
+                area = AREAS[name][:4]
+                self.assertLessEqual(area[0], gx)
+                self.assertLessEqual(area[1], gy)
+                self.assertGreaterEqual(area[0] + area[2], gx + gw)
+                self.assertGreaterEqual(area[1] + area[3], gy + gh)
+                for target, docs in self.sources.items():
+                    with self.subTest(target=target):
+                        text = docs['gui'][name].read_text(encoding='utf-8')
+                        self.assertRegex(text, r'RECT_PROGRESS\s*=\s*new GuiRectangle\('+f'{gx}, {gy}, {gw}, {gh}'+r'\)')
 
     def test_advanced_crafting_uses_the_bcu_arrow_and_autoworkbench_progress(self):
-        self.assertEqual(AREAS['GuiAdvancedCraftingTable'][:4], (93, 32, 23, 16))
-        self.assertEqual(AREAS['GuiAutoCraftItems'][:4], (90, 47, 23, 10))
         for target, docs in self.sources.items():
             with self.subTest(target=target):
                 gui = docs['gui']['GuiAutoCraftItems'].read_text(encoding='utf-8')
@@ -125,6 +129,29 @@ class CraftingStationJeiShortcuts(unittest.TestCase):
                 for item in ('ASSEMBLY', 'PROGRAMMING', 'INTEGRATION'):
                     self.assertIn('registration.addRecipeCatalyst(', plugin)
                     self.assertIn(', '+item+');', plugin)
+
+    def test_heat_exchange_area_matches_help(self):
+        for target, docs in self.sources.items():
+            with self.subTest(target=target):
+                screen = docs['gui']['ScreenHeatExchange'].read_text(encoding='utf-8')
+                self.assertIn('GuiHelpUtil.addRoot(mainGui, 73, 36, 30, 21,', screen)
+                self.assertIn('renderHeatSchematic(', screen)
+
+    def test_title_and_inventory_labels_hidden_without_losing_help(self):
+        for target, docs in self.sources.items():
+            with self.subTest(target=target):
+                screen = docs['gui']['ScreenHeatExchange'].read_text(encoding='utf-8')
+                method = 'extractLabels' if target.startswith('26.') else 'renderLabels'
+                self.assertIn('protected void '+method+'(', screen)
+                self.assertNotIn('super.'+method+'(', screen)
+                self.assertNotIn('titleLabelY -= 3;', screen)
+                self.assertNotIn('inventoryLabelY += 8;', screen)
+                self.assertIn('mainGui.preDrawForeground(', screen)
+                self.assertIn('mainGui.drawElementForegrounds(', screen)
+                self.assertIn('mainGui.postDrawForeground(', screen)
+                self.assertIn('mainGui.shownElements.add(new LedgerHelp(mainGui, false))', screen)
+                self.assertEqual(screen.count('add(new HeatExchangeTankComponent('), 4)
+
 
 if __name__ == '__main__':
     unittest.main()

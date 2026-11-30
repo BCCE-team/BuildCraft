@@ -102,7 +102,7 @@ class MultiPanelAdaptiveTests(unittest.TestCase):
         for version,family,loader in [('1.19.2','old','forge'),
                                       ('1.21.11','1.21.X','neoforge'),
                                       ('26.3','26.X','fabric')]:
-            with self.subTest(version=version,loader=loader),tempfile.TemporaryDirectory(prefix='bc-stage27-world-') as td:
+            with self.subTest(version=version,loader=loader),tempfile.TemporaryDirectory(prefix='bc-scan-budget-world-') as td:
                 base=Path(td);files=[]
                 for rel,content in STUBS.items():
                     p=base/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content);files.append(str(p))

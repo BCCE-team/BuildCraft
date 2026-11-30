@@ -14,14 +14,21 @@ from pathlib import Path
 import re
 import sys
 
-OBSOLETE_FILE = re.compile(r"(?:^|_)(?:phase|stage|step)[_-]?\d+(?:_|\.|$)", re.I)
-OBSOLETE_CLASS = re.compile(r"(?:^|\b)(?:RecipePhase(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|\d+)|(?:Phase|Stage|Step)\d+(?:Test|Tests))\b")
+OBSOLETE_FILE = re.compile(r"(?:^|[_-])(?:(?:phase|stage|step)[_-]?\d+|p\d+)(?:[_-]|\.|$)", re.I)
+OBSOLETE_CLASS = re.compile(
+    r"(?:RecipePhase(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|\d+)|"
+    r"(?:Phase|Stage|Step|P)\d+)(?:[A-Z_]|$)"
+)
+# Only inspect declared Java fixture classes, not coordinate names (p0/p1) or
+# runtime states such as thermal stages and ItemTransitPhase.
+JAVA_FIXTURE_CLASS = re.compile(r"\bclass\s+([A-Za-z_$][\w$]*)")
 
 
 def fingerprints(root: Path) -> dict:
     if not (root / "scripts").is_dir():
         raise FileNotFoundError(f"Missing scripts: {root}")
-    tests: dict[str,list[str]] = defaultdict(list)
+    tests: dict[tuple, list[str]] = defaultdict(list)
+    modules: dict[str, list[str]] = defaultdict(list)
     helpers: dict[str,list[str]] = defaultdict(list)
     names: list[str] = []
     python_files = 0
@@ -38,7 +45,7 @@ def fingerprints(root: Path) -> dict:
         except SyntaxError as err:
             names.append(f"Invalid Python syntax {rel}: {err}")
             continue
-        if OBSOLETE_FILE.search(path.name):
+        if any(OBSOLETE_FILE.search(part) for part in path.relative_to(root / "scripts").parts):
             names.append(f"Historic filename {rel}")
         # Identical wrappers may call different imported fixtures. Resolve
         # import bindings so `from a import run; print(run())` is not treated
@@ -61,6 +68,8 @@ def fingerprints(root: Path) -> dict:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
                 has_test = True
                 test_methods += 1
+                if OBSOLETE_FILE.search(node.name) or OBSOLETE_CLASS.search(node.name):
+                    names.append(f"Historic test name {rel}:{node.lineno}: {node.name}")
                 # Compare executable implementations without the test's descriptive name.
                 body = ast.dump(ast.Module(body=node.body,type_ignores=[]), include_attributes=False)
                 # Only loaded imports are relevant; locally assigned variables
@@ -82,11 +91,30 @@ def fingerprints(root: Path) -> dict:
                     and name.id in imported and name.id not in locals_in_method
                 }))
                 tests[(body, imports_used)].append(f"{rel}:{node.lineno}:{node.name}")
+            elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                  and path.is_relative_to(root / "scripts/tests")):
+                for name in JAVA_FIXTURE_CLASS.findall(node.value):
+                    if OBSOLETE_CLASS.search(name):
+                        names.append(f"Historic Java fixture name {rel}:{node.lineno}: {name}")
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.col_offset == 0 and not node.name.startswith("test_"):
                 key = ast.dump(ast.Module(body=node.body,type_ignores=[]),include_attributes=False)
                 helpers[key].append(f"{rel}:{node.lineno}:{node.name}")
         if has_test:
             suite_files += 1
+            # Normalize only the conventional repository-root calculation. Two
+            # identical suites moved to different depths still have the same
+            # meaning; other path expressions and module fixtures remain intact.
+            root_expr = ast.parse(
+                f"Path(__file__).resolve().parents[{len(path.relative_to(root).parts) - 1}]",
+                mode="eval",
+            ).body
+            for statement in tree.body:
+                if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                        and isinstance(statement.targets[0], ast.Name)
+                        and statement.targets[0].id == "ROOT"
+                        and ast.dump(statement.value) == ast.dump(root_expr)):
+                    statement.value = ast.Constant(value="<repository root>")
+            modules[ast.dump(tree, include_attributes=False)].append(rel)
     exact_tests = [g for g in tests.values() if len(g) > 1]
     exact_helpers = [g for g in helpers.values() if len(set(x.split(':')[0] for x in g)) > 1]
     return {
@@ -95,6 +123,7 @@ def fingerprints(root: Path) -> dict:
         "test_methods":test_methods,
         "historical_naming_findings":names,
         "duplicate_test_implementations":exact_tests,
+        "duplicate_test_modules":[g for g in modules.values() if len(g) > 1],
         "repeated_top_level_helper_implementations":exact_helpers,
         "note":"Matching function bodies are candidates for manual consolidation; fixtures and side effects must be checked before removing any test.",
     }
@@ -115,7 +144,7 @@ def main() -> int:
     if args.json:
         args.json.write_text(text,encoding="utf-8")
     print(text)
-    return int(args.strict and bool(report["historical_naming_findings"] or report["duplicate_test_implementations"]))
+    return int(args.strict and bool(report["historical_naming_findings"] or report["duplicate_test_implementations"] or report["duplicate_test_modules"]))
 
 
 if __name__ == "__main__":

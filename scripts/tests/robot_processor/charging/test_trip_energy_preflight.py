@@ -1,4 +1,4 @@
-"""Stage 19: conservative, loader-neutral robot trip energy preflight.
+"""Conservative, loader-neutral robot trip energy preflight.
 
 Compile the production budget and adapter; exercise the *actual* scheduler in
 fake Minecraft worlds with charger reservations, distant deposits, and recharge.

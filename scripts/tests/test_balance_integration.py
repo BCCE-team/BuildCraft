@@ -1,8 +1,6 @@
-"""Regression checks for independently switched INI balance configuration."""
+"""Machine balance settings belong to the independently switched INI configuration."""
 from pathlib import Path
 import unittest
-import subprocess
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -11,25 +9,21 @@ def content(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-def test_machine_balance_config_is_ini_only():
-    core = content("source-shared/src/main/java/buildcraft/core/BCCoreConfig.java")
-    for key in ("propPumpMaxDistance", "propMarkerMaxDistance", "propMiningMultiplier",
-                "propMiningMaxDepth", "propPumpsConsumeWater"):
-        assert key not in core, key
-    quarry = content("source-shared/src/main/java/buildcraft/builders/BCBuildersConfig.java")
-    assert "BCConfigSpec" not in quarry
-    assert "BalanceConfig.machineInt" in quarry
-    for branch in ("version-src/1.19.2-forge/src/main/java/buildcraft/builders/BCBuilders.java",
-                   "version-src/1.20.1-forge/src/main/java/buildcraft/builders/BCBuilders.java",
-                   "source-platforms/neoforge/src/main/java/buildcraft/builders/BCBuilders.java"):
-        assert "registerConfig(Type.COMMON, ConfigBinding.bind(BCBuildersConfig.config))" not in content(branch)
-
-
 class BalanceIntegrationTest(unittest.TestCase):
-    """Expose the existing checks to CI unittest discovery."""
-
     def test_machine_balance_config_is_ini_only(self):
-        test_machine_balance_config_is_ini_only()
+        core = content("source-shared/src/main/java/buildcraft/core/BCCoreConfig.java")
+        for key in ("propPumpMaxDistance", "propMarkerMaxDistance", "propMiningMultiplier",
+                    "propMiningMaxDepth", "propPumpsConsumeWater"):
+            self.assertNotIn(key, core)
+        quarry = content("source-shared/src/main/java/buildcraft/builders/BCBuildersConfig.java")
+        self.assertNotIn("BCConfigSpec", quarry)
+        self.assertIn("BalanceConfig.machineInt", quarry)
+        for branch in ("version-src/1.19.2-forge/src/main/java/buildcraft/builders/BCBuilders.java",
+                       "version-src/1.20.1-forge/src/main/java/buildcraft/builders/BCBuilders.java",
+                       "source-platforms/neoforge/src/main/java/buildcraft/builders/BCBuilders.java"):
+            with self.subTest(branch=branch):
+                self.assertNotIn("registerConfig(Type.COMMON, ConfigBinding.bind(BCBuildersConfig.config))", content(branch))
+
 
 if __name__ == "__main__":
     unittest.main()

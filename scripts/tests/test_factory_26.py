@@ -45,17 +45,12 @@ class Factory26EffectiveContracts(unittest.TestCase):
         return (self.outputs[version]/FACTORY/relative).read_text(encoding='utf-8')
 
 
-    def test_2612_factory_sources_materialize(self):
-        root = self.outputs["26.1.2"] / FACTORY
-        for relative in ("BCFactory.java", "tile/TileFloodGate.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
-
-    def test_262_factory_sources_materialize(self):
-        root = self.outputs["26.2"] / FACTORY
-        for relative in ("BCFactory.java", "tile/TileFloodGate.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
+    def test_factory_sources_materialize(self):
+        for version in ("26.1.2", "26.2"):
+            root = self.outputs[version] / FACTORY
+            for relative in ("BCFactory.java", "tile/TileFloodGate.java"):
+                with self.subTest(version=version, source=relative):
+                    self.assertTrue((root / relative).is_file())
 
     def test_native_recipe_resources_follow_current_26_3_registry_pipeline(self):
         # 26.3 uses packaged JSON rather than reloadable datagen registration.

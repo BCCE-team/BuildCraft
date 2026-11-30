@@ -1,4 +1,4 @@
-"""Stage 16: exact progress accounting, server-side phases and GUI synchronization."""
+"""Exact progress accounting, server-side phases and GUI synchronization."""
 from pathlib import Path
 import subprocess
 import tempfile

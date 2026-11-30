@@ -43,17 +43,12 @@ class Robotics26Contracts(unittest.TestCase):
         root = self.roots[version]
         return {(Path(ROBOTICS) / p.relative_to(root)).as_posix() for p in root.rglob("*.java")}
 
-    def test_2612_robotics_sources_materialize(self):
-        root = self.roots["26.1.2"]
-        for relative in ("BCRobotics.java", "ai/AIRobotMain.java", "ai/AIRobotRecharge.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
-
-    def test_262_robotics_sources_materialize(self):
-        root = self.roots["26.2"]
-        for relative in ("BCRobotics.java", "ai/AIRobotMain.java", "ai/AIRobotRecharge.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
+    def test_robotics_sources_materialize(self):
+        for version in ("26.1.2", "26.2"):
+            root = self.roots[version]
+            for relative in ("BCRobotics.java", "ai/AIRobotMain.java", "ai/AIRobotRecharge.java"):
+                with self.subTest(version=version, source=relative):
+                    self.assertTrue((root / relative).is_file())
 
     def test_native_file_selection_and_entity_capability(self):
         self.assertTrue(self.files('26.3'))

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_layout import materialize_target, resolve_effective_source
 from source_config import load_properties, target_layout, target_ids
-from test_fabric_1_20_1_stability import java_probe
+from java_fixture_support import run_java_probe as java_probe
 
 
 class EngineRendering1201(unittest.TestCase):

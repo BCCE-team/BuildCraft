@@ -15,14 +15,7 @@ from source_config import load_properties, target_layout
 from source_layout import resolve_effective_source
 
 
-def method(source, name):
-    start = source.index(name)
-    opening = source.index('{', start)
-    depth, end = 1, opening + 1
-    while depth:
-        depth += (source[end] == '{') - (source[end] == '}')
-        end += 1
-    return source[start:end]
+from java_fixture_support import extract_java_member as method
 
 
 HARNESS = '''import java.util.*;

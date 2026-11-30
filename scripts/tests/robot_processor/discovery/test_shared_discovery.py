@@ -1,4 +1,4 @@
-"""Stage 1/2: bounded shared scan and safe dispatch regression guards.
+"""Bounded shared scan and safe dispatch regression guards.
 
 Pure index semantics are verified using javac --release 17; Minecraft-dependent
 integration is checked at source/preprocessor level (not mistaken for a full build).

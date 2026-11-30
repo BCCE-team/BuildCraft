@@ -3,7 +3,7 @@
 
 The real burn() method is copied without edits into a Java test harness. The
 Tank double deliberately returns defensive FluidStack copies, matching the
-production P2 storage contract. This is not a Minecraft runtime test.
+production fluid storage contract. This is not a Minecraft runtime test.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ public class BurnHarness {
     enum FluidAction { EXECUTE }
     static final class Tank {
         FluidStack fuel = FluidStack.EMPTY;
-        // The real Tank#getFluid returns a defensive view after the P2 fix.
+        // The real Tank#getFluid returns a defensive view under the defensive-copy contract.
         FluidStack getFluid() { return fuel.copy(); }
         int getFluidAmount() { return fuel.getAmount(); }
         void setFluid(FluidStack next) { fuel=next.copy(); }

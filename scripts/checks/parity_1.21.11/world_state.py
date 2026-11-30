@@ -8,6 +8,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from checks.validation_support import require_condition as require
 
 
 def load_layout():
@@ -18,9 +20,7 @@ def load_layout():
     return module
 
 
-def require(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
+
 
 
 def main() -> int:

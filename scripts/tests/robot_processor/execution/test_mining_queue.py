@@ -1,7 +1,7 @@
-"""Stage 3: real bounded miner orders, lease ownership, queue completion and telemetry.
+"""Real bounded miner orders, lease ownership, queue completion and telemetry.
 
 The JVM fixtures compile the Java implementation, not a copy of queue logic.
-The simulated-world test uses the stage-1/2 Minecraft stand-ins for 1.19.2 and 26.3.
+The simulated-world test uses the scheduler Minecraft stand-ins for 1.19.2 and 26.3.
 """
 import subprocess
 import sys
@@ -60,7 +60,7 @@ import buildcraft.robotics.internal.legacy.robots.*;
 import buildcraft.robotics.tile.TileRobotProcessor;
 import buildcraft.robotics.scheduler.RobotProcessorWorkScheduler;
 import java.util.*;
-public class Stage3MiningFixture {
+public class MiningQueueFixture {
  static void check(boolean condition,String msg){if(!condition)throw new AssertionError(msg);}
  public static void main(String[] args) {
   ServerLevel level=new ServerLevel();
@@ -105,7 +105,7 @@ public class Stage3MiningFixture {
 
 class MiningExecutionQueueTests(unittest.TestCase):
     def test_java_queue_and_claims(self):
-        with tempfile.TemporaryDirectory(prefix='bc-stage3-core-') as temp:
+        with tempfile.TemporaryDirectory(prefix='bc-mining-queue-core-') as temp:
             test = Path(temp) / 'VerifyExecutionQueue.java'
             test.write_text(QUEUE_FIXTURE)
             c = subprocess.run(['javac', '--release', '17', '-d', temp,
@@ -118,7 +118,7 @@ class MiningExecutionQueueTests(unittest.TestCase):
 
     def test_miner_queue_in_legacy_and_modern_simulated_worlds(self):
         for version in ('1.19.2', '26.3'):
-            with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-stage3-world-') as temp:
+            with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-mining-queue-world-') as temp:
                 stubs = dict(BASE_STUBS)
                 stubs['net/minecraft/world/level/Level.java'] = stubs['net/minecraft/world/level/Level.java'].replace(
                     ' public long time; public boolean sectionAir;',
@@ -147,7 +147,7 @@ class MiningExecutionQueueTests(unittest.TestCase):
                         family='26.X' if version=='26.3' else 'old',
                         platform='neoforge' if version=='26.3' else 'forge',source=rel))
                     testfiles.append(str(out))
-                demo = Path(temp) / 'fixture/Stage3MiningFixture.java'
+                demo = Path(temp) / 'fixture/MiningQueueFixture.java'
                 demo.parent.mkdir(parents=True,exist_ok=True)
                 demo.write_text(SIMULATED_WORLD)
                 testfiles.append(str(demo))
@@ -155,7 +155,7 @@ class MiningExecutionQueueTests(unittest.TestCase):
                 compiled=subprocess.run(['javac','--release','17','-d',str(classes),*testfiles],
                                         capture_output=True,text=True)
                 self.assertEqual(compiled.returncode,0,compiled.stderr)
-                run=subprocess.run(['java','-cp',str(classes),'fixture.Stage3MiningFixture'],
+                run=subprocess.run(['java','-cp',str(classes),'fixture.MiningQueueFixture'],
                                    capture_output=True,text=True)
                 self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 

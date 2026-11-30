@@ -1,4 +1,4 @@
-"""JVM verification for Stage 25 Builder material supply reservations.
+"""JVM verification for Builder material supply reservations.
 
 No Minecraft distribution is needed; production lease book and production
 material scheduler run against deliberately small inventory/docking stubs.

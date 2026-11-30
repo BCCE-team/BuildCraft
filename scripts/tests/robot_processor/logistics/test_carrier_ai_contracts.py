@@ -60,7 +60,7 @@ class CarrierAICompilationTests(unittest.TestCase):
              'source-family-platforms/26.X/fabric/src/main/java/buildcraft/robotics/boards/BoardRobotFluidCarrier.java'),
         ]
         for version, family, platform, fluid_type, fluid_board in targets:
-            with self.subTest(target=version+'-'+platform), tempfile.TemporaryDirectory(prefix='bc-stage10-ai-') as tmp:
+            with self.subTest(target=version+'-'+platform), tempfile.TemporaryDirectory(prefix='bc-logistics-ai-') as tmp:
                 sources = STUBS.copy()
                 sources['buildcraft/robotics/internal/legacy/robots/AIRobot.java']=AIRobot
                 sources['buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobot.java']=BOARD_STUB

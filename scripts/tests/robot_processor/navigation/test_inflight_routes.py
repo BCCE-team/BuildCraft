@@ -1,7 +1,7 @@
-"""Stage 28: real in-flight A* coordination and shared-route CPU accounting.
+"""Real in-flight A* coordination and shared-route CPU accounting.
 
 Compile actual value helpers, then the actual panel scheduler against the same
-Minecraft-signature stand-ins used by the earlier stage 14/18 regressions.
+Minecraft-signature stand-ins used by the path budget and negative-route cache tests.
 """
 from __future__ import annotations
 

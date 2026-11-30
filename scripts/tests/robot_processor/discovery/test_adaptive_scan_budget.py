@@ -1,4 +1,4 @@
-"""Stage 27: production weighted per-world scanner budget & real scan cost.
+"""Production weighted per-world scanner budget & real scan cost.
 
 Compiles the unmodified Java allocator and cost estimator, without Mockito,
 Minecraft classes or fake copies of the allocation algorithm. Also checks
@@ -136,7 +136,7 @@ public final class AdaptiveBudgetFixture {
 
 class AdaptiveScanBudgetTests(unittest.TestCase):
     def test_real_java_allocator_guarantees_weighted_fairness_and_no_overrun(self):
-        with tempfile.TemporaryDirectory(prefix='bc-stage27-budget-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='bc-scan-budget-budget-') as tmp:
             java=Path(tmp)/'AdaptiveBudgetFixture.java'
             java.write_text(FIXTURE)
             cmd=['javac','--release','17','-d',tmp,*map(str,SOURCES),str(java)]

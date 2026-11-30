@@ -25,15 +25,7 @@ FILES = ('lib/engine/TileEngineBase_BC8.java', 'transport/tile/TilePipeHolder.ja
          'lib/fluid/Tank.java', 'lib/tile/TileBC_Neptune.java', 'factory/tile/TileTank.java')
 
 
-def extract(source, signature):
-    start = source.index(signature)
-    opening = source.index('{', start)
-    depth = 1
-    end = opening + 1
-    while depth:
-        depth += (source[end] == '{') - (source[end] == '}')
-        end += 1
-    return source[start:end]
+from java_fixture_support import extract_java_member as extract
 
 
 class FabricLegacyStorageRegressions(unittest.TestCase):

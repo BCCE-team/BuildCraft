@@ -1,4 +1,4 @@
-"""Stage 8: execute the real shared scheduler in JVM fake worlds.
+"""Execute the real shared scheduler in JVM fake worlds.
 
 These tests are independent of the browser GUI and cover the assignment,
 reservation, completion, and NBT-intent recovery contract for non-miner boards.
@@ -23,7 +23,7 @@ import buildcraft.robotics.tile.TileRobotProcessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
-public class Stage8Professions {
+public class ProfessionQueueFixture {
  static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
  static class Scenario {
   final ServerLevel level = new ServerLevel();
@@ -109,7 +109,7 @@ class ProfessionExecutionQueueTests(unittest.TestCase):
         for version, family, platform in (('1.19.2', 'old', 'forge'),
                                            ('1.21.11', '1.21.X', 'neoforge'),
                                            ('26.3', '26.X', 'fabric')):
-            with self.subTest(version=version, platform=platform), tempfile.TemporaryDirectory(prefix='bc-stage8-') as d:
+            with self.subTest(version=version, platform=platform), tempfile.TemporaryDirectory(prefix='bc-profession-queues-') as d:
                 out = Path(d)
                 stubs = dict(STUBS)
                 stub_board = 'buildcraft/robotics/boards/BoardRobotGenericSearchBlock.java'
@@ -153,7 +153,7 @@ class ProfessionExecutionQueueTests(unittest.TestCase):
                     path.write_text(preprocess_text((ROOT / rel).read_text(),
                         minecraft=version, family=family, platform=platform, source=rel))
                     sources.append(str(path))
-                fixture = out / 'fixture/Stage8Professions.java'
+                fixture = out / 'fixture/ProfessionQueueFixture.java'
                 fixture.parent.mkdir(parents=True, exist_ok=True)
                 fixture.write_text(SIMULATION)
                 sources.append(str(fixture))
@@ -162,7 +162,7 @@ class ProfessionExecutionQueueTests(unittest.TestCase):
                 comp = subprocess.run(['javac', '--release', '17', '-d', str(classes), *sources],
                                       capture_output=True, text=True, timeout=60)
                 self.assertEqual(comp.returncode, 0, comp.stderr)
-                exe = subprocess.run(['java', '-cp', str(classes), 'fixture.Stage8Professions'],
+                exe = subprocess.run(['java', '-cp', str(classes), 'fixture.ProfessionQueueFixture'],
                                      capture_output=True, text=True, timeout=20)
                 self.assertEqual(exe.returncode, 0, exe.stdout + exe.stderr)
 

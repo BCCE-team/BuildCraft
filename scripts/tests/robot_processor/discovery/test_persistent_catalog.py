@@ -1,4 +1,4 @@
-"""Stage 20: bounded persistent discovery catalog, lifecycle and NBT contracts.
+"""Bounded persistent discovery catalog, lifecycle and NBT contracts.
 
 Compile the actual Java index and scheduler with stand-in Level/Tile; the
 filesystem/Stonecutter contracts are checked separately. No actual Gradle build

@@ -1,7 +1,7 @@
-"""Stage 29: positive path hints, exact vs warm reuse, invalidation and bounded memory.
+"""Positive path hints, exact vs warm reuse, invalidation and bounded memory.
 
 Compile production Java helpers and real panel against Minecraft-signature
-stand-ins. Real AI search is tested in stage29_positive_navigation.py.
+stand-ins. Real AI search is tested in test_positive_navigation_ai.py.
 """
 from __future__ import annotations
 

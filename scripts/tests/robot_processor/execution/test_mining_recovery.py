@@ -13,7 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import buildcraft.robotics.internal.legacy.robots.*;
 import buildcraft.robotics.tile.TileRobotProcessor;
 import buildcraft.robotics.scheduler.RobotProcessorWorkScheduler;
-public class Stage5MiningFixture {
+public class MiningRecoveryFixture {
  static void ok(boolean ok,String message){if(!ok)throw new AssertionError(message);}
  public static void main(String[]args){
   ServerLevel level=new ServerLevel();
@@ -99,7 +99,7 @@ public class Stage5MiningFixture {
 class MiningRecoveryAndHandoffTests(unittest.TestCase):
  def test_legacy_and_modern_mining_queue_with_recovery(self):
   for version in ('1.19.2','1.21.11','26.3'):
-   with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-stage5-') as directory:
+   with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-mining-recovery-') as directory:
     stubs=dict(BASE_STUBS)
     stubs['net/minecraft/world/level/Level.java']=stubs['net/minecraft/world/level/Level.java'].replace(
       ' public long time; public boolean sectionAir;',
@@ -144,11 +144,11 @@ class MiningRecoveryAndHandoffTests(unittest.TestCase):
      f.write_text(preprocess_text((ROOT/rel).read_text(),minecraft=version,
       family='26.X' if version=='26.3' else '1.21.X' if version=='1.21.11' else 'old',
       platform='neoforge' if version!='1.19.2' else 'forge',source=rel));java_files.append(str(f))
-    f=target/'fixture/Stage5MiningFixture.java';f.parent.mkdir(parents=True,exist_ok=True);f.write_text(FIXTURE);java_files.append(str(f))
+    f=target/'fixture/MiningRecoveryFixture.java';f.parent.mkdir(parents=True,exist_ok=True);f.write_text(FIXTURE);java_files.append(str(f))
     classes=target/'classes';classes.mkdir()
     compiled=subprocess.run(['javac','--release','17','-d',str(classes),*java_files],capture_output=True,text=True)
     self.assertEqual(compiled.returncode,0,compiled.stderr)
-    result=subprocess.run(['java','-cp',str(classes),'fixture.Stage5MiningFixture'],capture_output=True,text=True)
+    result=subprocess.run(['java','-cp',str(classes),'fixture.MiningRecoveryFixture'],capture_output=True,text=True)
     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
  def test_restore_does_not_copy_lease_tokens(self):

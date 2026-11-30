@@ -1,4 +1,4 @@
-"""Stage 18: shared transient negative-route hints without false permanent ore bans.
+"""Shared transient negative-route hints without false permanent ore bans.
 
 The actual value cache and actual panel scheduler are compiled on JVM stand-ins
 for old Forge and modern NeoForge/Fabric. No fake path-search results are relied

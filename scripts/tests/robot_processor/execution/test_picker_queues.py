@@ -1,4 +1,4 @@
-"""Real JVM checks for stage 9 pickup reservations and loaded-world dispatch."""
+"""Real JVM checks for pickup reservations and loaded-world dispatch."""
 import subprocess
 import sys
 import tempfile
@@ -201,7 +201,7 @@ public class PickerDispatchRuntime {
 
 class PickupExecutionQueueTests(unittest.TestCase):
     def test_value_only_uuid_leases(self):
-        with tempfile.TemporaryDirectory(prefix='bc-stage9-core-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='bc-picker-queues-core-') as tmp:
             fixture = Path(tmp) / 'PickupQueueContract.java'
             fixture.write_text(CORE_FIXTURE)
             run = subprocess.run(['javac', '--release', '17', '-d', tmp, str(CORE), str(fixture)],
@@ -215,7 +215,7 @@ class PickupExecutionQueueTests(unittest.TestCase):
         for version, family, platform in [('1.19.2', 'old', 'forge'),
                                           ('1.21.11', '1.21.X', 'neoforge'),
                                           ('26.3', '26.X', 'fabric')]:
-            with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-stage9-jvm-') as tmp:
+            with self.subTest(version=version), tempfile.TemporaryDirectory(prefix='bc-picker-queues-jvm-') as tmp:
                 out = Path(tmp)
                 paths = []
                 for rel, content in STUBS.items():

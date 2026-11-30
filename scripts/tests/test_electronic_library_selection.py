@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 MENU = ROOT / "source-shared/src/main/java/buildcraft/builders/menu/ContainerElectronicLibrary.java"
@@ -16,14 +17,8 @@ def sources(name):
                   for p in directory.rglob(name))
 
 
-def method(source, signature):
-    start = source.index(signature)
-    end = source.index("{", start) + 1
-    depth = 1
-    while depth:
-        depth += (source[end] == "{") - (source[end] == "}")
-        end += 1
-    return source[start:end]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from java_fixture_support import extract_java_member as method
 
 
 class ElectronicLibrarySelectionTest(unittest.TestCase):

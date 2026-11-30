@@ -1,4 +1,4 @@
-"""Stage 24: real JVM implementations of Builder batch planning and ledger.
+"""Real JVM implementations of Builder batch planning and ledger.
 
 Native BlueprintBuilder still owns ordering and ResourceIdBlock claims. These
 fixtures assert we preserve a strict prefix and release every unused claim.

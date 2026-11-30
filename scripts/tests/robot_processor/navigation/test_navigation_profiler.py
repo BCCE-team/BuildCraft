@@ -1,4 +1,4 @@
-"""Stage 30: real counters, source-family compatibility and packet contract.
+"""Real counters, source-family compatibility and packet contract.
 
 No fabricated TPS claim: reference A* savings are labelled estimates. GUI
 snapshots must not call a world scanner or write into the saved level.

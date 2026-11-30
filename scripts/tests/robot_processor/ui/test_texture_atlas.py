@@ -44,6 +44,12 @@ class TestRobotProcessorTextureAtlas(unittest.TestCase):
         off = json.loads((ASSETS / 'models/block/robot_processor_off.json').read_text(encoding='utf-8'))
         referenced = set(model['textures'].values()) | set(off['textures'].values()) | set(controller['textures'].values())
         self.assertEqual(SPRITES, referenced)
+        self.assertEqual(controller['textures']['layer0'], 'buildcraftrobotics:items/controller')
+        family = ROOT / 'source-families/1.21.X/src/main/resources/assets/buildcraftrobotics'
+        self.assertFalse((family / 'textures/items/controller.png').exists())
+        self.assertFalse((family / 'items/controller.json').exists())
+        modern = ROOT / 'source-families/26.X/src/main/resources/assets/buildcraftrobotics/items/controller.json'
+        self.assertEqual(json.loads(modern.read_text())['model']['model'], 'buildcraftrobotics:item/controller')
         for resource in SPRITES:
             namespace, path = resource.split(':', 1)
             texture = (ROOT / 'source-shared/src/main/resources/assets' /
@@ -153,10 +159,6 @@ class TestRobotProcessorTextureAtlas(unittest.TestCase):
         self.assertIsNone(path)
 
 
-# Consolidated related checks from test_experimental_label.py.
-import unittest
-
-from pathlib import Path
 
 from scripts.source_preprocessor import preprocess_text
 

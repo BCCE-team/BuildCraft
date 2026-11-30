@@ -1,4 +1,4 @@
-"""Stage 31: reuse positive A* witnesses from later positions on the same corridor.
+"""Reuse positive A* witnesses from later positions on the same corridor.
 
 Compile the production cache and the actual AIRobotSearchNearestBlock against
 both old/new Minecraft signature shims. Do not substitute a mock search AI.
@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import buildcraft.robotics.ai.*;
 import buildcraft.robotics.internal.legacy.robots.*;
 import buildcraft.robotics.scheduler.*;
-public class Stage31CorridorFixture {
+public class CorridorReuseFixture {
  static int checks;
  static void ok(boolean yes,String message){checks++;if(!yes)throw new AssertionError(message);}
  static BlockPos at(int x,int z){return new BlockPos(x,32,z);}
@@ -96,7 +96,7 @@ public class Stage31CorridorFixture {
 class CorridorSuffixTests(unittest.TestCase):
     def test_real_ai_suffix_and_adjacent_starts_across_families(self):
         for version in ('forge','neoforge-1.21.11','neoforge-26.2'):
-            with self.subTest(version=version),tempfile.TemporaryDirectory(prefix='bc-stage31-suffix-') as td:
+            with self.subTest(version=version),tempfile.TemporaryDirectory(prefix='bc-corridor-reuse-suffix-') as td:
                 root=Path(td);files=[];stubs=dict(STUBS)
                 stubs.pop('fixture/NearestOreFixture.java',None)
                 for rel,code in stubs.items():
@@ -107,12 +107,12 @@ class CorridorSuffixTests(unittest.TestCase):
                     if rel.endswith('AIRobotSearchNearestBlock.java'):
                         code=materialize_old_modern(code,version=='forge')
                     p.write_text(code);files.append(str(p))
-                test=root/'fixture/Stage31CorridorFixture.java'
+                test=root/'fixture/CorridorReuseFixture.java'
                 test.parent.mkdir(parents=True,exist_ok=True);test.write_text(SCENARIO);files.append(str(test))
                 output=root/'classes';output.mkdir()
                 proc=subprocess.run(['javac','--release','17','-d',str(output),*files],capture_output=True,text=True,timeout=50)
                 self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
-                proc=subprocess.run(['java','-cp',str(output),'fixture.Stage31CorridorFixture'],capture_output=True,text=True,timeout=30)
+                proc=subprocess.run(['java','-cp',str(output),'fixture.CorridorReuseFixture'],capture_output=True,text=True,timeout=30)
                 self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
 
 if __name__=='__main__':unittest.main()

@@ -6,7 +6,9 @@ these probes are not in-game or dependency-backed compilation tests.
 from pathlib import Path
 import shutil
 import unittest
-from test_fabric_1_20_1_stability import method, java_probe
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from java_fixture_support import extract_java_member as method, run_java_probe as java_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / 'source-family-platforms/old/fabric/src/main/java/buildcraft'
@@ -178,12 +180,14 @@ class PipeConnectionAPI {static ICustomPipeConnection getCustomConnection(Block 
 class ApiRuntime {void connectionsChanged(PipeConnectionChange c){}void tick(){}}
 class PipeResourceRuntime {static void tick(Pipe p){}}
 class TilePipeHolder extends BlockEntity {
+ static final Direction[] CACHED_DIRECTIONS=Direction.values();
  Level level;BlockPos worldPosition;Pipe pipe=Pipe.EMPTY;Map<Direction,PipePluggable> plugs=new EnumMap<>(Direction.class);int packets,redraws,events;
  TilePipeHolder(Level l,BlockPos p){level=l;worldPosition=p;l.put(p,this);}
  Level getPipeWorld(){return level;}BlockPos getPipePos(){return worldPosition;}BlockState getBlockState(){return new BlockState();}
  Pipe getPipe(){return pipe;}PipePluggable getPluggable(Direction d){return plugs.getOrDefault(d,PipePluggable.EMPTY);}
  IPipe getNeighbourPipe(Direction d){BlockPos target=worldPosition.relative(d);if(!level.hasChunkAt(target))return Pipe.EMPTY;
   BlockEntity t=level.getBlockEntity(target);return t instanceof TilePipeHolder h&&!h.isRemoved()&&!h.getPluggable(d.getOpposite()).isBlocking()?h.pipe:Pipe.EMPTY;}
+ boolean hasEventHandlers(Class<?> type){return true;}
  void fireEvent(PipeEventConnectionChange e){events++;}void scheduleRenderUpdate(){redraws++;}void scheduleNetworkUpdate(PipeMessageReceiver p){packets++;}
  void markPipeTopologyDirty(){if(pipe!=Pipe.EMPTY)pipe.markForUpdate();}
 ''' + method(holder, 'public void markAdjacentPipesForUpdate(') + '\n' + method(holder, 'private void notifyLoadedNeighbours(') + '''
@@ -192,7 +196,8 @@ class Pipe implements IPipe {
  static final Pipe EMPTY=new Pipe(null);static final float DEFAULT_CONNECTION_DISTANCE=.25F;static final int CONNECTION_RECHECK_TICKS=40;
  final TilePipeHolder holder;final PipeBehaviour behaviour=new PipeBehaviour();final PipeFlow flow=new PipeFlow();final ApiRuntime apiRuntime=new ApiRuntime();
  final EnumMap<Direction,Float> connected=new EnumMap<>(Direction.class);final EnumMap<Direction,ConnectedType> types=new EnumMap<>(Direction.class);
- boolean updateMarked=true,compatible=true;int lastNeighbourChunkMask=-1;
+ static final Direction[] CACHED_DIRECTIONS=Direction.values();
+ boolean updateMarked=true,compatible=true,connectionSyncPending=true;int lastNeighbourChunkMask=-1;
  Pipe(TilePipeHolder h){holder=h;if(h!=null)h.pipe=this;}
  public PipeBehaviour getBehaviour(){return behaviour;}public TilePipeHolder getHolder(){return holder;}
  PipeConnectionDecision apiConnectionDecision(Direction d,BlockState s){return PipeConnectionDecision.PASS;}
@@ -220,7 +225,8 @@ public class TopologyProbe {
    pa.onTick();check(packets==a.packets&&redraws==a.redraws);
    // Chunk borders change independently of block notifications.
    if(d.y==0){l.unloaded.add(q);l.time++;pa.onTick();check(!pa.types.containsKey(d));l.unloaded.clear();l.time++;pa.onTick();check(pa.types.get(d)==ConnectedType.PIPE);}
-   pa.markForUpdate();pa.onTick();check(a.packets>packets);
+   packets=a.packets;redraws=a.redraws;
+   pa.markForUpdate();pa.onTick();check(a.packets==packets&&a.redraws==redraws);
    // Normal machine endpoint still works, and its removal disconnects the pipe.
    l.put(q,new Machine());pa.markForUpdate();pa.onTick();check(pa.types.get(d)==ConnectedType.TILE);
    l.tiles.remove(q);pa.markForUpdate();pa.onTick();check(!pa.types.containsKey(d));

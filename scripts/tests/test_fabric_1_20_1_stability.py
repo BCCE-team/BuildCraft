@@ -15,26 +15,10 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from source_layout import materialize_target
 
 
-def method(source, signature):
-    start = source.index(signature)
-    opening = source.index('{', start)
-    depth = 1
-    end = opening + 1
-    while depth:
-        depth += (source[end] == '{') - (source[end] == '}')
-        end += 1
-    return source[start:end]
+from java_fixture_support import extract_java_member as method
 
 
-def java_probe(files, main):
-    with tempfile.TemporaryDirectory() as work:
-        work = Path(work)
-        for name, body in files.items():
-            target = work / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(body)
-        subprocess.run(['javac', '--release', '17', '-d', str(work), *map(str, work.rglob('*.java'))], check=True, capture_output=True, text=True)
-        return subprocess.check_output(['java', '-cp', str(work), main], text=True)
+from java_fixture_support import run_java_probe as java_probe
 
 
 class Fabric1201StabilityTests(unittest.TestCase):

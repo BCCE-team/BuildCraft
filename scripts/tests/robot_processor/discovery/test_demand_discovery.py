@@ -1,4 +1,4 @@
-"""Stage 4: demand-driven candidate discovery with real JVM scheduler fixtures.
+"""Demand-driven candidate discovery with real JVM scheduler fixtures.
 
 The scanner runs against stub-loaded chunks for both legacy and modern
 Stonecutter code. These are NOT a replacement for in-game Gradle/GameTests.
@@ -21,7 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import buildcraft.robotics.internal.legacy.robots.*;
 import buildcraft.robotics.scheduler.*;
 import buildcraft.robotics.tile.TileRobotProcessor;
-public class Stage4Fixture {
+public class DemandDiscoveryFixture {
  static void check(boolean ok, String message) {if (!ok) throw new AssertionError(message);}
  public static void main(String[] args) {
   ServerLevel level = new ServerLevel();
@@ -109,7 +109,7 @@ class DemandDiscoveryTests(unittest.TestCase):
                     ('26.1.2','26.X','neoforge'), ('26.2','26.X','neoforge'),
                     ('26.3','26.X','neoforge'), ('26.3','26.X','fabric'))
         for version, family, platform in versions:
-            with self.subTest(version=version, platform=platform), tempfile.TemporaryDirectory(prefix='bc-stage4-') as d:
+            with self.subTest(version=version, platform=platform), tempfile.TemporaryDirectory(prefix='bc-demand-discovery-') as d:
                 folder = Path(d)
                 stubs = dict(STUBS)
                 key = 'buildcraft/robotics/boards/BoardRobotGenericSearchBlock.java'
@@ -130,18 +130,18 @@ class DemandDiscoveryTests(unittest.TestCase):
                     dest.write_text(preprocess_text((ROOT/rel).read_text(),minecraft=version,
                         family=family, platform=platform, source=rel))
                     files.append(str(dest))
-                test=folder/'fixture/Stage4Fixture.java';test.parent.mkdir(parents=True,exist_ok=True)
+                test=folder/'fixture/DemandDiscoveryFixture.java';test.parent.mkdir(parents=True,exist_ok=True)
                 test.write_text(FIXTURE);files.append(str(test))
                 output=folder/'classes';output.mkdir()
                 compiled=subprocess.run(['javac','--release','17','-d',str(output),*files],
                     capture_output=True,text=True,timeout=45)
                 self.assertEqual(compiled.returncode,0,compiled.stderr)
-                run=subprocess.run(['java','-cp',str(output),'fixture.Stage4Fixture'],
+                run=subprocess.run(['java','-cp',str(output),'fixture.DemandDiscoveryFixture'],
                     capture_output=True,text=True,timeout=20)
                 self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
     def test_index_available_count_and_invalidate_all_categories(self):
-        with tempfile.TemporaryDirectory(prefix='bc-stage4-index-') as d:
+        with tempfile.TemporaryDirectory(prefix='bc-demand-discovery-index-') as d:
             test=Path(d)/'VerifyWorkIndex.java';test.write_text(INDEX_FIXTURE)
             compiled=subprocess.run(['javac','--release','17','-d',d,
                 str(ROOT/'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotWorkIndex.java'),str(test)],

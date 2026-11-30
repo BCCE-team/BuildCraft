@@ -1,4 +1,4 @@
-"""Stage 26: actual Java telemetry, priority and bounded catalog threshold checks."""
+"""Actual Java telemetry, priority and bounded catalog threshold checks."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -19,7 +19,7 @@ FIXTURE = '''import buildcraft.robotics.scheduler.*;
 import net.minecraft.core.BlockPos;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
-public class Stage26MetricsFixture {
+public class DiscoveryMetricsFixture {
  static void ok(boolean value,String message){if(!value)throw new AssertionError(message);}
  public static void main(String...args){
   RobotProcessorDiagnostics d=new RobotProcessorDiagnostics();
@@ -88,15 +88,15 @@ public class Stage26MetricsFixture {
 
 class ProcessorDiagnosticsTests(unittest.TestCase):
     def test_native_value_only_diagnostics_and_priority(self):
-        with tempfile.TemporaryDirectory(prefix='bc-stage26-metrics-') as directory:
+        with tempfile.TemporaryDirectory(prefix='bc-diagnostics-metrics-') as directory:
             folder=Path(directory)
             pos=folder/'net/minecraft/core/BlockPos.java'
             pos.parent.mkdir(parents=True,exist_ok=True);pos.write_text(SHIM)
-            test=folder/'Stage26MetricsFixture.java';test.write_text(FIXTURE)
+            test=folder/'DiscoveryMetricsFixture.java';test.write_text(FIXTURE)
             javac=subprocess.run(['javac','--release','17','-d',str(folder),str(pos),str(test),*(str(f) for f in SOURCE_FILES)],
                                  text=True,capture_output=True,timeout=45)
             self.assertEqual(javac.returncode,0,javac.stdout+javac.stderr)
-            run=subprocess.run(['java','-cp',str(folder),'Stage26MetricsFixture'],
+            run=subprocess.run(['java','-cp',str(folder),'DiscoveryMetricsFixture'],
                                text=True,capture_output=True,timeout=15)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 

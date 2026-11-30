@@ -30,10 +30,11 @@ SOURCES = (
     "transport/pipe/flow/PipeFlowFluids.java",
     "transport/wire/MessageWireSystems.java",
     "lib/recipe/AssemblyRecipeBasic.java",
+    "robotics/internal/RobotWorldAccess.java",
 )
 
 
-class OldForgeCompilerRegressionTests(unittest.TestCase):
+class LegacyForgeCompilerCompatibilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="bcce-old-compiler-")
@@ -102,8 +103,10 @@ class OldForgeCompilerRegressionTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertIn("level(robot) instanceof ServerLevel serverLevel", source)
                 self.assertNotIn("robot.level() instanceof ServerLevel", source)
-        self.assertIn("return robot.level;", self.source("1.19.2-forge", SOURCES[2]))
-        self.assertIn("return robot.level();", self.source("1.20.1-forge", SOURCES[2]))
+        for target in TARGETS[:2]:
+            self.assertIn("return RobotWorldAccess.robotLevel(robot);", self.source(target, SOURCES[2]))
+        self.assertIn("return robot.level;", self.source("1.19.2-forge", SOURCES[-1]))
+        self.assertIn("return robot.level();", self.source("1.20.1-forge", SOURCES[-1]))
 
     def test_private_robot_lease_cleanup_has_no_override(self):
         for target in TARGETS:

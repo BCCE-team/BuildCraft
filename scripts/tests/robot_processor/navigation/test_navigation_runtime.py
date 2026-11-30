@@ -77,7 +77,7 @@ public class NavigationHooksFixture {
 class NavigationRuntimeTests(unittest.TestCase):
     def test_real_search_instruments_direct_warm_and_autonomous(self):
         for version in ('forge','neoforge-1.21.11','neoforge-26.2'):
-            with self.subTest(version=version),tempfile.TemporaryDirectory(prefix='bc-stage30-ai-') as td:
+            with self.subTest(version=version),tempfile.TemporaryDirectory(prefix='bc-navigation-ai-') as td:
                 folder=Path(td); sources=[]; stubs=dict(STUBS)
                 stubs.pop('fixture/NearestOreFixture.java',None)
                 rel='buildcraft/robotics/scheduler/RobotProcessorWorkScheduler.java'

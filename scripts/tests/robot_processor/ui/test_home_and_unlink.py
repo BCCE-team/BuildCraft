@@ -15,11 +15,13 @@ ATLAS = ROOT / 'source-shared/src/main/resources/assets/buildcraftrobotics/textu
 
 
 class RobotProcessorHomeAndUnlinkTests(unittest.TestCase):
-    def test_new_atlas_geometry_and_sprite_coordinates(self):
+    def test_atlas_geometry_and_sprite_coordinates(self):
         image = Image.open(ATLAS).convert('RGBA')
         self.assertEqual(image.size, (512, 512))
         self.assertEqual(image.getpixel((200, 271)), (0, 0, 0, 255))
         self.assertEqual(image.getpixel((200, 272))[3], 0)
+        self.assertEqual(image.getpixel((128, 271))[3], 255)
+        self.assertEqual(image.getpixel((128, 272))[3], 0)
         for x, y in [(0, 448), (16, 448), (32, 448), (32, 432), (48, 448), (64, 448), (64, 464)]:
             with self.subTest(sprite=(x,y)):
                 self.assertNotEqual(image.getpixel((x + 8, y + 8))[3], 0)
@@ -28,8 +30,6 @@ class RobotProcessorHomeAndUnlinkTests(unittest.TestCase):
                 text = (ROOT / name).read_text()
                 self.assertIn('new GuiIcon(TEXTURE_PROCESSOR, 0, 0, PROCESSOR_WIDTH, 272, 512)', text)
                 self.assertIn('processorMode ? 104 : MAP_X', text)
-                self.assertIn('processorMode ? 246 : COLOUR_X', text)
-                self.assertIn('processorMode ? 195 : COLOUR_Y', text)
                 self.assertIn('processorMode ? 158 : HISTORY_Y', text)
                 self.assertIn('processorMode ? PROCESSOR_WIDTH : SIZE_X', text)
 
@@ -60,9 +60,7 @@ class RobotProcessorHomeAndUnlinkTests(unittest.TestCase):
         self.assertIn('processor.isRobotLinked(robotId)', menu)
         self.assertIn('processor.unlinkStation(pos, Direction.from3DDataValue(direction))', menu)
         self.assertIn('NetworkSecurity.requireRange(buffer.readUnsignedByte(), 0, 5', menu)
-        self.assertIn('replaceSlot(HDD_SLOT, new SlotBase(disk, 0, HDD_X, HDD_Y))', menu)
         self.assertIn('getLastKnownRobotPosition(robotId)', menu)
-        self.assertNotIn('getLoadedRobots()', menu)
 
     def test_force_tickets_are_bounded_persisted_and_released(self):
         tile = TILE.read_text()

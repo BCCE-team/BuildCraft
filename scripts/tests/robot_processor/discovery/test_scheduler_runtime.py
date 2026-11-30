@@ -1,4 +1,4 @@
-"""Compile the real stage-1/2 scheduler against a tiny Minecraft simulation.
+"""Compile the real robot scheduler against a tiny Minecraft simulation.
 
 Covers 1.19.2 and 26.3 source signatures, blocked chunk reads, fairness,
 nearest target, duplicated assignments and the absence of demand.
@@ -290,7 +290,7 @@ public class RobotPickupScheduler {
  public static boolean ready(EntityRobotBase robot){return false;}
 }
 '''
-# Stage 10 cargo/source/request dispatch is tested in its own JVM fixture.
+# Cargo/source/request dispatch is tested in its own JVM fixture.
 # Block-world stand-ins intentionally do not model inventories or pipe docks.
 STUBS['buildcraft/robotics/scheduler/RobotLogisticsScheduler.java'] = '''package buildcraft.robotics.scheduler;
 import buildcraft.robotics.tile.TileRobotProcessor;

@@ -3,20 +3,11 @@ from __future__ import annotations
 import subprocess
 import tempfile
 from pathlib import Path
+import sys
 
 
-def extract_method(source: str, start: str) -> str:
-    index = source.index(start)
-    open_brace = source.index('{', index)
-    depth = 0
-    for n in range(open_brace, len(source)):
-        if source[n] == '{':
-            depth += 1
-        elif source[n] == '}':
-            depth -= 1
-            if depth == 0:
-                return source[index:n+1]
-    raise AssertionError(f'Method braces unmatched: {start}')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from java_fixture_support import extract_java_member as extract_method
 
 
 def execute(source: Path) -> str:

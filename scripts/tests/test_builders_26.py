@@ -49,17 +49,12 @@ class Builders26Tests(unittest.TestCase):
         root = self.outputs[version]
         return {(Path(BUILDERS) / p.relative_to(root)).as_posix() for p in root.rglob("*.java")}
 
-    def test_2612_builders_sources_materialize(self):
-        root = self.outputs["26.1.2"]
-        for relative in ("BCBuilders.java", "client/render/RenderQuarry.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
-
-    def test_262_builders_sources_materialize(self):
-        root = self.outputs["26.2"]
-        for relative in ("BCBuilders.java", "client/render/RenderQuarry.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((root / relative).is_file())
+    def test_builders_sources_materialize(self):
+        for version in ("26.1.2", "26.2"):
+            root = self.outputs[version]
+            for relative in ("BCBuilders.java", "client/render/RenderQuarry.java"):
+                with self.subTest(version=version, source=relative):
+                    self.assertTrue((root / relative).is_file())
 
     def test_26_3_port_selects_native_implementations(self):
         files=set(self.files('26.3'))

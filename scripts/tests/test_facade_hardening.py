@@ -32,16 +32,7 @@ def effective(target, logical, dest):
     return output.read_text(encoding='utf-8')
 
 
-def method(text, signature):
-    start = text.index(signature)
-    brace = text.index('{', start)
-    level = 1
-    end = brace + 1
-    while level:
-        if text[end] == '{': level += 1
-        elif text[end] == '}': level -= 1
-        end += 1
-    return text[start:end]
+from java_fixture_support import extract_java_member as method
 
 
 STUBS = {

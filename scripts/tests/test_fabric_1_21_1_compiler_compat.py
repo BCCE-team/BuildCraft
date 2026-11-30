@@ -14,7 +14,7 @@ from source_layout import materialize_target, resolve_effective_source
 from minecraft_compat_fixture import parse_sources
 
 
-class Fabric1211CompileRegressions(unittest.TestCase):
+class Fabric1211CompilerCompatibilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.props = load_properties()

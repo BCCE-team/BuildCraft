@@ -223,7 +223,7 @@ class PumpProfessionTests(unittest.TestCase):
                    'buildcraft.transport.internal.pipe.FluidAction')]
         props = load_properties()
         for name, fluid, action in matrix:
-            with self.subTest(target=name), tempfile.TemporaryDirectory(prefix='bc-pump-stage21-') as tmp:
+            with self.subTest(target=name), tempfile.TemporaryDirectory(prefix='bc-pump-jobs-') as tmp:
                 out = Path(tmp)
                 layout = target_layout(name, props)
                 path = resolve_effective_source(layout, props, REL)

@@ -69,7 +69,11 @@ public class CheckDisk {
         menu=(JAVA/'container/ContainerRobotProcessor.java').read_text()
         for fragment in ('ItemHardDisk.write(hardDisk.getStackInSlot(0), data)', 'diskLayout.decode(diskPaint, worldPosition)',
                          '!hasMountedDisk() || isPhysicsOperationPaused()', 'processorBattery.extractPower(requestedPower)',
-                         'data.putLongArray("linkedRobots"', 'data.putLongArray("linkedStations"', 'removeLegacyMapData'):
+                         'data.putLongArray("linkedRobots", savedRobotIds());',
+                         'data.putLongArray("linkedStations", savedStationPositions());',
+                         'data.putIntArray("linkedStationSides", savedStationSides());',
+                         'loadLinks(diskLongs(data, "linkedRobots"), diskLongs(data, "linkedStations"),',
+                         'diskInts(data, "linkedStationSides")', 'removeLegacyMapData'):
             self.assertIn(fragment,tile)
         self.assertIn('HDD_X = 229, HDD_Y = 22',menu)
         self.assertIn('buffer.readInt() != machine.getMediaRevision()',menu)

@@ -353,7 +353,7 @@ public class RobotRechargeHarness {
   ok(secondGoto!=firstGoto && secondGoto.target==farPower);
   nearPower.taken=false;
 
-  // Stage 19: the panel can request charging before a costly NEXT task,
+  // The panel can request charging before a costly NEXT task,
   // even when the battery exceeds the ordinary emergency-return threshold.
   var energyWorker=new EntityRobotBase(50000);
   energyWorker.board=new buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot(energyWorker);

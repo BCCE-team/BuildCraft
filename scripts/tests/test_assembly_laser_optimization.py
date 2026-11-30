@@ -13,14 +13,7 @@ from source_config import target_ids
 from source_lookup import read_materialized_java
 
 
-def method(source, signature):
-    start = source.index(signature)
-    opening = source.index('{', start)
-    depth, end = 1, opening + 1
-    while depth:
-        depth += (source[end] == '{') - (source[end] == '}')
-        end += 1
-    return source[start:end]
+from java_fixture_support import extract_java_member as method
 
 
 HARNESS = r'''import java.util.*;

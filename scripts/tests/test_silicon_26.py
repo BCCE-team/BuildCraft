@@ -89,15 +89,11 @@ class Silicon26Tests(unittest.TestCase):
                         self.assertIn('colour_a = 64;', code)
                     print(execute_target(target, dest, modern=modern), flush=True)
 
-    def test_2612_silicon_sources_materialize(self):
-        for relative in ("BCSilicon.java", "container/ContainerAssemblyTable.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((self.roots["26.1.2"] / relative).is_file())
-
-    def test_262_silicon_sources_materialize(self):
-        for relative in ("BCSilicon.java", "container/ContainerAssemblyTable.java"):
-            with self.subTest(source=relative):
-                self.assertTrue((self.roots["26.2"] / relative).is_file())
+    def test_silicon_sources_materialize(self):
+        for version in ("26.1.2", "26.2"):
+            for relative in ("BCSilicon.java", "container/ContainerAssemblyTable.java"):
+                with self.subTest(version=version, source=relative):
+                    self.assertTrue((self.roots[version] / relative).is_file())
 
     def test_native_263_file_selection(self):
         actual=self.files('26.3')

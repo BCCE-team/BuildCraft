@@ -17,6 +17,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from checks.validation_support import require_condition as require
 
 
 def load_layout():
@@ -27,18 +29,7 @@ def load_layout():
     return module
 
 
-def method(source: str, signature: str) -> str:
-    start = source.index(signature)
-    brace = source.index("{", start)
-    level = 1
-    i = brace + 1
-    while level:
-        if source[i] == "{":
-            level += 1
-        elif source[i] == "}":
-            level -= 1
-        i += 1
-    return source[start:i]
+from java_fixture_support import extract_java_member as method
 
 
 def normalize_port_api(text: str) -> str:
@@ -57,9 +48,7 @@ def normalize_port_api(text: str) -> str:
     return text
 
 
-def require(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
+
 
 
 def same_method(old_source: str, new_source: str, signature: str, label: str | None = None) -> None:

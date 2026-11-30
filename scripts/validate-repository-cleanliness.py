@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 import fnmatch
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -131,6 +132,14 @@ if ci_file.is_file() and local_runner.is_file():
     for pattern in ci_patterns:
         if not list((ROOT / "scripts/tests").glob(pattern)):
             errors.append(f"CI discovery pattern matches no unittest modules: {pattern}")
+
+# The full scripts inventory is cheap compared with JVM probes. Guard obsolete
+# planning labels and complete duplicate suites in the existing gate. Individual
+# matching method bodies are advisory: distinct fixtures may give them meaning.
+coverage_audit = runpy.run_path(str(ROOT / "scripts/audit-test-coverage.py"))["fingerprints"](ROOT)
+errors.extend(coverage_audit["historical_naming_findings"])
+for duplicates in coverage_audit["duplicate_test_modules"]:
+    errors.append("duplicate test modules: " + ", ".join(duplicates))
 
 # Scratch-class '$' prefixes are forbidden in maintained sources.
 for source_root in SOURCE_ROOTS:
@@ -270,4 +279,4 @@ if errors:
         print(f" - {error}")
     sys.exit(1)
 
-print("Repository cleanliness OK: no tracked generated junk, duplicate mandatory unittest registration, compressed script-version paths, known scratch classes, obsolete lifecycle/UI shims, wrong-generation resource paths, stale module-local mining tags, or stale 1.12 tooltips detected")
+print("Repository cleanliness OK: no tracked generated junk, duplicate mandatory unittest registration or suites, obsolete test names, compressed script-version paths, known scratch classes, obsolete lifecycle/UI shims, wrong-generation resource paths, stale module-local mining tags, or stale 1.12 tooltips detected")

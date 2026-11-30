@@ -31,20 +31,18 @@ def effective_source(target, path):
 
 
 class RobotProcessorModernCompileTests(unittest.TestCase):
-    def test_item_use_returns_modern_interaction_result(self):
-        for target in NEW_TARGETS:
+    def test_controller_item_use_signature_matches_target(self):
+        for target in (*NEW_TARGETS, *OLD_TARGETS):
             with self.subTest(target=target):
                 code = effective_source(target, CONTROLLER)
-                self.assertNotIn("import net.minecraft.world.InteractionResultHolder;", code)
-                self.assertIn("public InteractionResult use(Level world, Player player, InteractionHand hand)", code)
-                self.assertNotIn("new InteractionResultHolder", code)
-
-    def test_older_item_use_contract_is_preserved(self):
-        for target in OLD_TARGETS:
-            with self.subTest(target=target):
-                code = effective_source(target, CONTROLLER)
-                self.assertIn("import net.minecraft.world.InteractionResultHolder;", code)
-                self.assertIn("public InteractionResultHolder<ItemStack> use(", code)
+                self.assertNotIn("//?", code)
+                if target in NEW_TARGETS:
+                    self.assertNotIn("import net.minecraft.world.InteractionResultHolder;", code)
+                    self.assertIn("public InteractionResult use(Level world, Player player, InteractionHand hand)", code)
+                    self.assertNotIn("new InteractionResultHolder", code)
+                else:
+                    self.assertIn("import net.minecraft.world.InteractionResultHolder;", code)
+                    self.assertIn("public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand)", code)
 
     def test_scanner_uses_separate_section_base_expression(self):
         for target in (*NEW_TARGETS, *OLD_TARGETS):
@@ -83,10 +81,6 @@ class RobotProcessorModernCompileTests(unittest.TestCase):
         self.assertNotIn("shiftKeyHeld", code)
 
 
-# Consolidated related checks from test_small_text_apis.py.
-import unittest
-
-from pathlib import Path
 
 MODERN_GUI_FILES = (
     "version-src/1.20.1-forge/src/main/java/buildcraft/robotics/gui/GuiRobotProcessor.java",
