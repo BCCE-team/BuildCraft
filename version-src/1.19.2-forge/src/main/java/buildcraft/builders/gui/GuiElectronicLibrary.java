@@ -202,11 +202,10 @@ public class GuiElectronicLibrary extends GuiBC8<ContainerElectronicLibrary> {
     }
 
     private void onDelButtonClick(IButtonClickEventTrigger button, int buttonKey) {
-        if (container.tile.selected != null) {
-            Snapshot snapshot = GlobalSavedDataSnapshots.getClientSnapshot(container.tile.selected);
+        if (container.getSelectedBlueprint() != null) {
+            Snapshot snapshot = GlobalSavedDataSnapshots.getClientSnapshot(container.getSelectedBlueprint());
             if (snapshot != null) {
                 container.sendSelectedToServer(null);
-                container.tile.selected = null;
                 GlobalSavedDataSnapshots.removeClientSnapshot(snapshot.key);
                 entryAppearances.remove(snapshot.key);
                 viewport.update(filteredSnapshots(GlobalSavedDataSnapshots.getClientSnapshotList()));
@@ -236,12 +235,11 @@ public class GuiElectronicLibrary extends GuiBC8<ContainerElectronicLibrary> {
         List<Snapshot.Key> entries = filteredSnapshots(allEntries);
         viewport.update(entries);
         // Filtering must never clear the server-side selection. Only actual deletion can do that.
-        if (container.tile.selected != null && !allEntries.contains(container.tile.selected)) {
+        if (container.getSelectedBlueprint() != null && !allEntries.contains(container.getSelectedBlueprint())) {
             container.sendSelectedToServer(null);
-            container.tile.selected = null;
         }
         iterateSnapshots(entries, (i, rect, key) -> {
-            boolean isSelected = key.equals(container.tile.selected);
+            boolean isSelected = key.equals(container.getSelectedBlueprint());
             if (isSelected) {
                 drawGradientRect(pose, rect, 0xFF_55_55_55, 0xFF_55_55_55);
             }
@@ -261,8 +259,8 @@ public class GuiElectronicLibrary extends GuiBC8<ContainerElectronicLibrary> {
                 RECT_SNAPSHOT_LIST.width, 1), 0xFF_77_77_77, 0xFF_77_77_77);
         });
         drawScrollbar(pose, entries);
-        delButton.enabled = container.tile.selected != null && entries.contains(container.tile.selected)
-            && GlobalSavedDataSnapshots.getClientSnapshot(container.tile.selected) != null;
+        delButton.enabled = container.getSelectedBlueprint() != null && entries.contains(container.getSelectedBlueprint())
+            && GlobalSavedDataSnapshots.getClientSnapshot(container.getSelectedBlueprint()) != null;
     }
 
 
@@ -469,7 +467,6 @@ public class GuiElectronicLibrary extends GuiBC8<ContainerElectronicLibrary> {
             Snapshot.Key key = viewport.entryAtRow(entries, row);
             if (key != null) {
                 container.sendSelectedToServer(key);
-                container.tile.selected = key;
                 delButton.enabled = GlobalSavedDataSnapshots.getClientSnapshot(key) != null;
             }
             return true;

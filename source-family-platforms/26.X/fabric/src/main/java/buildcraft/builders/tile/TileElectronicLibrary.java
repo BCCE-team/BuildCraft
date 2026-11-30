@@ -111,6 +111,11 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
     public Snapshot.Key selected = null;
     private UUID selectedBy;
 
+    /** Only the selecting player may restore the shared upload selection on reopening the menu. */
+    public Snapshot.Key getSelectionFor(UUID playerId) {
+        return playerId != null && playerId.equals(selectedBy) ? selected : null;
+    }
+
     /** Server-side selection is bound to the player who sent it. */
     public void selectForUpload(ServerPlayer player, Snapshot.Key key) {
         if (player == null || !(player.containerMenu instanceof ContainerElectronicLibrary menu)
@@ -324,6 +329,8 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                 buffer.writeBoolean(selected != null);
                 if (selected != null) {
                     selected.writeToByteBuf(buffer);
+                    buffer.writeBoolean(selectedBy != null);
+                    if (selectedBy != null) buffer.writeUUID(selectedBy);
                 }
             }
             if (id == NET_DOWN) {
@@ -332,6 +339,10 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
             }
             // noinspection StatementWithEmptyBody
             if (id == NET_UP) {
+                // Capture the requested blueprint in the targeted packet. A later selection
+                // broadcast must not change which key the client serializes.
+                buffer.writeBoolean(selected != null);
+                if (selected != null) selected.writeToByteBuf(buffer);
             }
             if (id == NET_GUI_DATA || (id == NET_GUI_TICK && (progressDown != progressDownLast || progressUp != progressUpLast))) {
                 buffer.writeVarInt(progressDown);
@@ -347,8 +358,10 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
             if (id == NET_RENDER_DATA) {
                 if (buffer.readBoolean()) {
                     selected = new Snapshot.Key(buffer);
+                    selectedBy = buffer.readBoolean() ? buffer.readUUID() : null;
                 } else {
                     selected = null;
+                    selectedBy = null;
                 }
             }
             if (id == NET_DOWN) {
@@ -401,8 +414,9 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                 progressUp = buffer.readVarInt();
             }
             if (id == NET_UP) {
-                if (selected != null) {
-                    Snapshot snapshot = GlobalSavedDataSnapshots.getClientSnapshot(selected);
+                if (buffer.readBoolean()) {
+                    Snapshot.Key requested = new Snapshot.Key(buffer);
+                    Snapshot snapshot = GlobalSavedDataSnapshots.getClientSnapshot(requested);
                     if (snapshot != null) {
                         try (OutputStream outputStream = new OutputStream() {
                             private byte[] buf = new byte[4 * 1024];
@@ -411,7 +425,7 @@ public class TileElectronicLibrary extends TileBC_Neptune implements MenuProvide
                             
                             private void write(boolean last) throws IOException {
                                 MessageManager.sendToServer(createMessage(NET_UP, localBuffer -> {
-                                    selected.writeToByteBuf(localBuffer);
+                                    requested.writeToByteBuf(localBuffer);
                                     localBuffer.writeBoolean(last);
                                     localBuffer.writeByteArray(buf);
                                 }));

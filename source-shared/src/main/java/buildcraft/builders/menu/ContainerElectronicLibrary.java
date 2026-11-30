@@ -114,7 +114,25 @@ public class ContainerElectronicLibrary extends ContainerBCTile<TileElectronicLi
         return IDS;
     }
 
+    // Client menu state, independent of the tile's shared upload selection.
+    // The same menu is retained when switching between modern and legacy screens.
+    private Snapshot.Key selectedBlueprint;
+    private boolean selectionChosen;
+
+    public Snapshot.Key getSelectedBlueprint() {
+        if (!selectionChosen && tile != null) {
+            Snapshot.Key own = tile.getSelectionFor(playerInventory.player.getUUID());
+            if (own != null) {
+                selectedBlueprint = own;
+                selectionChosen = true;
+            }
+        }
+        return selectedBlueprint;
+    }
+
     public void sendSelectedToServer(Snapshot.Key selected) {
+        selectedBlueprint = selected;
+        selectionChosen = true;
         sendMessage(ID_SELECTED, buffer -> {
             buffer.writeBoolean(selected != null);
             if (selected != null) {
