@@ -122,10 +122,24 @@ public final class CallersProbe {
         if (!BuildersNbtUtil.readBlockPos(parent, "pos").equals(first)
             || !RoboticsNbtUtil.readBlockPos(parent, "pos").equals(first))
             throw new AssertionError("Caller position round trip");
-        parent.put("pos", Probe.coords("i", "j", "k"));
-        if (!BuildersNbtUtil.readBlockPos(parent, "pos").equals(first)
-            || !RoboticsNbtUtil.readBlockPos(parent, "pos").equals(first))
-            throw new AssertionError("Legacy fallback");
+        CompoundTag nested = new CompoundTag();
+        nested.put("pos", Probe.coords("i", "j", "k"));
+        for (Tag legacy : List.of(Probe.coords("X", "Y", "Z"), Probe.coords("x", "y", "z"),
+                Probe.coords("i", "j", "k"), nested, new IntArrayTag(new int[]{-7, 25, 4}))) {
+            parent.put("pos", legacy);
+            if (!BuildersNbtUtil.readBlockPos(parent, "pos").equals(first)
+                || !RoboticsNbtUtil.readBlockPos(parent, "pos").equals(first))
+                throw new AssertionError("Legacy fallback: " + legacy);
+            ListTag legacyList = new ListTag();
+            legacyList.add(legacy);
+            if (!BuildersNbtUtil.readBlockPosList(legacyList).toList().equals(List.of(first)))
+                throw new AssertionError("Legacy position list: " + legacy);
+        }
+        ListTag malformed = new ListTag();
+        malformed.add(new CompoundTag());
+        malformed.add(Probe.coords("X", "Y", "Z"));
+        if (!BuildersNbtUtil.readBlockPosList(malformed).toList().equals(List.of(first)))
+            throw new AssertionError("Malformed list entry should be skipped");
         parent.put("pos", new StringTag("invalid"));
         if (!BuildersNbtUtil.readBlockPos(parent, "pos").equals(BlockPos.ZERO)
             || !RoboticsNbtUtil.readBlockPos(parent, "pos").equals(BlockPos.ZERO))

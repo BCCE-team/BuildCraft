@@ -798,6 +798,16 @@ class Fabric2612CompilerRegressions(unittest.TestCase):
             relative = 'src/main/java/buildcraft/' + name
             with self.subTest(name=name):
                 path = resolve_effective_source(self.layout, self.props, relative)
+                # The search algorithm now has one loader- and family-independent owner.
+                if name == 'robotics/ai/AIRobotSearchBlock.java':
+                    shared = ROOT / 'source-shared' / relative
+                    self.assertEqual(shared, path)
+                    neo = target_layout('26.1.2-neoforge', self.props)
+                    self.assertEqual(shared, resolve_effective_source(neo, self.props, relative))
+                    code = self.source(name)
+                    self.assertIn('RobotWorldAccess.robotLevel(robot)', code)
+                    self.assertIn('RobotBlockTargetReader.read(', code)
+                    continue
                 self.assertEqual(ROOT / 'source-families/26.X' / relative, path)
                 # Only genuinely distinct NeoForge 26.1.2 overrides remain.
                 neo = target_layout('26.1.2-neoforge', self.props)

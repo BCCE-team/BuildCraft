@@ -16,7 +16,8 @@ from recipe_test_targets import jei_plugin_sources, message_manager_sources
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from source_lookup import resolve_source_path
+from source_config import target_ids
+from source_lookup import read_materialized_java, resolve_source_path
 
 ENERGY = {
     "picker": 800, "carrier": 800, "fluid_carrier": 800,
@@ -78,21 +79,26 @@ class RecipeContractsTest(unittest.TestCase):
                         self.assertGreater(data["output"]["amount_mb"], 0)
 
     def test_multitarget_loader_and_native_serializers(self):
-        for target in (
-            "version-src/1.19.2-forge", "version-src/1.20.1-forge",
-            "source-downports/1.21.X/1.21.1/neoforge",
-            "source-family-platforms/1.21.X/neoforge",
-            "source-downports/26.X/26.1.2/neoforge", "source-families/26.X",
-        ):
-            file = ROOT / target / "src/main/java/buildcraft/lib/BCLibEventDist.java"
-            with self.subTest(file=file):
-                self.assertIn("reloadMachineRecipes", file.read_text(encoding="utf-8"))
-                self.assertIn("MachineRecipeDatapackReloadListener", file.read_text(encoding="utf-8"))
-        for folder in ("version-src/1.19.2-forge", "version-src/1.20.1-forge",
-                       "source-families/1.21.X", "source-families/26.X"):
-            file = resolve_source_path(Path(folder) / "src/main/java/buildcraft/factory/BCFactoryRecipeSerializers.java")
-            self.assertIn("DISTILLATION", file.read_text(encoding="utf-8"))
-            self.assertIn("HEAT_EXCHANGE", file.read_text(encoding="utf-8"))
+        for target in target_ids():
+            with self.subTest(target=target):
+                def read(relative):
+                    return read_materialized_java(target, "src/main/java/buildcraft/" + relative)
+
+                events = read("lib/BCLibEventDist.java")
+                if target.endswith("-fabric"):
+                    if "FabricMachineRecipeReload" in events:
+                        self.assertIn("ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new buildcraft.lib.recipe.FabricMachineRecipeReload())", events)
+                        bridge = read("lib/recipe/FabricMachineRecipeReload.java")
+                        self.assertIn("new MachineRecipeDatapackReloadListener()", bridge)
+                        self.assertIn("return delegate.reload(", bridge)
+                    else:
+                        self.assertRegex(events, r"ResourceLoader\.get\(PackType\.SERVER_DATA\)\.register(?:Reloader|ReloadListener)\(\s*[^;]+new buildcraft\.lib\.recipe\.MachineRecipeDatapackReloadListener\(\)")
+                else:
+                    self.assertIn("reloadMachineRecipes", events)
+                    self.assertIn("MachineRecipeDatapackReloadListener", events)
+                serializers = read("factory/BCFactoryRecipeSerializers.java")
+                self.assertIn("DISTILLATION", serializers)
+                self.assertIn("HEAT_EXCHANGE", serializers)
 
     def test_deny_wins_implementation(self):
         loader = (ROOT / "source-shared/src/main/java/buildcraft/lib/recipe/MachineRecipeDatapackReloadListener.java").read_text(encoding="utf-8")

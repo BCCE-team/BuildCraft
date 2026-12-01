@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -74,13 +75,13 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test machine recipe syncing", _unittest_command("test_machine_recipe_sync.py")),
     ("Test Programming Table tooltip ranges", _unittest_command("test_programming_tooltip_range.py")),
     ("Test machine recipe datapacks and recovery", _unittest_command("test_recipe_*.py")),
-    ("Test legacy Forge compiler compatibility", _unittest_command("test_old_compile_regressions.py")),
+    ("Test legacy Forge compiler compatibility", _unittest_command("test_legacy_forge_compiler_compat.py")),
     ("Test shared blueprint inventory and station compatibility", _unittest_command("test_shared_blueprint_inventory_and_station.py")),
     ("Test shared coordinate NBT callers", _unittest_command("test_legacy_block_pos_nbt.py")),
     ("Test shared snapshot and schematic compatibility", _unittest_command("test_shared_schematic_and_robot_operations.py")),
     ("Test shared algorithm ownership and materialization", _unittest_command("test_shared_algorithm_ownership.py")),
     ("Test NeoForge compiler compatibility", _unittest_command("test_neoforge_compiler_compat.py")),
-    ("Test Fabric 1.21.1 storage and neighbor regressions", _unittest_command("test_fabric_1_21_1_storage_regressions.py")),
+    ("Test Fabric 1.21.1 storage and neighbor regressions", _unittest_command("test_fabric_1_21_1_storage_lifecycle.py")),
     ("Validate repository cleanliness", (sys.executable, "scripts/validate-repository-cleanliness.py")),
     ("Validate cross-version gameplay parity", (sys.executable, "scripts/validate-behavior-parity.py")),
     ("Validate 1.21.11 parity", (sys.executable, "scripts/validate-1.21.11-parity.py")),
@@ -92,8 +93,8 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test 26.X transport native boundaries", _unittest_command("test_transport_26.py")),
     ("Test 26.X factory native boundaries", _unittest_command("test_factory_26.py")),
     ("Test Volume Box and Filler Planner gameplay", _unittest_command("test_volume_filler_gameplay.py")),
-    ("Test redstone control module resources and blockstate transitions", _unittest_command("test_redstone_module_regressions.py")),
-    ("Test Fabric 26.3 RCM installation, state and render variants", _unittest_command("test_fabric_rcm_regressions.py")),
+    ("Test redstone control module resources and blockstate transitions", _unittest_command("test_redstone_module_state.py")),
+    ("Test Fabric 26.3 RCM installation, state and render variants", _unittest_command("test_fabric_redstone_module.py")),
     ("Test 26.X builders native boundaries", _unittest_command("test_builders_26.py")),
     ("Test 26.X silicon native boundaries", _unittest_command("test_silicon_26.py")),
     ("Test 26.X compat and bucket presentation", _unittest_command("test_compat_buckets_26.py")),
@@ -180,6 +181,10 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="List every supported starting stage and its --from selector, then exit.",
     )
+    parser.add_argument(
+        "--check-workflow", action="store_true",
+        help="Check workflow alignment and test module paths without running CI.",
+    )
     start = parser.add_mutually_exclusive_group()
     start.add_argument(
         "--from", dest="start_from", metavar="STEP",
@@ -243,7 +248,7 @@ def workflow_alignment_check() -> None:
 
     validate_text = text[validate_start:build_start]
     position = 0
-    for name, _ in VALIDATE_STEPS:
+    for name, command in VALIDATE_STEPS:
         # Match the entire YAML name, not just a prefix (the old
         # "Validate Fabric production target" accidentally matched
         # "Validate Fabric production target integration").
@@ -252,6 +257,22 @@ def workflow_alignment_check() -> None:
         if found < 0:
             raise LocalCIError(f"Local test runner is stale: workflow step missing/out of order: {name}")
         position = found + len(token)
+        if command[1:4] == ("-m", "unittest", "discover"):
+            # Compare the actual discovery command, not just its display name.
+            next_step = validate_text.find("\n      - name:", position)
+            step_text = validate_text[position:next_step if next_step >= 0 else len(validate_text)]
+            run_line = re.search(r"^        run: (.+)$", step_text, re.MULTILINE)
+            workflow_command = shlex.split(run_line.group(1)) if run_line else []
+            if workflow_command != ["python", *command[1:]]:
+                raise LocalCIError(f"Local test runner is stale: unittest command differs for {name}")
+            test_dir = ROOT / command[command.index("-s") + 1]
+            pattern = command[command.index("-p") + 1]
+            # Discovery descends only into Python packages. Check paths without
+            # importing test modules or requiring their dependencies at startup.
+            if not any(path.is_file() and all((parent / "__init__.py").is_file()
+                       for parent in path.parents if test_dir in parent.parents)
+                       for path in test_dir.rglob(pattern)):
+                raise LocalCIError(f"No discoverable test modules for {name}: {test_dir.relative_to(ROOT)}/{pattern}")
 
     required_validate_fragments = (
         "python scripts/validate-architecture-hardening.py",
@@ -718,6 +739,10 @@ def write_plan(
 
 def main() -> int:
     args = parse_args()
+    if args.check_workflow:
+        workflow_alignment_check()
+        print("CI workflow and unittest module paths are aligned.")
+        return 0
     if args.list_steps:
         print(list_starting_stages())
         return 0

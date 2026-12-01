@@ -121,6 +121,8 @@ class FreshGoalProbeRuntimeTests(unittest.TestCase):
                 case=root/'fixture/FreshGoalFixture.java';case.parent.mkdir(parents=True,exist_ok=True)
                 case.write_text(SCENARIO);files.append(str(case))
                 out=root/'classes';out.mkdir()
+                from scripts.tests.test_miner_nearest_route_runtime import include_navigation_helpers
+                include_navigation_helpers(files, root, version)
                 c=subprocess.run(['javac','--release','17','-d',str(out),*files],capture_output=True,text=True,timeout=50)
                 self.assertEqual(c.returncode,0,c.stdout+c.stderr)
                 run=subprocess.run(['java','-cp',str(out),'fixture.FreshGoalFixture'],capture_output=True,text=True,timeout=30)

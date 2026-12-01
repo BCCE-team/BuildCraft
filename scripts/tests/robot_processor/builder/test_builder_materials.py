@@ -228,6 +228,8 @@ class BuilderMaterialRuntimeTests(unittest.TestCase):
                 p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s);sources.append(str(p))
                 f=folder/'fixture/MaterialFixture.java';f.parent.mkdir(parents=True,exist_ok=True);f.write_text(SOURCE)
                 sources.append(str(f))
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(sources, folder, version+'-'+loader)
                 result=subprocess.run(['javac','--release','17','-d',str(folder/'classes'),*sources],
                                       capture_output=True,text=True,timeout=35)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)

@@ -256,7 +256,7 @@ class BaselineAndReleaseGateTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'candidate_sha256'):
                 artifacts.verify_all(root, baseline)
             jar.unlink()
-            with self.assertRaisesRegex(ValueError, 'exactly 9 unique production JARs'):
+            with self.assertRaisesRegex(ValueError, f'exactly {len(baseline["sha256"])} unique production JARs'):
                 artifacts.verify_all(root, baseline)
 
     def test_independent_release_preserves_abi_and_configuration_gates(self):

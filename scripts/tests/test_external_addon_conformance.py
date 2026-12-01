@@ -195,6 +195,7 @@ class ExternalAddonConformanceTest(unittest.TestCase):
             "fixture/RobotConformance.java",
             extra_host={"fixture/RobotTaskFixture.java": mod.MAIN},
             runtime_stub_prefixes=("buildcraft/robotics/", "buildcraft/lib/internal/"),
+            shared_source_target=mod.FIXTURE_TARGET,
         )
 
     def test_requester_jar(self) -> None:
@@ -260,7 +261,8 @@ class ExternalAddonConformanceTest(unittest.TestCase):
     def _host_with_addon(self, stubs: dict[str, str], names: list[str], addon: Path,
                          main_class: str, main_source: str, main_name: str,
                          extra_host: dict[str, str] | None = None,
-                         runtime_stub_prefixes: tuple[str, ...] = ()) -> None:
+                         runtime_stub_prefixes: tuple[str, ...] = (),
+                         shared_source_target: str | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix="bcce-conformance-runtime-") as td:
             root = Path(td)
             stub_files = [write(root / "stubs", path, contents) for path, contents in stubs.items()
@@ -274,8 +276,15 @@ class ExternalAddonConformanceTest(unittest.TestCase):
             compile_addon(addon, (api_jar,), addon_jar)
             main = write(root, main_name, main_source)
             extra = [write(root, name, contents) for name, contents in (extra_host or {}).items()]
-            compile_jar(runtime_stubs + runtime + [main] + extra, runtime_jar,
-                        dependencies=(api_jar, addon_jar))
+            runtime_sources = runtime_stubs + runtime + [main] + extra
+            if shared_source_target is not None:
+                # Resolve versioned production helpers only in the host JAR,
+                # after the independent addon has compiled against the API JAR.
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                source_paths = [str(path) for path in runtime_sources]
+                include_shared_sources(source_paths, root, shared_source_target)
+                runtime_sources = [Path(path) for path in source_paths]
+            compile_jar(runtime_sources, runtime_jar, dependencies=(api_jar, addon_jar))
             run("java", "-cp", os.pathsep.join(map(str, (api_jar, addon_jar, runtime_jar))), main_class, cwd=root)
 
 

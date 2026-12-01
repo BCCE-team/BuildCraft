@@ -283,7 +283,21 @@ class AreaActionBoardTests(unittest.TestCase):
         for minecraft,family,platform in versions:
             with self.subTest(minecraft=minecraft,platform=platform),tempfile.TemporaryDirectory(prefix='bc-area-board-') as d:
                 folder=Path(d);files=[]
-                for rel,body in STUBS.items():
+                stubs = dict(STUBS)
+                if minecraft in ('1.21.11', '26.3'):
+                    from scripts.tests.shared_source_fixture import read_materialized_java
+                    from scripts.java_fixture_support import extract_java_member
+                    key = 'net/minecraft/nbt/CompoundTag.java'
+                    stubs[key] = stubs[key].replace(
+                        'public CompoundTag getCompound(String k){return (CompoundTag)map.get(k);}',
+                        'public Optional<CompoundTag> getCompound(String k){return Optional.ofNullable((CompoundTag)map.get(k));}')
+                    facade = read_materialized_java(minecraft+'-'+platform,
+                        'src/main/java/buildcraft/lib/compat/NbtCompat.java')
+                    getter = extract_java_member(facade, 'public static CompoundTag getCompound(CompoundTag tag, String key)')
+                    stubs['buildcraft/lib/compat/NbtCompat.java'] = (
+                        'package buildcraft.lib.compat;import net.minecraft.nbt.CompoundTag;'
+                        'public final class NbtCompat {\n'+getter+'\n}')
+                for rel,body in stubs.items():
                     path=folder/rel;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(body);files.append(str(path))
                 rel_stripes='source-shared/src/main/java/buildcraft/robotics/boards/BoardRobotStripes.java'
                 rel_bomber=f'source-families/{"old" if family=="old" else "1.21.X"}/src/main/java/buildcraft/robotics/boards/BoardRobotBomber.java'

@@ -1,11 +1,15 @@
-"""Real-game trace collector: input isolation, strict schema and 8-target comparison."""
+"""Real-game trace collector: input isolation, strict schema and all-target comparison."""
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from target_matrix import ci_matrix, load_targets
+
 SPEC = importlib.util.spec_from_file_location("system_trace_parity", ROOT / "scripts/ci-system-trace-parity.py")
 trace = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(trace)
@@ -21,7 +25,7 @@ class SystemTraceParityTests(unittest.TestCase):
                                        "waterDestination": "1000", "waterSource": "0",
                                        "inFlight": "false", "waterInPipes": "0"},
         }
-        self.targets = ["1.19.2-forge", "1.20.1-forge", "1.21.1-neoforge", "26.3-fabric"]
+        self.targets = [row["target"] for row in ci_matrix(load_targets())["include"]]
 
     def line(self, name, fields):
         body = "|".join(f"{k}={v}" for k, v in fields.items())
@@ -69,7 +73,7 @@ class SystemTraceParityTests(unittest.TestCase):
             trace.compare(d, self.targets)
             bad = {k: dict(v) for k, v in self.samples.items()}
             bad["enriched_item_pipeline"]["damage"] = "116"
-            self.make_dataset(d, "26.3-fabric", bad)
+            self.make_dataset(d, self.targets[-1], bad)
             with self.assertRaisesRegex(ValueError, "damage"):
                 trace.compare(d, self.targets)
 
@@ -92,7 +96,13 @@ class SystemTraceParityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing per-target"):
                 trace.compare(d, self.targets)
             self.make_dataset(d, self.targets[-1])
-            payload = d / "extra" / "1.19.2-forge.trace.json"
+            unexpected = "999.999-fabric"
+            self.assertNotIn(unexpected, self.targets)
+            self.make_dataset(d, unexpected)
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                trace.compare(d, self.targets)
+            (d / "build" / "test-traces" / f"{unexpected}.trace.json").unlink()
+            payload = d / "extra" / f"{self.targets[0]}.trace.json"
             payload.parent.mkdir()
             payload.write_text(json.dumps({"schema": 1, "target": self.targets[0], "scenarios": self.samples}))
             with self.assertRaisesRegex(ValueError, "duplicate"):
@@ -100,10 +110,26 @@ class SystemTraceParityTests(unittest.TestCase):
 
     def test_configured_targets_match_real_manifest(self):
         targets = trace.configured_targets(ROOT / "build-config/targets.properties")
-        self.assertIn("26.3-neoforge", targets)
-        self.assertIn("26.3-fabric", targets)
-        self.assertIn("1.19.2-forge", targets)
-        self.assertEqual(len(targets), 9)
+        self.assertEqual(targets, self.targets)
+
+    def test_configured_targets_follow_registry_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "targets.properties"
+            for targets in (self.targets[:-1], [*self.targets, "999.999-fabric"]):
+                with self.subTest(targets=targets):
+                    manifest.write_text("targets=" + ",".join(targets) + "\n", encoding="utf-8")
+                    self.assertEqual(trace.configured_targets(manifest), targets)
+
+    def test_configured_targets_reject_invalid_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "targets.properties"
+            for contents in ("", "targets=\n", "targets=invalid\n",
+                             "targets=1.20.1-forge,1.20.1-forge\n",
+                             "targets=1.20.1-forge\ntargets=1.20.1-fabric\n"):
+                with self.subTest(contents=contents):
+                    manifest.write_text(contents, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        trace.configured_targets(manifest)
 
 
 if __name__ == "__main__":

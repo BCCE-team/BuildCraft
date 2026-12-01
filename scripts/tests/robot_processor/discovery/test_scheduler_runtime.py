@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from source_preprocessor import preprocess_text
 
 SOURCES = [
+    'source-shared/src/main/java/buildcraft/robotics/internal/RobotWorldAccess.java',
     'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotProcessorWorkScheduler.java',
     'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotVerticalSectionScanCursor.java',
     'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotWorkIndex.java',
@@ -435,7 +436,7 @@ class SchedulerMinecraftCompatibilityTests(unittest.TestCase):
                     code = preprocess_text(original.read_text(), minecraft=version,
                                 family='old' if version=='1.19.2' else '26.X',
                                 platform='forge' if version=='1.19.2' else 'neoforge')
-                    dest = output / 'buildcraft/robotics/scheduler' / original.name
+                    dest = output / relative.removeprefix('source-shared/src/main/java/')
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(code)
                     sources.append(str(dest))

@@ -171,7 +171,7 @@ def validate_runtime_services() -> None:
             fail(f"{platform}: platform transfer adapters do not preserve simulation semantics")
 
 
-def validate_robot_extensions() -> None:
+def validate_robot_extensions(props: dict[str, str]) -> None:
     for public_rel, tokens in {
         "robot/RobotResourceType.java": ("Class<R> resourceType", "RobotResourceAcquirer<R> acquirer"),
         "robot/RobotTaskType.java": ("Class<T> taskType",),
@@ -180,44 +180,58 @@ def validate_robot_extensions() -> None:
     }.items():
         require(ROOT / "source-shared/src/main/java/buildcraft/api/v2" / public_rel, *tokens)
 
-    for platform in ("forge", "neoforge"):
-        service = require(
-            ROOT / f"source-platforms/{platform}/src/main/java/buildcraft/robotics/internal/api2/RobotServiceImpl.java",
+    # Resource acquisition is shared across loaders. Check both the actual
+    # registry dispatch in the helper and the wiring of every effective service.
+    require(
+        ROOT / "source-shared/src/main/java/buildcraft/robotics/internal/api2/RobotResourceAcquisition.java",
+        "Optional<RobotResourceLease> acquireRegistered(",
+        "type.acquirer().acquire(",
+        "type.resourceType().cast(resource)",
+    )
+
+    service_rel = "buildcraft/robotics/internal/api2/RobotServiceImpl.java"
+    for target in target_ids(props):
+        service = effective_java(target, service_rel, props)
+        service = re.sub(r"/\*.*?\*/|//[^\n]*", "", service, flags=re.DOTALL)
+        for token in (
+            "import static buildcraft.robotics.internal.api2.RobotResourceAcquisition.acquireRegistered;",
             "BuildCraftRegistries.ROBOT_RESOURCE_TYPES",
-            "type.acquirer().acquire",
+            "acquireRegistered(type, level, robotId, resource, request.amount())",
             "ApiTaskAI.canAssign(task)",
             "ApiTaskAI::trackIfExecuting",
             "BuildCraftRegistries.ROBOT_DOCK_PORT_TYPES",
             "type.resolve(new RobotDockContext",
-        )
+        ):
+            if token not in service:
+                fail(f"{target}: {service_rel}: missing {token!r}")
         if "resource instanceof BlockRobotResource" in service:
-            fail(f"{platform}: RobotService.acquire still hard-codes BlockRobotResource instead of registry dispatch")
+            fail(f"{target}: RobotService.acquire still hard-codes BlockRobotResource instead of registry dispatch")
 
-        require(
-            ROOT / "source-shared/src/main/java/buildcraft/robotics/internal/api2/ApiTaskAI.java",
-            "BuildCraftRegistries.ROBOT_TASK_TYPES",
-            "type.taskType().isInstance(value)",
-            "taskRegistry().decode",
-            "writeSelfToNBT",
-            "loadSelfFromNBT",
-            "trackIfExecuting",
-        )
+    require(
+        ROOT / "source-shared/src/main/java/buildcraft/robotics/internal/api2/ApiTaskAI.java",
+        "BuildCraftRegistries.ROBOT_TASK_TYPES",
+        "type.taskType().isInstance(value)",
+        "taskRegistry().decode",
+        "writeSelfToNBT",
+        "loadSelfFromNBT",
+        "trackIfExecuting",
+    )
 
-        bootstrap = require(
-            ROOT / f"source-platforms/{platform}/src/main/java/buildcraft/robotics/internal/api2/RoboticsApi2Bootstrap.java",
-            "registerRobotResourceTypes()",
-            "new RobotResourceType<>",
-            "RobotServiceImpl::acquireBlockResource",
-            "registerDockPortTypes()",
-            "BuildCraftDockPorts.ITEMS",
-            "BuildCraftDockPorts.FLUIDS",
-            "BuildCraftDockPorts.MJ.id()",
-            "BuildCraftServices.ENERGY",
-            "BuildCraftDockPorts.EXTERNAL_ENERGY.id()",
-            "BuildCraftServices.PLATFORM",
-        )
-        if not re.search(r"registry\.register\(\s*BlockRobotResource\.TYPE\s*,", bootstrap):
-            fail(f"{platform}: built-in block robot resource type is not registered")
+    bootstrap = require(
+        ROOT / "source-shared/src/main/java/buildcraft/robotics/internal/api2/RoboticsApi2Bootstrap.java",
+        "registerRobotResourceTypes()",
+        "new RobotResourceType<>",
+        "RobotServiceImpl::acquireBlockResource",
+        "registerDockPortTypes()",
+        "BuildCraftDockPorts.ITEMS",
+        "BuildCraftDockPorts.FLUIDS",
+        "BuildCraftDockPorts.MJ.id()",
+        "BuildCraftServices.ENERGY",
+        "BuildCraftDockPorts.EXTERNAL_ENERGY.id()",
+        "BuildCraftServices.PLATFORM",
+    )
+    if not re.search(r"registry\.register\(\s*BlockRobotResource\.TYPE\s*,", bootstrap):
+        fail("RoboticsApi2Bootstrap: built-in block robot resource type is not registered")
 
 
 def validate_fixture_extensions() -> None:
@@ -278,7 +292,7 @@ def main() -> None:
     validate_lifecycle(props)
     validate_runtime_services()
     validate_slotted_port_contract()
-    validate_robot_extensions()
+    validate_robot_extensions(props)
     validate_fixture_extensions()
     validate_retired_dead_surface()
     validate_parser_and_snapshot()

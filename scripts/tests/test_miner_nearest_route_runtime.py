@@ -17,6 +17,13 @@ spec.loader.exec_module(vein_test)
 STUBS = dict(vein_test.STUBS)
 STUBS.pop("buildcraft/robotics/ai/AIRobotSearchAndGotoBlock.java")
 STUBS.pop("fixture/MinerVeinFixture.java")
+# Navigation probes use a legacy-shaped in-memory CompoundTag for every family.
+# Keep that API double at the NbtCompat boundary, not in robot logic.
+STUBS['buildcraft/lib/compat/NbtCompat.java'] = '''package buildcraft.lib.compat;
+import net.minecraft.nbt.CompoundTag;
+public final class NbtCompat {
+ public static CompoundTag getCompound(CompoundTag tag,String key){return tag.getCompound(key);}
+}'''
 STUBS['buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobotNBT.java'] = (
     'package buildcraft.robotics.internal.legacy.boards;'
     'public class RedstoneBoardRobotNBT { public String getID(){return "miner";} }')
@@ -614,6 +621,12 @@ def materialize_old_modern(code: str, old: bool) -> str:
     return out
 
 
+def include_navigation_helpers(inputs, directory, variant):
+    from scripts.tests.shared_source_fixture import include_shared_sources
+    target = '1.20.1-forge' if variant == 'forge' else variant.removeprefix('neoforge-') + '-neoforge'
+    include_shared_sources(inputs, directory, target)
+
+
 class NearestOreRuntimeTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'Java JDK required')
     def test_route_optimal_across_loaders(self):
@@ -643,8 +656,7 @@ class NearestOreRuntimeTest(unittest.TestCase):
                 inputs.append(str(path))
                 classes = dest / 'classes'
                 classes.mkdir()
-                from scripts.tests.shared_source_fixture import include_shared_sources
-                include_shared_sources(inputs, dest, '1.20.1-forge' if name == 'forge' else name.removeprefix('neoforge-') + '-neoforge')
+                include_navigation_helpers(inputs, dest, name)
                 result = subprocess.run(['javac','-encoding','UTF-8','-d',str(classes),*inputs],
                                         capture_output=True,text=True,timeout=45)
                 self.assertEqual(result.returncode,0,f'{name}: {result.stderr}')

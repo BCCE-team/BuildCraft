@@ -183,6 +183,8 @@ public class AIRobotUnloadFluids {public static int previewAcceptance(EntityRobo
                     java_files.append(str(file))
                 classes=out/'classes'
                 classes.mkdir()
+                from scripts.tests.shared_source_fixture import include_shared_sources
+                include_shared_sources(java_files, out, version+'-'+platform)
                 result=subprocess.run(['javac','--release','17','-d',str(classes),*java_files],
                     capture_output=True,text=True,timeout=45)
                 self.assertEqual(result.returncode,0,result.stderr)

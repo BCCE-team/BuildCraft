@@ -163,6 +163,8 @@ class PositiveRouteSearchRuntimeTests(unittest.TestCase):
                 fixture.parent.mkdir(parents=True,exist_ok=True);fixture.write_text(SCENARIO)
                 files.append(str(fixture))
                 out=root/'classes';out.mkdir()
+                from scripts.tests.test_miner_nearest_route_runtime import include_navigation_helpers
+                include_navigation_helpers(files, root, version)
                 result=subprocess.run(['javac','--release','17','-d',str(out),*files],
                                       capture_output=True,text=True,timeout=55)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)

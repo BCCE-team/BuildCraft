@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "source-shared/src/main/java"
+# EntityRobotBase in this fixture uses the post-1.19 level() accessor.
+FIXTURE_TARGET = "1.20.1-forge"
 JAVA = [
     *(f"buildcraft/api/v2/persistence/{n}.java" for n in (
         "ApiCodec", "CodecResult", "EncodedPayload", "KnownPayload", "OpaqueData",
@@ -454,7 +456,7 @@ class RobotTaskRuntimeTest(unittest.TestCase):
             classes = root / "classes"
             classes.mkdir()
             from scripts.tests.shared_source_fixture import include_shared_sources
-            include_shared_sources(sources, root, "1.20.1-forge")
+            include_shared_sources(sources, root, FIXTURE_TARGET)
             compile_result = subprocess.run(
                 ["javac", "-encoding", "UTF-8", "-d", str(classes), *sources],
                 capture_output=True, text=True, timeout=60,

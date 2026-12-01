@@ -303,11 +303,14 @@ public class LogisticsDispatchRuntime {
 '''
 
 class LogisticsSchedulerTests(unittest.TestCase):
-    def compile_and_run(self, sources, classname, root):
+    def compile_and_run(self, sources, classname, root, *, target=None):
         paths=[]
         for rel, content in sources.items():
             p=root/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content)
             paths.append(str(p))
+        if target is not None:
+            from scripts.tests.shared_source_fixture import include_shared_sources
+            include_shared_sources(paths, root, target)
         out=root/'classes';out.mkdir()
         cp=subprocess.run(['javac','--release','17','-d',str(out),*paths],capture_output=True,text=True,timeout=45)
         self.assertEqual(cp.returncode,0,cp.stderr)
@@ -332,7 +335,7 @@ class LogisticsSchedulerTests(unittest.TestCase):
                     sources[str(rel)]=preprocess_text(source.read_text(),minecraft=version,
                              family=family,platform=platform,source=str(source))
                 sources['fixture/LogisticsDispatchRuntime.java']=SIMULATION
-                self.compile_and_run(sources,'fixture.LogisticsDispatchRuntime',Path(tmp))
+                self.compile_and_run(sources,'fixture.LogisticsDispatchRuntime',Path(tmp), target=version+'-'+platform)
 
     def test_all_carrier_boards_route_to_existing_transfer_ai(self):
         for path in [ROOT/'source-shared/src/main/java/buildcraft/robotics/boards/BoardRobotCarrier.java',

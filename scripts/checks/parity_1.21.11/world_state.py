@@ -85,12 +85,22 @@ def main() -> int:
                 "1.21.11 neighbor callback does not reach tile logic")
 
         builders_nbt = src("builders/BuildersNbtUtil.java")
-        require("tryReadBlockPos(parent.get(key)).orElse(BlockPos.ZERO)" in builders_nbt,
-                "Old blueprint BlockPos layouts are no longer decoded")
+        require("LegacyBlockPosNbt.tryReadBlockPos(parent.get(key)).orElse(BlockPos.ZERO)" in builders_nbt,
+                "Blueprint positions no longer delegate to the shared legacy BlockPos decoder")
+        require(".map(LegacyBlockPosNbt::tryReadBlockPos)" in builders_nbt
+                and ".flatMap(Optional::stream)" in builders_nbt,
+                "Blueprint position lists no longer decode legacy entries or skip malformed ones")
+
+        # Builders and Robotics now share this effective implementation. Keep the
+        # format guard at its owner rather than expecting duplicated decoder bodies.
+        legacy_nbt = src("lib/nbt/LegacyBlockPosNbt.java")
         for form in ('"X", "Y", "Z"', '"x", "y", "z"', '"i", "j", "k"'):
-            require(form in builders_nbt, f"Blueprint BlockPos decoder lost legacy coordinate set {form}")
-        require("IntArrayTag" in builders_nbt and 'compound.contains("pos")' in builders_nbt,
-                "Blueprint decoder lost int-array/nested-pos formats")
+            require(f"hasCoordinates(compound, {form})" in legacy_nbt,
+                    f"Shared BlockPos decoder lost legacy coordinate set {form}")
+        require("tag instanceof IntArrayTag" in legacy_nbt and "values.length == 3" in legacy_nbt
+                and 'compound.contains("pos")' in legacy_nbt
+                and 'return tryReadBlockPos(compound.get("pos"));' in legacy_nbt,
+                "Shared BlockPos decoder lost int-array/nested-pos formats")
 
         mining = src("factory/tile/TileMiningWell.java")
         require("super.onRemove(dropSelf);" in mining,

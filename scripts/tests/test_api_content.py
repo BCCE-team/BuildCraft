@@ -156,9 +156,31 @@ UTILITIES_MAIN = '''package check;
   ok(stack.name().equals("custommap:new"),"map execute did not change item");
   ok(map.clear(stack,OperationMode.SIMULATE) && stack.name().equals("custommap:new"),"map clear simulation changed item");
   WrenchServiceImplProbe.check();
-  buildcraft.lib.misc.WrenchUtil.wrenchUsed(new Player(),net.minecraft.world.InteractionHand.MAIN_HAND,
-   new ItemStack(Items.STICK),new net.minecraft.world.phys.HitResult());
+  var player=new Player();
+  var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+  var hit=new net.minecraft.world.phys.HitResult();
+  var wrenchStack=new ItemStack(Items.STICK);
+  var wrenchRegistry=BuildCraftApi.registry(BuildCraftRegistries.WRENCH_ADAPTERS);
+  wrenchRegistry.register(ResourceLocation.tryParse("fixture:broken_wrench"),new WrenchAdapter(){
+   public boolean recognizes(ItemStack s){return s==wrenchStack;}
+   public void onUsed(WrenchUseContext context){throw new IllegalStateException("addon failure");}});
+  int[] calls={0};
+  wrenchRegistry.register(ResourceLocation.tryParse("fixture:observe_wrench"),new WrenchAdapter(){
+   public boolean recognizes(ItemStack s){return s==wrenchStack;}
+   public void onUsed(WrenchUseContext context){
+    ok(context.player()==player && context.hand()==hand && context.stack()==wrenchStack && context.hit()==hit,
+      "wrench callback lost interaction context");
+    calls[0]++;}});
+  buildcraft.lib.misc.WrenchUtil.wrenchUsed(player,hand,wrenchStack,hit);
   ok(MiscParityFixtureAddon.WrenchObservations.useCount==1,"native wrench callback not dispatched");
+  ok(calls[0]==1,"failed addon blocked another wrench callback");
+  buildcraft.lib.misc.WrenchUtil.wrenchUsed(player,hand,new ItemStack(Items.GOLD_INGOT),hit);
+  buildcraft.lib.misc.WrenchUtil.wrenchUsed(player,hand,new ItemStack(""),hit);
+  buildcraft.lib.misc.WrenchUtil.wrenchUsed(player,hand,null,hit);
+  ok(MiscParityFixtureAddon.WrenchObservations.useCount==1 && calls[0]==1,"unexpected wrench callback");
+  buildcraft.lib.internal.tool.IToolWrench legacy=(p,h,s,result)->calls[0]++;
+  buildcraft.lib.misc.WrenchUtil.wrenchUsed(player,hand,new ItemStack("legacy",legacy),hit);
+  ok(calls[0]==2,"legacy wrench callback lost");
   CropAdapter fails=new CropAdapter(){public boolean isSeed(ItemStack s){throw new IllegalStateException();}
    public boolean canSustainPlant(Level l,ItemStack s,BlockPos p){return false;}
    public boolean plant(Level l,Player a,ItemStack s,BlockPos p){return false;}
@@ -194,11 +216,9 @@ UTILITIES_WRENCH_CHECK = '''package check;
 }
 '''
 class UtilityContentConformanceTest(unittest.TestCase):
- def test_native_links_selected_for_all_seven_targets(self):
-  import sys
-  sys.path.insert(0,str(ROOT/'scripts'))
-  from source_layout import load_properties,target_ids,target_layout,resolve_effective_source
-  props=load_properties()
+ def test_native_links_selected_for_all_targets(self):
+  from source_config import target_ids
+  from source_lookup import read_materialized_java
   paths={
    'buildcraft/lib/internal/api/v2/BuildCraftApiRuntime.java':(
       'registerRegistry(BuildCraftRegistries.NAMED_ITEM_LISTS)',
@@ -211,31 +231,40 @@ class UtilityContentConformanceTest(unittest.TestCase):
    'buildcraft/silicon/plug/FacadeStateManager.java':('createPhased(', 'PLUG_FACADE_ITEM'),
    'buildcraft/lib/misc/WrenchUtil.java':('adapter.onUsed(context)',),
   }
-  for target in target_ids(props):
-   layout=target_layout(target,props)
+  for target in target_ids():
    for name,tokens in paths.items():
-    path=resolve_effective_source(layout,props,pathlib.Path('src/main/java')/name)
-    self.assertIsNotNone(path,(target,name))
-    text=path.read_text()
-    for token in tokens:self.assertIn(token,text,(target,name))
+    with self.subTest(target=target, source=name):
+     text=read_materialized_java(target,'src/main/java/'+name)
+     for token in tokens:self.assertIn(token,text)
  def test_api2_public_addon_against_real_native_services(self):
   if not shutil.which('javac') or not shutil.which('java'):self.skipTest('JDK not available')
   addon=ROOT/'addon-fixture/src/main/java/dev/bcce/apifixture/MiscParityFixtureAddon.java'
   self.assertNotIn('buildcraft.lib.',addon.read_text());self.assertNotIn('buildcraft.transport.',addon.read_text())
-  with tempfile.TemporaryDirectory(prefix='utility-content-') as td:
-   d=pathlib.Path(td);sources=[]
-   for name,src in UTILITIES_STUBS.items():
-    dst=d/name;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_text(src);sources.append(str(dst))
-   for rel in UTILITIES_FILES:sources.append(str(UTILITIES_BASE/rel))
-   sources.append(str(addon))
-   main=d/'check/UtilityContentProbe.java';main.parent.mkdir(parents=True,exist_ok=True);main.write_text(UTILITIES_MAIN);sources.append(str(main))
-   wrench=d/'check/WrenchServiceImplProbe.java';wrench.write_text(UTILITIES_WRENCH_CHECK);sources.append(str(wrench))
-   out=d/'classes';out.mkdir()
-   proc=subprocess.run(['javac','-encoding','UTF-8','-d',str(out),*sources],capture_output=True,text=True,timeout=100)
-   self.assertEqual(proc.returncode,0,proc.stdout+'\n'+proc.stderr)
-   run=subprocess.run(['java','-cp',str(out),'check.UtilityContentProbe'],capture_output=True,text=True,timeout=30)
-   self.assertEqual(run.returncode,0,run.stdout+'\n'+run.stderr)
-   self.assertIn('conformance OK',run.stdout)
+  from source_config import target_ids
+  from source_lookup import read_materialized_java
+  wrench_source='buildcraft/lib/misc/WrenchUtil.java'
+  # Exercise each distinct effective implementation, not just the shared file.
+  variants={}
+  for target in target_ids():
+   code=read_materialized_java(target,'src/main/java/'+wrench_source)
+   variants.setdefault(code,[]).append(target)
+  for code,targets in variants.items():
+   with self.subTest(targets=targets), tempfile.TemporaryDirectory(prefix='utility-content-') as td:
+    d=pathlib.Path(td);sources=[]
+    for name,src in UTILITIES_STUBS.items():
+     dst=d/name;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_text(src,encoding='utf-8');sources.append(str(dst))
+    for rel in UTILITIES_FILES:
+     if rel!=wrench_source:sources.append(str(UTILITIES_BASE/rel))
+    selected=d/wrench_source;selected.parent.mkdir(parents=True,exist_ok=True);selected.write_text(code,encoding='utf-8');sources.append(str(selected))
+    sources.append(str(addon))
+    main=d/'check/UtilityContentProbe.java';main.parent.mkdir(parents=True,exist_ok=True);main.write_text(UTILITIES_MAIN,encoding='utf-8');sources.append(str(main))
+    wrench=d/'check/WrenchServiceImplProbe.java';wrench.write_text(UTILITIES_WRENCH_CHECK,encoding='utf-8');sources.append(str(wrench))
+    out=d/'classes';out.mkdir()
+    proc=subprocess.run(['javac','-encoding','UTF-8','-d',str(out),*sources],capture_output=True,text=True,timeout=100)
+    self.assertEqual(proc.returncode,0,proc.stdout+'\n'+proc.stderr)
+    run=subprocess.run(['java','-cp',str(out),'check.UtilityContentProbe'],capture_output=True,text=True,timeout=30)
+    self.assertEqual(run.returncode,0,run.stdout+'\n'+run.stderr)
+    self.assertIn('conformance OK',run.stdout)
 
 if __name__ == "__main__":
     unittest.main()

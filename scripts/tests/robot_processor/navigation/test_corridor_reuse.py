@@ -110,6 +110,8 @@ class CorridorSuffixTests(unittest.TestCase):
                 test=root/'fixture/CorridorReuseFixture.java'
                 test.parent.mkdir(parents=True,exist_ok=True);test.write_text(SCENARIO);files.append(str(test))
                 output=root/'classes';output.mkdir()
+                from scripts.tests.test_miner_nearest_route_runtime import include_navigation_helpers
+                include_navigation_helpers(files, root, version)
                 proc=subprocess.run(['javac','--release','17','-d',str(output),*files],capture_output=True,text=True,timeout=50)
                 self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
                 proc=subprocess.run(['java','-cp',str(output),'fixture.CorridorReuseFixture'],capture_output=True,text=True,timeout=30)

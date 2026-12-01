@@ -1081,8 +1081,19 @@ def validate_network_hardening() -> None:
                 "NetworkSecurity.requireReadable(buffer, partLength",
                 "sender.containerMenu instanceof ContainerElectronicLibrary menu",
                 "menu.tile != this || !menu.stillValid(sender)",
-                "expandBuildCraftV1Limited",
-                "ownership in BuildCraft is attribution for automated")
+                "expandBuildCraftV1Limited")
+        # The library authenticates the actual transfer requester, not the tile owner.
+        # A known snapshot hash alone is not authorization to retrieve cached content.
+        require_compact(target, electronic_library,
+                "if (sender == null)",
+                "if (!(sender.containerMenu instanceof ContainerElectronicLibrary menu) "
+                "|| menu.tile != this || !menu.stillValid(sender))",
+                "if (!playerId.equals(selectedBy) || selected == null || !selected.equals(key)",
+                "if (cached != null && sameContentKey(cached.key, selected) "
+                "&& SnapshotFetchAccess.canFetch(requester, cached)) { finishUpload(cached, selectedHeader); }",
+                "sendNetworkUpdate(NET_UP, requester);",
+                "snapshot = SnapshotFileOperations.validatedCopy(snapshot);")
+        forbid(target, electronic_library, "sendNetworkGuiUpdate(NET_UP);")
         require(target, assembly_table,
                 "MAX_RECIPE_ID_LENGTH = 256",
                 "MAX_RECIPE_STATES = 4096",

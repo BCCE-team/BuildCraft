@@ -174,17 +174,20 @@ def pipe_endpoints_write(base, name, content):
 
 class PipeEndpointConformanceTest(unittest.TestCase):
     def test_sided_wiring(self):
-        native = list(ROOT.glob('source-*/**/buildcraft/transport/pipe/Pipe.java'))
-        self.assertEqual(6, len(native))
-        self.assertIn(ROOT / "source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/pipe/Pipe.java", native)
-        for file in native:
-            with self.subTest(path=str(file)):
-                code = file.read_text(encoding='utf-8')
+        from source_config import target_ids
+        from source_lookup import read_materialized_java
+
+        for target in target_ids():
+            with self.subTest(target=target):
+                def read(relative):
+                    return read_materialized_java(target, 'src/main/java/buildcraft/' + relative)
+
+                code = read('transport/pipe/Pipe.java')
                 self.assertIn('PipeEndpointRuntime.canConnect', code)
                 self.assertIn('PipeEndpointRuntime.attachmentDecision', code)
                 self.assertIn('PipeEndpointRuntime.attachmentPort', code)
-                # Verify the unloaded-neighbour guard in the connection path, not
-                # the OS-specific spelling of the file path or a variable name.
+                # Verify the unloaded-neighbour guard before the endpoint lookup
+                # in the selected connection path, not physical file counts.
                 self.assertIn('private void updateConnections()', code)
                 connections = code.split('private void updateConnections()', 1)[1].split(
                     '// API2 pipe runtime surface', 1)[0]
@@ -192,31 +195,19 @@ class PipeEndpointConformanceTest(unittest.TestCase):
                     r'if\s*\(\s*!\s*(?:level|holder\.getPipeWorld\(\))'
                     r'\.hasChunkAt\((?:nPos|adjacentPos)\)\s*\)\s*continue\s*;',
                     connections)
-                self.assertIsNotNone(guard, f'missing unloaded-chunk guard in {file}')
+                self.assertIsNotNone(guard, 'missing unloaded-chunk guard')
                 endpoint_lookup = connections.find('PipeEndpointRuntime.find(')
                 self.assertGreaterEqual(endpoint_lookup, 0)
                 self.assertLess(guard.start(), endpoint_lookup,
-                    f'endpoint queried before checking loaded chunk in {file}')
-        native = list(ROOT.glob('source-*/**/buildcraft/transport/tile/TilePipeHolder.java'))
-        self.assertEqual(5, len(native))
-        self.assertIn(ROOT / "source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/tile/TilePipeHolder.java", native)
-        for file in native:
-            with self.subTest(path=str(file)):
-                code = file.read_text(encoding='utf-8')
-                self.assertIn('ApiPortCapabilities.external', code)
-                self.assertIn('ApiPortCapabilities.attachment', code)
-        for file in ROOT.glob('source-*/**/buildcraft/transport/wire/WorldSavedDataWireSystems.java'):
-            self.assertIn('PipeEndpointRuntime.find', file.read_text(encoding='utf-8'))
-        adapter_paths = [
-            ROOT / ('source-platforms/'+loader+'/src/main/java/buildcraft/transport/api2/ApiPortCapabilities.java')
-            for loader in ('forge', 'neoforge')
-        ]
-        adapter_paths.append(ROOT / 'source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/api2/ApiPortCapabilities.java')
-        for file in adapter_paths:
-            data=file.read_text(encoding='utf-8')
-            for typename in ('ItemAdapter', 'FluidAdapter', 'EnergyAdapter', 'MjAdapter'):
-                self.assertIn(typename, data)
-            self.assertIn('OperationMode.SIMULATE', data)
+                    'endpoint queried before checking loaded chunk')
+                holder = read('transport/tile/TilePipeHolder.java')
+                self.assertIn('ApiPortCapabilities.external', holder)
+                self.assertIn('ApiPortCapabilities.attachment', holder)
+                self.assertIn('PipeEndpointRuntime.find', read('transport/wire/WorldSavedDataWireSystems.java'))
+                adapter = read('transport/api2/ApiPortCapabilities.java')
+                for typename in ('ItemAdapter', 'FluidAdapter', 'EnergyAdapter', 'MjAdapter'):
+                    self.assertIn(typename, adapter)
+                self.assertIn('OperationMode.SIMULATE', adapter)
 
     def test_addon_jar_uses_public_contracts(self):
         with tempfile.TemporaryDirectory(prefix='pipe-endpoints-') as td:

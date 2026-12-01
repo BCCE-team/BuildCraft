@@ -226,17 +226,14 @@ class FoundationConformanceTest(unittest.TestCase):
                 "buildcraft.lib.internal.api.v2.FoundationHostTest")
 
 
-    def test_all_seven_targets_select_registered_runtime(self) -> None:
+    def test_all_targets_select_registered_runtime(self) -> None:
         # Check the actual precedence of canonical, downport and native 26.X layers.
         import sys
         sys.path.insert(0, str(ROOT / "scripts"))
-        from source_layout import load_properties, resolve_effective_source, target_layout
+        from source_config import target_ids
+        from source_lookup import read_materialized_java
 
-        props = load_properties()
-        targets = (
-            "1.19.2-forge", "1.20.1-forge", "1.21.1-neoforge", "1.21.11-neoforge",
-            "26.1.2-neoforge", "26.2-neoforge", "26.3-neoforge",
-        )
+        targets = target_ids()
         paths = (
             "buildcraft/api/v2/reload/DefinitionReloadService.java",
             "buildcraft/lib/internal/api/v2/reload/DefinitionReloadServiceImpl.java",
@@ -246,12 +243,8 @@ class FoundationConformanceTest(unittest.TestCase):
         )
         for target in targets:
             with self.subTest(target=target):
-                layout = target_layout(target, props)
-                resolved = {}
-                for suffix in paths:
-                    selected = resolve_effective_source(layout, props, "src/main/java/" + suffix)
-                    self.assertIsNotNone(selected, f"{target} missing {suffix}")
-                    resolved[suffix] = selected.read_text(encoding="utf-8")
+                resolved = {suffix: read_materialized_java(target, "src/main/java/" + suffix)
+                            for suffix in paths}
                 runtime = resolved[paths[-1]]
                 self.assertIn("BuildCraftServices.DEFINITION_RELOAD, definitionReload", runtime)
                 self.assertIn("definitionReload.freeze()", runtime)
@@ -588,27 +581,26 @@ class WorldConformanceTest(unittest.TestCase):
             self.assertIn("API world contracts PASS",result)
 
     def test_target_source_hooks_and_no_loader_specific_api(self):
-        pipes=list(ROOT.glob("source-*/**/buildcraft/transport/pipe/Pipe.java"))
-        active=[p for p in pipes if "worldAccess()" in p.read_text(encoding="utf-8")]
-        self.assertEqual(6,len(active),[str(p) for p in active])
-        self.assertIn(ROOT / "source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/pipe/Pipe.java", active)
-        for p in active:
-            s=p.read_text(encoding="utf-8")
-            self.assertIn("apiRuntime.callbackEpoch()",s)
-            self.assertIn("BCPermissions.actor",s)
-            self.assertNotIn("@Override\n    /** A tick-scoped world facade",s, "Duplicate @Override on worldAccess: " + str(p))
-        self.assertIn("inCallback",(WORLD_SRC/"buildcraft/transport/api2/PipeComponentRuntime.java").read_text())
-        tiles=list(ROOT.glob("source-*/**/buildcraft/transport/tile/TilePipeHolder.java"))
-        updated=[p for p in tiles if "WorldEventKind.PIPE_PLACED" in p.read_text()]
-        self.assertEqual(5,len(updated),[str(p) for p in updated])
-        self.assertIn(ROOT / "source-family-platforms/26.X/fabric/src/main/java/buildcraft/transport/tile/TilePipeHolder.java", updated)
-        interaction=(WORLD_SRC/"buildcraft/lib/internal/api/v2/BlockInteractionServiceImpl.java").read_text()
-        self.assertIn("WorldEventKind.BLOCK_INTERACT",interaction)
-        from source_lookup import resolve_target_source
-        worldrules = [resolve_target_source(target, "src/main/java/buildcraft/lib/internal/api/v2/WorldRuleServiceImpl.java")
-                      for target in ("1.20.1-forge", "1.21.11-neoforge", "26.3-neoforge")]
-        self.assertTrue(all("WorldEventKind.BEFORE_BLOCK_PLACE" in path.read_text()
-                            for path in worldrules), [str(path) for path in worldrules])
+        from source_config import target_ids
+        from source_lookup import read_materialized_java
+
+        # Physical source counts change when targets share an owner. Check the
+        # actual selected Java for every target, including transformed downports.
+        for target in target_ids():
+            with self.subTest(target=target):
+                def read(relative):
+                    return read_materialized_java(target, "src/main/java/buildcraft/" + relative)
+
+                pipe = read("transport/pipe/Pipe.java")
+                self.assertIn("worldAccess()", pipe)
+                self.assertIn("apiRuntime.callbackEpoch()", pipe)
+                self.assertIn("BCPermissions.actor", pipe)
+                self.assertNotIn("@Override\n    /** A tick-scoped world facade", pipe,
+                                 "Duplicate @Override on worldAccess")
+                self.assertIn("inCallback", read("transport/api2/PipeComponentRuntime.java"))
+                self.assertIn("WorldEventKind.PIPE_PLACED", read("transport/tile/TilePipeHolder.java"))
+                self.assertIn("WorldEventKind.BLOCK_INTERACT", read("lib/internal/api/v2/BlockInteractionServiceImpl.java"))
+                self.assertIn("WorldEventKind.BEFORE_BLOCK_PLACE", read("lib/internal/api/v2/WorldRuleServiceImpl.java"))
         for source in list((WORLD_SRC/"buildcraft/api/v2/world").glob("*.java"))+list((WORLD_SRC/"buildcraft/api/v2/event").glob("*.java")):
             contents=source.read_text()
             self.assertNotIn("import net.minecraftforge",contents)

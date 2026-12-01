@@ -1,50 +1,42 @@
 """Contract checks and a real javac exercise of the client-only recipe sync snapshot."""
 from __future__ import annotations
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from source_config import target_ids
+from source_lookup import read_materialized_java
 
 
 class MachineRecipeSyncTest(unittest.TestCase):
     def test_all_target_network_and_disconnect(self):
-        proxies = [
-            "source-platforms/forge",
-            "source-downports/1.21.X/1.21.1/neoforge",
-            "source-family-platforms/1.21.X/neoforge",
-            "source-families/26.X",
-        ]
-        for folder in proxies:
-            with self.subTest(folder=folder):
-                text = (ROOT / folder / "src/main/java/buildcraft/lib/BCLibProxy.java").read_text()
-                self.assertIn("MessageMachineRecipes::toBytes", text)
-                self.assertIn("MessageMachineRecipes.HANDLER", text)
-        events = [
-            "version-src/1.19.2-forge", "version-src/1.20.1-forge",
-            "source-downports/1.21.X/1.21.1/neoforge",
-            "source-family-platforms/1.21.X/neoforge",
-            "source-downports/26.X/26.1.2/neoforge", "source-families/26.X",
-        ]
-        for folder in events:
-            with self.subTest(folder=folder):
-                text = (ROOT / folder / "src/main/java/buildcraft/lib/BCLibEventDist.java").read_text()
-                self.assertIn("MessageMachineRecipes.sendAll(playerMP)", text)
-                self.assertIn("ClientMachineRecipeCatalog.clear()", text)
-        for folder in [
-            "source-family-platforms/1.21.X/neoforge", "source-family-platforms/26.X/neoforge",
-            "source-downports/26.X/26.1.2/neoforge", "source-downports/26.X/26.2/neoforge",
-            "source-downports/1.21.X/1.21.1/neoforge", "version-src/1.19.2-forge",
-            "version-src/1.20.1-forge",
-        ]:
-            with self.subTest(folder=folder):
-                text = (ROOT / folder / "src/main/java/buildcraft/compat/jei/BuildCraftJeiPlugin.java").read_text()
-                self.assertIn("ClientMachineRecipeCatalog.visibleRecipes(DistillationRecipeDefinition.class)", text)
-                self.assertIn("ClientMachineRecipeCatalog.visibleRecipes(HeatExchangeRecipeDefinition.class)", text)
-                self.assertIn('ProgrammingRecipeAccess.options(true)', text)
-                self.assertIn('ClientMachineRecipeCatalog.visibleRecipes(StaticIntegrationRecipe.class)', text)
+        for target in target_ids():
+            with self.subTest(target=target):
+                def read(relative):
+                    return read_materialized_java(target, "src/main/java/buildcraft/" + relative)
+
+                proxy = read("lib/BCLibProxy.java")
+                self.assertIn("MessageMachineRecipes::toBytes", proxy)
+                self.assertIn("MessageMachineRecipes.HANDLER", proxy)
+
+                events = read("lib/BCLibEventDist.java")
+                player = "player" if target.endswith("-fabric") else "playerMP"
+                self.assertIn(f"MessageMachineRecipes.sendAll({player})", events)
+                self.assertIn("ClientMachineRecipeCatalog.clear()", events)
+
+                jei = read("compat/jei/BuildCraftJeiPlugin.java")
+                for token in (
+                    "ClientMachineRecipeCatalog.visibleRecipes(DistillationRecipeDefinition.class)",
+                    "ClientMachineRecipeCatalog.visibleRecipes(HeatExchangeRecipeDefinition.class)",
+                    "ProgrammingRecipeAccess.options(true)",
+                    "ClientMachineRecipeCatalog.visibleRecipes(StaticIntegrationRecipe.class)",
+                ):
+                    self.assertIn(token, jei)
 
     def test_no_duplicate_reload_publication(self):
         """Regression: accidental repeated insertion must not break compilation or flood clients."""

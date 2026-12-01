@@ -122,6 +122,8 @@ class NavigationRuntimeTests(unittest.TestCase):
                 path=folder/'fixture/NavigationHooksFixture.java';path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text(FIXTURE);sources.append(str(path))
                 classes=folder/'classes';classes.mkdir()
+                from scripts.tests.test_miner_nearest_route_runtime import include_navigation_helpers
+                include_navigation_helpers(sources, folder, version)
                 compile=subprocess.run(['javac','--release','17','-d',str(classes),*sources],
                             capture_output=True,text=True,timeout=55)
                 self.assertEqual(compile.returncode,0,compile.stdout+compile.stderr)

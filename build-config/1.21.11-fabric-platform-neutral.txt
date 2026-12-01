@@ -113,7 +113,6 @@ source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/misc/JsonUtil
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/misc/RenderUtil.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/misc/StackUtil.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/misc/StringUtilBC.java
-source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/misc/WrenchUtil.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/net/cache/NetworkedFluidStackCache.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/net/cache/NetworkedObjectCache.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/platform/chunk/BCChunkTickets.java

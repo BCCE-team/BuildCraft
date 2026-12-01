@@ -598,6 +598,28 @@ class ModpackCoverageContractTest(unittest.TestCase):
                 with self.assertRaisesRegex(runner["LocalCIError"], "workflow step missing/out of order"):
                     runner["workflow_alignment_check"]()
 
+    def test_local_ci_rejects_mismatched_and_missing_test_modules(self):
+        runner = runpy.run_path(str(ROOT / "scripts/run-ci-local.py"))
+        check = runner["workflow_alignment_check"]
+        original = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        existing = "test_legacy_forge_compiler_compat.py"
+        missing = "test_missing_ci_module_for_probe.py"
+        self.assertIn(existing, original)
+        self.assertFalse((ROOT / "scripts/tests" / missing).exists())
+        with tempfile.TemporaryDirectory() as directory:
+            altered = Path(directory) / "ci.yml"
+            altered.write_text(original.replace(existing, missing, 1), encoding="utf-8")
+            with mock.patch.dict(check.__globals__, {"WORKFLOW": altered}):
+                with self.assertRaisesRegex(runner["LocalCIError"], "unittest command differs"):
+                    check()
+                # Even if both runners have the same stale path, fail before running tests.
+                steps = tuple((name, tuple(missing if part == existing else part for part in command))
+                              for name, command in runner["VALIDATE_STEPS"])
+                self.assertNotEqual(steps, runner["VALIDATE_STEPS"])
+                with mock.patch.dict(check.__globals__, {"VALIDATE_STEPS": steps}):
+                    with self.assertRaisesRegex(runner["LocalCIError"], "No discoverable test modules"):
+                        check()
+
     def test_required_optional_mod_dependencies_are_pinned(self):
         lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text())
         self.assertEqual(lock["targets"]["1.21.1-neoforge"]["mods"]["forestry"], "RqiWPEU4")

@@ -427,14 +427,11 @@ def main() -> int:
         require("public boolean causeFallDamage(float distance" not in robot,
                 "Dead pre-1.21.11 fall callback survived materialization")
 
-        # Builder-board/AI save compatibility accepts the supported legacy BlockPos layouts.
+        # Robot save compatibility delegates to the shared decoder; world_state.py
+        # guards its format support and test_legacy_block_pos_nbt.py exercises it.
         robotics_nbt = src(new, "robotics/RoboticsNbtUtil.java")
-        require("tryReadBlockPos(parent.get(key)).orElse(BlockPos.ZERO)" in robotics_nbt,
-                "Robot legacy BlockPos decoder was collapsed to the modern-only representation")
-        for coords in ('"X", "Y", "Z"', '"x", "y", "z"', '"i", "j", "k"'):
-            require(coords in robotics_nbt, f"Robot legacy BlockPos decoder lost coordinate form {coords}")
-        require('compound.contains("pos")' in robotics_nbt and "IntArrayTag" in robotics_nbt,
-                "Robot legacy BlockPos decoder lost nested/int-array compatibility")
+        require("LegacyBlockPosNbt.tryReadBlockPos(parent.get(key)).orElse(BlockPos.ZERO)" in robotics_nbt,
+                "Robot positions no longer delegate to the shared legacy BlockPos decoder")
 
         # Shift+M controls fullscreen in the legacy Zone Planner, not in the modern
         # map editor. Validate the actual key handler and the scoped input bridge.

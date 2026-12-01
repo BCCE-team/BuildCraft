@@ -128,8 +128,8 @@ public class MixedItemRouteRuntime {
 '''
 
 class TwoSidedLogisticsRouteTests(unittest.TestCase):
-    def compile_and_run(self, sources, classname, folder):
-        return LogisticsSchedulerTests().compile_and_run(sources, classname, folder)
+    def compile_and_run(self, sources, classname, folder, *, target=None):
+        return LogisticsSchedulerTests().compile_and_run(sources, classname, folder, target=target)
 
     def test_receiver_generation_and_lifecycle(self):
         with tempfile.TemporaryDirectory(prefix='bc-route-lease-') as tmp:
@@ -152,7 +152,7 @@ class TwoSidedLogisticsRouteTests(unittest.TestCase):
                 sources[str(relative)]=preprocess_text(source.read_text(),minecraft='1.19.2',
                     family='old',platform='forge',source=str(source))
             sources['fixture/MixedItemRouteRuntime.java']=MIXED_ITEM_TEST
-            self.compile_and_run(sources,'fixture.MixedItemRouteRuntime',Path(tmp))
+            self.compile_and_run(sources,'fixture.MixedItemRouteRuntime',Path(tmp), target='1.19.2-forge')
 
     def test_two_sided_preflight_and_loaded_cargo_recovery(self):
         for version,family,platform in [('1.19.2','old','forge'),
@@ -165,6 +165,6 @@ class TwoSidedLogisticsRouteTests(unittest.TestCase):
                     sources[str(relative)]=preprocess_text(source.read_text(),minecraft=version,
                         family=family,platform=platform,source=str(source))
                 sources['fixture/TwoSidedLogisticsRuntime.java']=LOADED_ROUTE_TEST
-                self.compile_and_run(sources,'fixture.TwoSidedLogisticsRuntime',Path(tmp))
+                self.compile_and_run(sources,'fixture.TwoSidedLogisticsRuntime',Path(tmp), target=version+'-'+platform)
 
 if __name__=='__main__': unittest.main()
