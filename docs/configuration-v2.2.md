@@ -16,6 +16,10 @@ The module schemas are registered by BCCE's shared ConfigBinding rather than For
 
 The server authorizes both read and write requests (operator permission level 2 or the integrated-server owner), validates types/ranges and uses revisions to reject stale edits. Each scope is written atomically; a mixed client/server edit is not a distributed atomic transaction. Most existing client values apply on game restart; screen modes and display units are live (screen mode applies on the next opening). World and current balance values apply on world/server restart. This avoids changing cached limits in the middle of a running world. Existing world data is not automatically transformed if a capacity is reduced.
 
+### Fragile fluid shard drops
+
+`buildcraftcore:general/enableFragileFluidShards` is a World/Server setting under Gameplay Rules > Fluids (default `true`). Set it to `false` and reopen the world or restart the server to disable newly generated fragile fluid shard drops. Fluid that would have been recovered in shards when breaking a machine or pipe is discarded. Existing shards, their stack limit and fluid capacity, and builder reservation tokens are unchanged. Incompatible oil input is retained instead of ejected as shards while this setting is disabled. Other addon fluid-drop providers remain available.
+
 ## Addon API
 
 The production runtime advertises `BuildCraftFeatures.CONFIGURATION` at level 1 only when the configuration service is available. Discover it after registration when it is optional; do not retain an early negative feature snapshot. See [runtime contracts](api-v2-runtime-contracts.md) for threading and lifecycle rules.

@@ -40,6 +40,11 @@ public class TransactorEntityItem implements IItemExtractable {
         if (current.isEmpty() || current.getCount() < min) {
             return StackUtil.EMPTY;
         }
+        // A ground pile is not an inventory-valid stack. Export one shard at a time.
+        if (buildcraft.lib.misc.GroundShardDrops.isShard(current)) {
+            max = Math.min(max, 1);
+            if (max < min) return StackUtil.EMPTY;
+        }
         if (filter.matches(current)) {
             current = current.copy();
             ItemStack extracted = current.split(max);

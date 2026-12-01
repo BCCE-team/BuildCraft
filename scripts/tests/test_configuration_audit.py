@@ -20,7 +20,7 @@ SCHEMAS = {
         display.zonePlannerMode display.electronicLibraryMode display.useLongLocalizedName display.timeGap
         display.itemRenderRotation display.numberFormat display.temperatureUnit
         display.pipes.fluidAnimation display.pipes.itemDisplay display.pipes.contentRenderDistance display.pipes.maxRenderedItems
-        display.updates.automaticCheck display.updates.notifications general.chunkLoading general.chunkLoadLevel general.itemLifespan
+        display.updates.automaticCheck display.updates.notifications general.chunkLoading general.chunkLoadLevel general.itemLifespan general.enableFragileFluidShards
         general.useWrenchTag general.updateFactor general.maxGuideSearchResults power.mjPerFe power.powerMode
         debug.loggingProfile debug.verboseRobotLogging''',
     'energy/BCEnergyConfig': '''oilIndustry.mode engines.stirlingExplosion engines.engineExplosionBlockDamage worldgen.oil.enable worldgen.oil.generationProfile worldgen.oil.customGenerationRate
@@ -119,6 +119,16 @@ class ConfigurationAuditTest(unittest.TestCase):
                 self.assertEqual(quarry.count('QuarryRateLimit.progress('), 2)
                 if target.endswith('-fabric'):
                     self.assertIn('entityitem.age = 6000 - Math.max(1, Math.min(12000, forcedLifespan))', read('lib/misc/BlockUtil'))
+
+    def test_fragile_fluid_shard_toggle(self):
+        core = (JAVA / 'core/BCCoreConfig.java').read_text(encoding='utf-8')
+        self.assertIn('public static boolean enableFragileFluidShards = true;', core)
+        self.assertIn('.worldRestart().define("enableFragileFluidShards", true)', core)
+        self.assertIn('enableFragileFluidShards = propEnableFragileFluidShards.get();', core)
+        for target in TARGETS:
+            with self.subTest(target=target):
+                code = read_materialized_java(target, 'src/main/java/buildcraft/core/item/ItemFragileFluidContainer.java')
+                self.assertRegex(code, r'public void addFluidDrops\([^\n]*\{\s*if \(!BCCoreConfig\.enableFragileFluidShards \|\| fluid == null')
 
     def test_registry_and_rate_limits(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "mixins": ["buildcraft.shard-drops.mixins.json"],
   "id": "buildcraft-fabric-gametest",
   "version": "1.0.0",
   "name": "BuildCraft Fabric 1.21.11 GameTests",

@@ -104,7 +104,7 @@ public final class BlockUtil {
         NonNullList<ItemStack> items = NonNullList.create();
 
         if (breakBlock(world, pos, items, ownerPos, owner)) {
-            for (ItemStack item : items) {
+            for (ItemStack item : GroundShardDrops.pack(items, false)) {
                 dropItem(world, pos, forcedLifespan, item);
             }
             return true;

@@ -34,6 +34,8 @@ public class BCCoreConfig {
 
     public static boolean hidePower;
     public static boolean hideFluid;
+    /** Whether fluid recovery may create new fragile fluid shard drops. */
+    public static boolean enableFragileFluidShards = true;
     public static boolean pumpsConsumeWater;
     public static int markerMaxDistance;
     public static int pumpMaxDistance;
@@ -50,6 +52,7 @@ public class BCCoreConfig {
     private static BooleanValue propUseHighContrastColouredLabels;
     private static BooleanValue propHidePower;
     private static BooleanValue propHideFluid;
+    private static BooleanValue propEnableFragileFluidShards;
     private static BooleanValue propGuideBookEnableDetail;
     private static EnumValue<DisplayUnits.FluidUnit> propFluidVolumeUnit;
     private static BooleanValue propUseLongLocalizedName;
@@ -134,6 +137,11 @@ public class BCCoreConfig {
         ConfigBinding.legacyClientValue("buildcraftcore:display/updates/automaticCheck", Boolean.toString(UpdatePreferences.legacyEnabled()));
 
         builder.push("general");
+        propEnableFragileFluidShards = builder.comment(
+            "Allow fluid recovery to create fragile fluid shard drops.",
+            "When disabled, breaking fluid-containing machines and pipes discards fluid that would otherwise become shards. Existing shards remain usable. Incompatible oil input is retained rather than ejected as shards."
+        ).worldRestart().define("enableFragileFluidShards", true);
+
         propChunkLoadType = builder.comment(
             "Controls whether BuildCraft machines may keep chunks loaded.",
             "AUTO enables chunk loading in singleplayer/LAN and disables it on dedicated servers."
@@ -226,6 +234,7 @@ public class BCCoreConfig {
         updateDisplayUnits();
         BCLibConfig.useLongLocalizedName = propUseLongLocalizedName.get();
         BCLibConfig.itemLifespan = propItemLifespan.get();
+        enableFragileFluidShards = propEnableFragileFluidShards.get();
         pumpsConsumeWater = BalanceConfig.machineInt("buildcraftfactory:pump", "consume_water_sources", 0) != 0;
         BCLibConfig.useWrenchTag = propUseWrenchTag.get();
         markerMaxDistance = BalanceConfig.machineInt("markers", "max_distance_blocks", 64);

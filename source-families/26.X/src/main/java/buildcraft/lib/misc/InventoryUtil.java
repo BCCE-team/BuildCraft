@@ -48,7 +48,7 @@ public class InventoryUtil {
     }
 
     public static void dropAll(Level world, BlockPos pos, NonNullList<ItemStack> toDrop) {
-        for (ItemStack stack : toDrop) {
+        for (ItemStack stack : GroundShardDrops.pack(toDrop, true)) {
             if (stack == null) {
                 throw new NullPointerException("Null stack!");
             }
@@ -57,6 +57,7 @@ public class InventoryUtil {
     }
 
     public static void drop(Level world, BlockPos pos, @Nonnull ItemStack stack) {
+        if (GroundShardDrops.spawnPacked(world, pos, stack)) return;
         Containers.dropItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
     }
 

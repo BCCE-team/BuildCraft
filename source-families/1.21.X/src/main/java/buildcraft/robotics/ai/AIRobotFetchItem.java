@@ -306,7 +306,8 @@ public class AIRobotFetchItem extends AIRobot {
 
     private ItemStack insert(ItemStack stack, boolean doInsert) {
         if (robot instanceof EntityRobot entityRobot) {
-            return entityRobot.insertIntoInventory(stack, doInsert);
+            return buildcraft.lib.misc.GroundShardDrops.insertOne(stack,
+                one -> entityRobot.insertIntoInventory(one, doInsert));
         }
         return stack;
     }

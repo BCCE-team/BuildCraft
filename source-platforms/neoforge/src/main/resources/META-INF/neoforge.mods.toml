@@ -8,6 +8,9 @@ showAsResourcePack=false
 [[mixins]]
     config="buildcraft.robot-fishing.mixins.json"
 
+[[mixins]]
+    config="buildcraft.shard-drops.mixins.json"
+
 //? if >=1.21.11 {
 [[mixins]]
     config="buildcraft.jade.mixins.json"

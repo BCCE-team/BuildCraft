@@ -1,5 +1,7 @@
 package buildcraft.core.item;
 
+import buildcraft.core.BCCoreConfig;
+
 import java.util.List;
 
 import javax.annotation.Nonnull;
@@ -98,7 +100,7 @@ public class ItemFragileFluidContainer extends Item implements FluidDropProvider
 	}
 
     public void addFluidDrops(NonNullList<ItemStack> toDrop, FluidStack fluid) {
-        if (fluid == null) {
+        if (!BCCoreConfig.enableFragileFluidShards || fluid == null) {
             return;
         }
         int amount = fluid.getAmount();

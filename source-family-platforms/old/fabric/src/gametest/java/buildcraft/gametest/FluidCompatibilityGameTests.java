@@ -110,15 +110,19 @@ public final class FluidCompatibilityGameTests {
             require(helper, input.getFluidInTank(0).isEmpty(), "obsolete input still blocks the distiller");
             int recovered = 0;
             int shards = 0;
+            int shardEntities = 0;
             for (ItemEntity entity : helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(absolute).inflate(1.0))) {
                 if (!entity.getItem().is(BCCoreItems.FRAGILE_FLUID_SHARD.get())) continue;
                 FluidStack contents = ItemFragileFluidContainer.getFluid(entity.getItem());
                 require(helper, contents.getFluid() == obsolete.getFluid(), "ejection changed the fluid type");
-                recovered += contents.getAmount();
-                shards++;
+                int count = entity.getItem().getCount();
+                require(helper, entity.getItem().getMaxStackSize() == 1, "shard inventory limit changed");
+                recovered += contents.getAmount() * count;
+                shards += count;
+                shardEntities++;
                 entity.discard();
             }
-            require(helper, recovered == 1251 && shards == 3, "ejection lost or duplicated fluid");
+            require(helper, recovered == 1251 && shards == 3 && shardEntities == 2, "ejection lost or duplicated fluid");
             for (var oil : BCEnergyFluids.crudeOil) {
                 FluidStack stack = new FluidStack(oil, 1000);
                 require(helper, input.fill(stack, FluidAction.SIMULATE) == 1000, "legacy oil temperature rejected");
@@ -138,7 +142,50 @@ public final class FluidCompatibilityGameTests {
         } finally {
             OilIndustry.setServerMode(previous);
         }
+        verifyTankGroundShardDrops(helper, pos);
         helper.succeed();
+    }
+
+    /** Test both world-drop paths with the actual tank, not just the list-packing helper. */
+    private static void verifyTankGroundShardDrops(GameTestHelper helper, BlockPos pos) {
+        TileTank tank = placeTank(helper, pos);
+        BlockPos absolute = helper.absolutePos(pos);
+        var level = helper.getLevel();
+        tank.tank.setFluid(new FluidStack(Fluids.WATER, 16_000));
+        var contents = net.minecraft.core.NonNullList.<ItemStack>create();
+        tank.addDrops(contents, 0);
+        require(helper, contents.stream().filter(s -> s.is(BCCoreItems.FRAGILE_FLUID_SHARD.get()))
+            .allMatch(s -> s.getCount() == 1), "inventory-only drop API returned illegal stacks");
+        // The creative-break path uses Containers directly.
+        net.minecraft.world.Containers.dropContents(level, absolute, contents);
+        verifySingleTankShardPile(helper, absolute, "creative/container drop");
+        // The survival player-break path uses Block.dropResources (the Forge overload on 1.20.1).
+        tank.tank.setFluid(new FluidStack(Fluids.WATER, 16_000));
+        net.minecraft.world.level.block.Block.dropResources(level.getBlockState(absolute), level,
+            absolute, tank, null, ItemStack.EMPTY);
+        verifySingleTankShardPile(helper, absolute, "survival/block drop");
+        tank.tank.setFluid(FluidStack.EMPTY);
+    }
+
+    private static void verifySingleTankShardPile(GameTestHelper helper, BlockPos absolute, String path) {
+        var entities = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(absolute).inflate(1.0));
+        int piles = 0;
+        int count = 0;
+        int recovered = 0;
+        for (ItemEntity entity : entities) {
+            ItemStack stack = entity.getItem();
+            if (!stack.is(BCCoreItems.FRAGILE_FLUID_SHARD.get())) continue;
+            FluidStack fluid = ItemFragileFluidContainer.getFluid(stack);
+            require(helper, fluid.getFluid() == Fluids.WATER && fluid.getAmount() == 500,
+                path + ": fluid variant or shard capacity changed");
+            require(helper, stack.getMaxStackSize() == 1, path + ": inventory stack limit changed");
+            piles++;
+            count += stack.getCount();
+            recovered += fluid.getAmount() * stack.getCount();
+            entity.discard();
+        }
+        require(helper, piles == 1 && count == 32 && recovered == 16_000,
+            path + ": expected one entity containing 32 shards/16000 mB; got " + piles + "/" + count + "/" + recovered);
     }
 
     public static void fluidItemServiceResolvesStandardContainersAndRejectsNonFluidItems(GameTestHelper helper) {
