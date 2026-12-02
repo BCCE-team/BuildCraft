@@ -2,15 +2,16 @@ package buildcraft.lib.balance;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import buildcraft.api.v2.config.ConfigDefinition;
 import buildcraft.api.v2.config.ConfigDefinition.*;
 import buildcraft.lib.internal.config.ConfigurationRegistry;
 import buildcraft.lib.platform.config.ConfigBinding;
 import java.nio.file.Path;
 
-/**
- * Existing INI files are migration inputs. The BCCE registry owns effective balance values.
- */
+/** Machine/robot balance uses the ordinary registry for editing and effective values,
+ * with the separate INI files as its only persistent storage. */
 public final class BalanceConfig {
     private static volatile boolean attempted;
 
@@ -21,21 +22,22 @@ public final class BalanceConfig {
         synchronized (BalanceConfig.class) {
             if (attempted) return;
             BalanceIni ini = new BalanceIni(Path.of("config"));
-            if (!java.nio.file.Files.exists(Path.of("config", "buildcraft-machines.ini")) && !java.nio.file.Files.exists(Path.of("config", "buildcraft-robots.ini"))) ini = null;
             try {
-                if (ini != null) {
-                    ini.load();
-                    for (String warning : ini.warnings()) System.err.println("[BCCE/Balance] WARN " + warning);
-                    System.out.println("[BCCE/Balance] Machine INI: "
-                        + (ini.useConfig(BalanceIni.FileKind.MACHINES) ? "enabled" : "built-in")
-                        + "; robot INI: "
-                        + (ini.useConfig(BalanceIni.FileKind.ROBOTS) ? "enabled" : "built-in"));
-                }
+                ini.load();
+                report(ini);
+                ConfigurationRegistry.INSTANCE.installBalanceStorage(new ConfigurationRegistry.BalanceStorage() {
+                    @Override public Map<String, String> editorValues() { return ini.editorValues(); }
+                    @Override public Optional<Map<String, String>> migrateWorld(Path legacyProperties) throws IOException {
+                        if (!ini.migrateDedicatedWorld(legacyProperties)) return Optional.empty();
+                        report(ini);
+                        return Optional.of(ini.editorValues());
+                    }
+                    @Override public Map<Path, String> stageEditorChanges(Map<String, String> changes) throws IOException {
+                        return ini.stageEditorChanges(changes);
+                    }
+                });
             } catch (IOException e) {
-                // Never apply a partially parsed configuration.
-                System.err.println("[BCCE/Balance] ERROR " + e.getMessage()
-                    + ". Using built-in BCCE balance values; INI files were not overwritten.");
-                ini = null;
+                throw new IllegalStateException("Unable to load BuildCraft balance INI files; repair the configuration before starting", e);
             }
             for (BalanceIni.Parameter p : BalanceIni.runtimeParameters()) {
                 String id = id(p.section(), p.key());
@@ -45,19 +47,18 @@ public final class BalanceConfig {
                 String label = label(p);
                 String description = description(p);
                 String key = "config.buildcraft.balance." + p.section().replace(':', '.') + "." + p.key();
-                String migrated = null;
-                if (ini != null && ini.useConfig(p.file())) {
-                    double oldValue = ini.decimal(p.file(), p.section(), p.key(), Double.parseDouble(p.defaultValue()));
-                    migrated = p.integral() ? Long.toString((long) oldValue) : Double.toString(oldValue);
-                }
                 ConfigurationRegistry.INSTANCE.register(new ConfigDefinition(id, Section.BALANCE, category, Scope.SERVER,
                     p.integral() ? Kind.INTEGER : Kind.DECIMAL, p.defaultValue(), p.minimum(), p.maximum(), List.of(),
                     key + ".name", key + ".description", key + ".tooltip", label, description,
                     tooltip(p),
-                    ApplyPolicy.WORLD_RESTART), migrated);
+                    ApplyPolicy.WORLD_RESTART), null);
             }
             attempted = true;
         }
+    }
+
+    private static void report(BalanceIni ini) {
+        for (String warning : ini.warnings()) System.err.println("[BCCE/Balance] WARN " + warning);
     }
 
     private static String id(String section, String key) {

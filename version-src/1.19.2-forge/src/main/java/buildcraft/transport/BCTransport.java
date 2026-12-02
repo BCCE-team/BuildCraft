@@ -39,6 +39,7 @@ public class BCTransport {
     public static final CreativeTabBC tabPlugs = (CreativeTabBC) CreativeTabManager.createTab("buildcraft.plugs").setRecipeFolderName("plugs");
 
     public BCTransport() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::init);
         modEventBus.addListener(this::gatherData);//DataGenerator

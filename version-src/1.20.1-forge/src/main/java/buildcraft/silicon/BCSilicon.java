@@ -62,6 +62,7 @@ public class BCSilicon {
             .build());
 
     public BCSilicon() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(BCSilicon::commonSetup);
         modEventBus.addListener(BCSilicon::postInit);

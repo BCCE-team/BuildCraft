@@ -78,7 +78,7 @@ Documentation: [BCCE API Documentation](https://bcce-team.github.io/BuildCraft/)
 
 ## Configuration and datapacks
 
-All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative. See [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
+All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative. Built-in machine and robot balance is stored separately in `config/buildcraft/bcce-machine-balance.ini` and `config/buildcraft/bcce-robotics-balance.ini`, and remains editable through the Balance tab, with no opt-in switches. See [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
 
 ## Multi-version build and source architecture
 

@@ -69,7 +69,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Verify independent API2 addon JAR conformance", _unittest_command("test_external_addon_conformance.py")),
     ("Verify independent API extension contracts", _unittest_command("test_api_*.py")),
     ("Verify configuration contracts and runtime", _unittest_command("test_configuration_*.py")),
-    ("Test balance INI and independent use_config modes", _unittest_command("test_balance_integration.py")),
+    ("Test INI-backed balance editor and lifecycle", _unittest_command("test_balance_integration.py")),
     ("Test cross-target live GameTest trace collector", _unittest_command("test_system_trace_parity.py")),
     ("Test modpack join and datapack-reload integration harness", _unittest_command("test_modpack_world_join.py")),
     ("Test machine recipe syncing", _unittest_command("test_machine_recipe_sync.py")),

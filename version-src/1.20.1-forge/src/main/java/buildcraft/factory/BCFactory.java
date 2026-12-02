@@ -27,6 +27,7 @@ public class BCFactory {
     public static final String MODID = "buildcraftfactory";
 
     public BCFactory() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::gatherData);
 

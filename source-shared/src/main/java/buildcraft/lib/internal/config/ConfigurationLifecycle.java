@@ -16,8 +16,10 @@ public final class ConfigurationLifecycle {
         try {
             BalanceConfig.initialize();
             ConfigurationRegistry.INSTANCE.persistDefaults();
-            if (next.isDedicatedServer()) ConfigurationRegistry.INSTANCE.openWorld(next.getWorldPath(LevelResource.ROOT));
-            else ConfigurationRegistry.INSTANCE.openLocalWorld();
+            if (next.isDedicatedServer()) {
+                var root = next.getWorldPath(LevelResource.ROOT);
+                ConfigurationRegistry.INSTANCE.openWorld(root);
+            } else ConfigurationRegistry.INSTANCE.openLocalWorld();
             server = next;
             buildcraft.energy.OilIndustry.setServerRunning(true);
             refresh();

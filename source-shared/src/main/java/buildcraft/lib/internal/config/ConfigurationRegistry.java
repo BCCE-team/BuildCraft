@@ -7,13 +7,13 @@ import buildcraft.api.v2.config.ConfigurationService;
 import buildcraft.api.v2.config.DisplayUnits;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** BCCE-owned storage. Validation and optimistic concurrency precede the single atomic file replacement. */
+/** BCCE-owned storage. Validation and optimistic concurrency precede file replacement. */
 public final class ConfigurationRegistry implements ConfigurationService {
     public static final ConfigurationRegistry INSTANCE = new ConfigurationRegistry(Path.of("config", "buildcraft"));
     private final Path directory;
@@ -30,6 +30,54 @@ public final class ConfigurationRegistry implements ConfigurationService {
     private boolean localWorld;
     private boolean schemaFrozen;
     private boolean serverRestartInitialized;
+    private BalanceStorage balanceStorage;
+
+    /** Internal persistence adapter: balance participates in the ordinary editor and lifecycle,
+     * but its built-in machine/robot values are installation-wide and never written to Properties. */
+    public interface BalanceStorage {
+        Map<String, String> editorValues();
+        Optional<Map<String, String>> migrateWorld(Path legacyProperties) throws IOException;
+        Map<Path, String> stageEditorChanges(Map<String, String> changes) throws IOException;
+    }
+
+    private static boolean isBalanceKey(String id) {
+        return id.startsWith("buildcraft:balance/machine/") || id.startsWith("buildcraft:balance/robot/");
+    }
+
+    private Map<String, String> propertiesValues(Scope scope, Map<String, String> source) {
+        if (scope != Scope.SERVER || balanceStorage == null) return source;
+        Map<String, String> result = new LinkedHashMap<>(source);
+        result.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
+        return result;
+    }
+
+    /** Install once after INI migration and before registering the balance definitions. */
+    public synchronized void installBalanceStorage(BalanceStorage storage) throws IOException {
+        checkRegistrationOpen();
+        checkReadable(Scope.SERVER);
+        if (balanceStorage != null) throw new IllegalStateException("Balance storage already installed");
+        Objects.requireNonNull(storage);
+        Map<String, String> values = storage.editorValues();
+        if (values.keySet().stream().anyMatch(id -> !isBalanceKey(id))) throw new IllegalArgumentException("Not a built-in balance key");
+        // Read the file itself so cleanup does not write settings registered only in memory.
+        Path target = globalFile(Scope.SERVER);
+        Map<String, String> old = read(target);
+        if (old.keySet().removeIf(ConfigurationRegistry::isBalanceKey)) {
+            backupLegacyBalance(target);
+            write(target, old);
+        }
+        balanceStorage = storage;
+        Map<String, String> server = saved.get(Scope.SERVER);
+        server.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
+        server.putAll(values);
+        bump(Scope.SERVER);
+    }
+
+    private static void backupLegacyBalance(Path target) throws IOException {
+        Path backup = Files.createTempFile(target.toAbsolutePath().getParent(), target.getFileName() + ".before-balance-", ".bak");
+        Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+    }
+
 
     public ConfigurationRegistry(Path directory) {
         this.directory = directory;
@@ -180,7 +228,7 @@ public final class ConfigurationRegistry implements ConfigurationService {
     /** Call after registration; old files are never modified. */
     public synchronized void persistDefaults() throws IOException {
         for (Scope scope : Scope.values()) checkReadable(scope);
-        for (Scope scope : Scope.values()) write(file(scope), saved.get(scope));
+        for (Scope scope : Scope.values()) write(file(scope), propertiesValues(scope, saved.get(scope)));
     }
 
     /** The first load of a save inherits the installation's migrated defaults. */
@@ -188,17 +236,29 @@ public final class ConfigurationRegistry implements ConfigurationService {
         if (worldFile != null) throw new IllegalStateException("A configuration world is already open");
         checkReadable(Scope.SERVER);
         Path nextFile = root.resolve("buildcraft").resolve("configuration.properties");
+        Map<String, String> world = read(nextFile);
+        boolean legacyBalance = false;
+        // Migrate old world values before removing them; existing INIs always win.
+        if (balanceStorage != null) {
+            var migrated = balanceStorage.migrateWorld(nextFile);
+            if (migrated.isPresent()) saved.get(Scope.SERVER).putAll(migrated.get());
+            legacyBalance = world.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
+        }
         Map<String, String> defaults = new LinkedHashMap<>(saved.get(Scope.SERVER));
         Map<String, String> next = new LinkedHashMap<>(defaults);
-        Map<String, String> world = read(nextFile);
         // Migrate the world in its own version before overlaying it on current defaults.
         for (ConfigSchema schema : schemas.get(Scope.SERVER).values()) migrate(world, schema);
         preserveAbsentSchemas(next, world);
         next.putAll(world);
+        if (balanceStorage != null) {
+            next.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
+            defaults.forEach((id, value) -> { if (isBalanceKey(id)) next.put(id, value); });
+        }
         for (ConfigDefinition def : definitions.values()) {
             if (def.scope() == Scope.SERVER) next.put(def.id(), loadValue(def, next.getOrDefault(def.id(), def.defaultValue())));
         }
-        write(nextFile, next);
+        if (legacyBalance) backupLegacyBalance(nextFile);
+        write(nextFile, propertiesValues(Scope.SERVER, next));
         serverDefaults = defaults; worldFile = nextFile; saved.put(Scope.SERVER, next);
         // On a dedicated process the first authoritative world file supplies the
         // initial RESTART values. Later world/session changes cannot activate them.
@@ -219,7 +279,13 @@ public final class ConfigurationRegistry implements ConfigurationService {
 
     public synchronized void closeWorld() {
         if (worldFile == null) return;
-        if (!localWorld) saved.put(Scope.SERVER, serverDefaults);
+        if (!localWorld) {
+            // Dedicated-world changes to balance are global, not world overrides.
+            if (balanceStorage != null) saved.get(Scope.SERVER).forEach((id, value) -> {
+                if (isBalanceKey(id)) serverDefaults.put(id, value);
+            });
+            saved.put(Scope.SERVER, serverDefaults);
+        }
         applyScope(Scope.SERVER, saved.get(Scope.SERVER), false);
         worldFile = null; serverDefaults = null; localWorld = false; bump(Scope.SERVER);
     }
@@ -273,7 +339,16 @@ public final class ConfigurationRegistry implements ConfigurationService {
             next.put(def.id(), def.validate(entry.getValue()));
         }
         if (changes.isEmpty()) return snapshot(scope);
-        write(file(scope), next);
+        Map<Path, String> staged = new LinkedHashMap<>();
+        Map<String, String> balanceChanges = new LinkedHashMap<>();
+        boolean writeProperties = false;
+        for (String id : changes.keySet()) {
+            if (scope == Scope.SERVER && balanceStorage != null && isBalanceKey(id)) balanceChanges.put(id, next.get(id));
+            else writeProperties = true;
+        }
+        if (!balanceChanges.isEmpty()) staged.putAll(balanceStorage.stageEditorChanges(balanceChanges));
+        if (writeProperties) staged.put(file(scope), propertiesText(propertiesValues(scope, next)));
+        replaceFiles(staged);
         saved.put(scope, next);
         for (String id : changes.keySet()) if (definitions.get(id).applyPolicy() == ConfigDefinition.ApplyPolicy.LIVE)
             active.put(id, next.get(id));
@@ -294,12 +369,43 @@ public final class ConfigurationRegistry implements ConfigurationService {
         for (String key : p.stringPropertyNames()) values.put(key, p.getProperty(key));
         return values;
     }
+    private static String propertiesText(Map<String, String> values) throws IOException {
+        Properties p = new Properties(); p.putAll(values);
+        StringWriter writer = new StringWriter();
+        p.store(writer, "BuildCraft Community Edition configuration");
+        return writer.toString();
+    }
     private static void write(Path path, Map<String, String> values) throws IOException {
+        writeText(path, propertiesText(values));
+    }
+    /** Stage and validate all files before writing. Roll back earlier replacements on an I/O failure.
+     * Each replacement is atomic where supported; no cross-file crash transaction is implied. */
+    private static void replaceFiles(Map<Path, String> staged) throws IOException {
+        Map<Path, String> originals = new LinkedHashMap<>();
+        for (Path path : staged.keySet()) originals.put(path, Files.exists(path) ? Files.readString(path, StandardCharsets.UTF_8) : null);
+        List<Path> written = new ArrayList<>();
+        try {
+            for (var entry : staged.entrySet()) {
+                writeText(entry.getKey(), entry.getValue());
+                written.add(entry.getKey());
+            }
+        } catch (IOException failure) {
+            Collections.reverse(written);
+            for (Path path : written) {
+                try {
+                    String original = originals.get(path);
+                    if (original == null) Files.deleteIfExists(path);
+                    else writeText(path, original);
+                } catch (IOException rollback) { failure.addSuppressed(rollback); }
+            }
+            throw failure;
+        }
+    }
+    private static void writeText(Path path, String content) throws IOException {
         Files.createDirectories(path.toAbsolutePath().getParent());
         Path temp = Files.createTempFile(path.toAbsolutePath().getParent(), "bc-config-", ".tmp");
         try {
-            Properties p = new Properties(); p.putAll(values);
-            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) { p.store(writer, "BuildCraft Community Edition configuration"); }
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
             try { Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
             catch (AtomicMoveNotSupportedException e) { Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING); }
         } finally { Files.deleteIfExists(temp); }

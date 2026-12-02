@@ -4,6 +4,7 @@ import java.lang.reflect.InvocationTargetException;
 
 import buildcraft.lib.internal.debug.BCLog;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 
@@ -12,7 +13,8 @@ import net.neoforged.fml.common.Mod;
 public final class BuildCraftCompat {
     public static final String MODID = "buildcraftcompat";
 
-    public BuildCraftCompat(IEventBus modBus) {
+    public BuildCraftCompat(IEventBus modBus, ModContainer modContainer) {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register(modContainer);
         if (ModList.get().isLoaded("forestry")) {
             invokeOptionalRegistration("buildcraft.compat.forestry.ForestryCompat", modBus);
         }

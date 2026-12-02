@@ -44,6 +44,7 @@ public class BCSilicon {
     public static CreativeTabBC tabFacades = (CreativeTabBC) CreativeTabManager.createTab("buildcraft.facades").setRecipeFolderName("facades");
 
     public BCSilicon() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(BCSilicon::commonSetup);
         modEventBus.addListener(BCSilicon::postInit);

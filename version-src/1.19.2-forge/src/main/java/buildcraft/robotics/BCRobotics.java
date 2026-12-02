@@ -51,6 +51,7 @@ public class BCRobotics {
     public static final CreativeTabBC TAB_ROBOTICS = CreativeTabManager.createTab("buildcraft.boards");
 
     public BCRobotics() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::init);
         modEventBus.addListener(BCRobotics::registerEntityAttributes);

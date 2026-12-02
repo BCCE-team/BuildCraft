@@ -65,6 +65,7 @@ public class BCRobotics {
                     .build());
 
     public BCRobotics() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::init);
         modEventBus.addListener(BCRobotics::registerEntityAttributes);

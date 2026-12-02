@@ -61,6 +61,7 @@ public class BCTransport {
             .build());
 
     public BCTransport() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::init);
         modEventBus.addListener(this::gatherData);//DataGenerator

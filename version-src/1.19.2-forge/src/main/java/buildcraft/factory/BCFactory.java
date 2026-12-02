@@ -29,6 +29,7 @@ public class BCFactory
 
     public BCFactory()
     {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
 /*        modEventBus.addListener(this::preInit);

@@ -47,7 +47,10 @@ public class AuditProbe {
         Path root = Path.of("config", "buildcraft"); Files.createDirectories(root);
         String retired = "buildcraft:balance/machine/buildcraftfactory/distiller/work_speed_multiplier";
         String chunk = "buildcraftcore:general/chunkLoadLevel";
+        String quarrySpeed = "buildcraft:balance/machine/buildcraftbuilders/quarry/work_speed_multiplier";
+        String pickerEnergy = "buildcraft:balance/robot/picker/energy_cost_multiplier";
         Properties old = new Properties(); old.setProperty(retired, "4.5"); old.setProperty(chunk, "ALL_TILES");
+        old.setProperty(quarrySpeed, "2"); old.setProperty(pickerEnergy, "3");
         try (var w=Files.newBufferedWriter(root.resolve("server-defaults.properties"))) { old.store(w, "legacy"); }
         var reg = ConfigurationRegistry.INSTANCE;
         var handle = reg.register(new ConfigDefinition(chunk, Section.WORLD, List.of("Performance"), Scope.SERVER,
@@ -67,12 +70,22 @@ public class AuditProbe {
         reg.persistDefaults();
         Properties saved = new Properties();
         try (var r=Files.newBufferedReader(root.resolve("server-defaults.properties"))) { saved.load(r); }
-        check(saved.getProperty(retired).equals("4.5") && saved.getProperty(chunk).equals("SELF_TILES"));
-        reg.commitLocalDefaults(reg.snapshot(Scope.SERVER).revision(), Map.of("buildcraft:balance/machine/buildcraftbuilders/quarry/work_speed_multiplier","2", "buildcraft:balance/robot/picker/energy_cost_multiplier","3"));
-        reg.openLocalWorld();
+        check(!saved.containsKey(retired) && !saved.containsKey(quarrySpeed) && !saved.containsKey(pickerEnergy) && saved.getProperty(chunk).equals("SELF_TILES"));
+        reg.commitLocalDefaults(reg.snapshot(Scope.SERVER).revision(), Map.of(quarrySpeed,"5"));
         check(BalanceConfig.machine("buildcraftbuilders:quarry","work_speed_multiplier",1)==2);
+        reg.openLocalWorld();
+        check(BalanceConfig.machine("buildcraftbuilders:quarry","work_speed_multiplier",1)==5);
         check(BalanceConfig.robot("buildcraft:boardRobotPicker","energy_cost_multiplier",1)==3);
         reg.closeWorld();
+        Path world = Path.of("world", "buildcraft"); Files.createDirectories(world);
+        Properties worldValues = new Properties(); worldValues.setProperty(quarrySpeed, "4"); worldValues.setProperty(pickerEnergy, "6");
+        try (var writer=Files.newBufferedWriter(world.resolve("configuration.properties"))) { worldValues.store(writer, "old world"); }
+        reg.openWorld(world.getParent());
+        check(BalanceConfig.machine("buildcraftbuilders:quarry","work_speed_multiplier",1)==5);
+        check(BalanceConfig.robot("buildcraft:boardRobotPicker","energy_cost_multiplier",1)==6);
+        reg.closeWorld();
+        check(BalanceConfig.machine("buildcraftbuilders:quarry","work_speed_multiplier",1)==5);
+        check(reg.value(quarrySpeed).orElseThrow().equals("5.0"));
         check(QuarryRateLimit.progress(1000000,1000000,1,0,0)==1000000);
         check(Math.abs(QuarryRateLimit.progress(1000000,1000000,1,0.01,0)-500)<=1);
         check(Math.abs(QuarryRateLimit.progress(100000000,100000000,5,2,0)-2000000)<=1);

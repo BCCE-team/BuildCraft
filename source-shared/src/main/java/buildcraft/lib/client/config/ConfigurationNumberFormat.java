@@ -16,7 +16,7 @@ final class ConfigurationNumberFormat {
             return kind == ConfigDefinition.Kind.INTEGER ? value.toBigIntegerExact().toString() : value.stripTrailingZeros().toPlainString();
         }
         String bounds(double min, double max) {
-            return display(BigDecimal.valueOf(min).toPlainString())+" .. "+display(BigDecimal.valueOf(max).toPlainString())+" "+unit;
+            return display(BigDecimal.valueOf(min).toPlainString())+" - "+display(BigDecimal.valueOf(max).toPlainString())+" "+unit;
         }
     }
     private static Format of(BigDecimal factor,String unit) { return new Format(factor,unit); }

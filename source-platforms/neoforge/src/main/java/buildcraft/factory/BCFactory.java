@@ -34,6 +34,7 @@ public class BCFactory {
     public static final String MODID = "buildcraftfactory";
 
     public BCFactory(IEventBus modEventBus, ModContainer modContainer) {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register(modContainer);
         modEventBus.addListener(this::gatherData);
         modEventBus.addListener(this::registerCapabilities);
 

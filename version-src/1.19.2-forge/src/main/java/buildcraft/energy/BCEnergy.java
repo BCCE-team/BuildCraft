@@ -50,6 +50,7 @@ public class BCEnergy {
 
 
     public BCEnergy() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
         // Register the commonSetup method for modloading

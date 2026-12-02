@@ -1,146 +1,117 @@
 import buildcraft.lib.balance.BalanceIni;
 import buildcraft.lib.balance.BalanceIni.FileKind;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Properties;
 
 public class BalanceIniTester {
-    private static void expect(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
-    }
+    private static final String PUMP = "buildcraft:balance/machine/buildcraftfactory/pump/energy_per_bucket_mj";
+    private static final String PICKER = "buildcraft:balance/robot/picker/movement_speed_multiplier";
+    private static void expect(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     private static String read(Path p) throws Exception { return Files.readString(p); }
     private static void edit(Path p, String oldValue, String newValue) throws Exception {
-        String source = read(p);
-        expect(source.contains(oldValue), "Missing source string in " + p + ": " + oldValue);
+        String source = read(p); expect(source.contains(oldValue), "Missing source string: " + oldValue);
         Files.writeString(p, source.replace(oldValue, newValue));
     }
-    private static void expectMode(BalanceIni ini, boolean machines, boolean robots) {
-        expect(ini.useConfig(FileKind.MACHINES) == machines, "Wrong machine use_config");
-        expect(ini.useConfig(FileKind.ROBOTS) == robots, "Wrong robot use_config");
-        expect(ini.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "energy_per_bucket_mj", 10)
-            == (machines ? 55 : 10), "Wrong pump energy value");
-        expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "movement_speed_multiplier", 1.0)
-            == (robots ? 3.0 : 1.0), "Wrong robot speed value");
+    private static void properties(Path file, String... pairs) throws Exception {
+        Files.createDirectories(file.getParent()); Properties props = new Properties();
+        for (int i = 0; i < pairs.length; i += 2) props.setProperty(pairs[i], pairs[i + 1]);
+        try (var writer = Files.newBufferedWriter(file)) { props.store(writer, "legacy"); }
+    }
+    private static void values(BalanceIni ini, int pump, double picker) {
+        expect(ini.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "energy_per_bucket_mj", 10) == pump, "Wrong pump energy");
+        expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "movement_speed_multiplier", 1) == picker, "Wrong robot speed");
+        expect(ini.editorValues().get(PUMP).equals(Integer.toString(pump)), "Wrong editor pump value");
+        expect(ini.editorValues().get(PICKER).equals(Double.toString(picker)), "Wrong editor robot value");
+        expect(ini.editorValues().size() == BalanceIni.runtimeParameters().size(), "Incomplete editor schema");
+    }
+    private static void migration() throws Exception {
+        Path dir = Files.createTempDirectory("bcce-balance-migration-");
+        Path oldMachines = dir.resolve("buildcraft-machines.ini"), oldRobots = dir.resolve("buildcraft-robots.ini");
+        Path defaults = dir.resolve("buildcraft/server-defaults.properties"), world = dir.resolve("world/buildcraft/configuration.properties");
+        String oldMachineText = "[meta]\nschema_version = 1\nmodpack_mode = false\n; user comment\n[machine.buildcraftfactory:pump]\nenergy_per_bucket_mj = 55\n";
+        String oldRobotText = "[meta]\nschema_version = 1\nuse_config = false\n[robot.picker]\nmovement_speed_multiplier = 5\n";
+        Files.writeString(oldMachines, oldMachineText); Files.writeString(oldRobots, oldRobotText);
+        properties(defaults, PUMP, "30", PICKER, "2"); properties(world, PUMP, "44", PICKER, "3");
+        BalanceIni ini = new BalanceIni(dir); ini.load(); values(ini, 55, 5);
+        expect(!ini.migrateDedicatedWorld(world), "Existing INIs win over old world");
+        expect(read(oldMachines).equals(oldMachineText) && read(oldRobots).equals(oldRobotText), "Historical source files preserved");
+        expect(!read(dir.resolve("buildcraft").resolve(FileKind.MACHINES.name)).contains("modpack_mode"), "Old shared switch removed");
+        expect(!read(dir.resolve("buildcraft").resolve(FileKind.ROBOTS.name)).contains("use_config"), "Old per-file switch removed");
+        Path fresh = Files.createTempDirectory("bcce-balance-fresh-");
+        BalanceIni generated = new BalanceIni(fresh); generated.load(); values(generated, 10, 1);
+        expect(generated.migrateDedicatedWorld(world), "World migration for new INIs"); values(generated, 44, 3);
+        expect(!generated.migrateDedicatedWorld(world), "World migration is one-time");
+        Path only = Files.createTempDirectory("bcce-balance-properties-");
+        properties(only.resolve("buildcraft/server-defaults.properties"), PUMP, "35", PICKER, "2.5");
+        BalanceIni imported = new BalanceIni(only); imported.load(); values(imported, 35, 2.5);
+        edit(only.resolve("buildcraft").resolve(FileKind.MACHINES.name), "energy_per_bucket_mj = 35", "energy_per_bucket_mj = 99");
+        expect(imported.migrateDedicatedWorld(world), "Unedited newly generated robot file may migrate"); values(imported, 99, 3);
+        BalanceIni restarted = new BalanceIni(only); restarted.load(); values(restarted, 99, 3);
+        expect(!restarted.migrateDedicatedWorld(world), "Restart never imports stale world overrides again");
+        Path nativeConfig = Files.createTempDirectory("bcce-balance-native-");
+        Files.writeString(nativeConfig.resolve("buildcraftcore-common.toml"), "pumpMaxDistance = 42\npumpsConsumeWater = true\n");
+        Files.writeString(nativeConfig.resolve("buildcraftbuilders-common.toml"), "quarryMaxTasksPerTick = 7\n");
+        BalanceIni nativeIni = new BalanceIni(nativeConfig); nativeIni.load();
+        expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "max_distance_blocks", 64) == 42, "Native migration active");
+        expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "consume_water_sources", 0) == 1, "Native bool migration active");
+        expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftbuilders:quarry", "max_tasks_per_tick", 4) == 7, "Native quarry migration active");
+    }
+    private static void synchronization() throws Exception {
+        Path dir = Files.createTempDirectory("bcce-balance-sync-"); Path canonical = dir.resolve("buildcraft");
+        Path rootMachines = dir.resolve(FileKind.MACHINES.name), rootRobots = dir.resolve(FileKind.ROBOTS.name);
+        String machineText = "abbcbd = 100\r\n[meta]\r\nuse_config = TRUE\r\nbcce_version = 8.0.23\r\n"
+            + "[machine.buildcraftfactory:pump]\r\n; user comment\r\n  energy_per_bucket_mj   =   055  \r\n"
+            + "abbcbd = 100\r\nabbcbd = 101\r\n[machine.buildcraftfactory:distiller]\r\nwork_speed_multiplier = 9\r\n"
+            + "[machine.buildcraftfactory:pump]\r\ntank_capacity_mb = 24000\r\n[obsolete]\r\nunused = 3\r\n";
+        String robotText = "[meta]\nuse_config = false\n[robot.picker]\nmovement_speed_multiplier = 3.250\nenergy_cost_multiplier = INVALID\nabbcbd = 100\n[robot.obsolete]\nenergy_cost_multiplier = 100\n";
+        Files.writeString(rootMachines, machineText); Files.writeString(rootRobots, robotText);
+        properties(canonical.resolve("server-defaults.properties"), PUMP, "23");
+        Path world = dir.resolve("world/buildcraft/configuration.properties"); properties(world, PUMP, "44");
+        BalanceIni ini = new BalanceIni(dir); ini.load(); values(ini, 55, 3.25);
+        Path machines = canonical.resolve(FileKind.MACHINES.name), robots = canonical.resolve(FileKind.ROBOTS.name);
+        expect(!Files.exists(rootMachines) && !Files.exists(rootRobots), "Relocate misplaced files");
+        expect(!ini.migrateDedicatedWorld(world), "Relocated files win over legacy overrides");
+        String machine = read(machines), robot = read(robots);
+        expect(machine.contains("  energy_per_bucket_mj   =   055  \r\n"), "Preserve exact assignment and CRLF");
+        expect(!machine.contains("use_config") && !robot.contains("use_config") && machine.contains("; user comment") && machine.contains("tank_capacity_mb = 24000"), "Remove switches; preserve assignments");
+        expect(robot.contains("movement_speed_multiplier = 3.250") && robot.contains("energy_cost_multiplier = INVALID"), "Retain existing valid and invalid assignments");
+        expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "energy_cost_multiplier", 7) == 1, "Invalid individual value uses default");
+        expect(!machine.contains("abbcbd") && !robot.contains("abbcbd") && !machine.contains("[obsolete]") && !robot.contains("[robot.obsolete]") && !machine.contains("distiller"), "Remove unknown and unused keys and sections");
+        expect(machine.contains("schema_version = 1") && robot.contains("schema_version = 1"), "Add metadata");
+        expect(machine.contains("max_distance_blocks = 64") && machine.contains("[machine.buildcraftbuilders:quarry]") && robot.contains("[robot.carrier]"), "Generate missing keys and sections");
+        expect(machine.lines().filter(line -> line.startsWith("max_distance_blocks =")).count() == 2, "Repeated sections cannot duplicate keys");
+        for (FileKind kind : FileKind.values()) {
+            long active = BalanceIni.runtimeParameters().stream().filter(p -> p.file() == kind).count();
+            long assignments = read(canonical.resolve(kind.name)).lines().filter(line -> !line.strip().startsWith(";") && !line.strip().startsWith("#") && line.contains("=")).count();
+            expect(assignments == active + 1, "Exactly active settings plus schema version: " + kind);
+        }
+        try (var files = Files.list(canonical)) {
+            var backups = files.filter(p -> p.toString().endsWith(".bak")).toList();
+            expect(backups.size() == 2, "Back up each modified INI");
+            expect(backups.stream().anyMatch(p -> { try { return read(p).equals(machineText); } catch (Exception e) { throw new RuntimeException(e); } }), "Backup preserves original bytes");
+        }
+        var time = Files.getLastModifiedTime(machines); ini.load();
+        expect(read(machines).equals(machine) && read(robots).equals(robot) && Files.getLastModifiedTime(machines).equals(time), "Do not rewrite clean INIs");
+        Files.writeString(rootMachines, machineText.replace("055", "099")); new BalanceIni(dir).load();
+        expect(read(machines).equals(machine) && read(rootMachines).contains("099"), "Canonical file wins; preserve duplicate old file");
+        expect(ini.stageEditorChanges(Map.of(PUMP, "55")).isEmpty(), "Same numeric value does not change formatting");
+        var staged = ini.stageEditorChanges(Map.of(PUMP, "77", PICKER, "2.75"));
+        expect(staged.size() == 2 && staged.get(machines).contains("energy_per_bucket_mj = 77") && staged.get(robots).contains("movement_speed_multiplier = 2.75"), "Stage both changed files");
+        expect(read(machines).equals(machine) && read(robots).equals(robot), "Staging must not write");
+        expect(staged.get(machines).contains("tank_capacity_mb = 24000") && staged.get(robots).contains("energy_cost_multiplier = INVALID"), "Leave unrelated assignments alone");
+        edit(robots, "schema_version = 1", "schema_version = 9"); String unsupported = read(robots);
+        try { ini.load(); throw new AssertionError("Accepted unsupported schema"); } catch (IOException expected) {}
+        expect(read(robots).equals(unsupported) && read(machines).equals(machine), "Unsupported version does not rewrite files"); values(ini, 55, 3.25);
+        Files.writeString(robots, ""); ini.load(); values(ini, 55, 1);
+        expect(read(robots).contains("[meta]") && read(robots).contains("[robot.builder]") && !read(robots).contains("use_config"), "Recreate missing schema in empty INI");
+        Files.writeString(robots, read(robots) + "\n[robot.picker]\nmovement_speed_multiplier = 2\n");
+        try { ini.load(); throw new AssertionError("Accepted duplicate active key"); } catch (IOException expected) {}
+        values(ini, 55, 1);
     }
     public static void main(String[] args) throws Exception {
-        Path dir = Files.createTempDirectory("bcce-use-config-");
-        Path machines = dir.resolve(FileKind.MACHINES.name);
-        Path robots = dir.resolve(FileKind.ROBOTS.name);
-        BalanceIni ini = new BalanceIni(dir);
-        ini.load();
-        expect(Files.exists(machines) && Files.exists(robots), "Both INIs must be generated");
-        for (Path path : new Path[] { machines, robots }) {
-            String generated = read(path);
-            expect(generated.contains("schema_version = 1"), "Missing schema marker");
-            expect(generated.contains("use_config = false"), "Missing independent opt-in");
-            expect(generated.contains("THIS file"), "Missing independent-mode comment");
-            expect(!generated.contains("bcce_version ="), "Generated INI must not contain BCCE version");
-            expect(!generated.contains("modpack_mode"), "Generated INI must not contain old switch");
-        }
-        edit(machines, "energy_per_bucket_mj = 10", "energy_per_bucket_mj = 55");
-        edit(robots, "movement_speed_multiplier = 1.0", "movement_speed_multiplier = 3.0");
-        ini.load();
-        expectMode(ini, false, false);
-
-        // All four combinations must be independent.
-        edit(robots, "use_config = false", "use_config = true");
-        ini.load();
-        expectMode(ini, false, true);
-        edit(machines, "use_config = false", "use_config = true");
-        ini.load();
-        expectMode(ini, true, true);
-        edit(robots, "use_config = true", "use_config = false");
-        ini.load();
-        expectMode(ini, true, false);
-        edit(machines, "use_config = true", "use_config = false");
-        ini.load();
-        expectMode(ini, false, false);
-
-        // Inactive file data is ignored, even if its numeric values were edited incorrectly.
-        edit(machines, "energy_per_bucket_mj = 55", "energy_per_bucket_mj = -5");
-        edit(robots, "use_config = false", "use_config = true");
-        ini.load();
-        expect(ini.useConfig(FileKind.ROBOTS), "Inactive machine config must not block robot settings");
-        expect(ini.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "energy_per_bucket_mj", 10) == 10,
-            "Disabled machine INI must not expose malformed value");
-        edit(machines, "use_config = false", "use_config = true");
-        boolean rejected = false;
-        try { ini.load(); } catch (java.io.IOException e) { rejected = true; }
-        expect(rejected, "Invalid enabled machine value must fail validation");
-        expect(!ini.useConfig(FileKind.MACHINES) && ini.useConfig(FileKind.ROBOTS),
-            "Invalid enabled INI must not partially publish new flags");
-        edit(machines, "energy_per_bucket_mj = -5", "energy_per_bucket_mj = 55");
-        ini.load();
-        expectMode(ini, true, true);
-
-        // Invalid robot switch must reject the update, retaining the previous snapshot.
-        edit(robots, "use_config = true", "use_config = perhaps");
-        rejected = false;
-        try { ini.load(); } catch (java.io.IOException e) { rejected = true; }
-        expect(rejected && ini.useConfig(FileKind.ROBOTS), "Invalid robot mode must fail atomically");
-        edit(robots, "use_config = perhaps", "use_config = true");
-        ini.load();
-
-        // Legacy bcce_version remains an ignored but readable metadata field.
-        edit(machines, "schema_version = 1", "schema_version = 1\nbcce_version = 8.0.23");
-        edit(robots, "schema_version = 1", "schema_version = 1\nbcce_version = 8.0.24");
-        ini.load();
-        expectMode(ini, true, true);
-        expect(ini.warnings().stream().noneMatch(s -> s.contains("bcce_version")),
-            "Legacy version metadata must be ignored");
-        expect(read(machines).contains("bcce_version = 8.0.23"), "Migration must preserve old metadata");
-
-        // Migrate the former shared switch to both independent switches, then
-        // prove that changing one no longer changes the other.
-        Path oldDir = Files.createTempDirectory("bcce-old-modpack-switch-");
-        BalanceIni old = new BalanceIni(oldDir);
-        old.load();
-        Path oldMachines = oldDir.resolve(FileKind.MACHINES.name);
-        Path oldRobots = oldDir.resolve(FileKind.ROBOTS.name);
-        edit(oldMachines, "use_config = false", "modpack_mode = true");
-        edit(oldRobots, "use_config = false", "");
-        old.load();
-        expect(old.useConfig(FileKind.MACHINES) && old.useConfig(FileKind.ROBOTS),
-            "Legacy modpack=true must migrate to both enabled switches");
-        expect(read(oldMachines).contains("use_config = true") && read(oldRobots).contains("use_config = true"),
-            "Migrated independent switches must be written to both files");
-        expect(!read(oldMachines).contains("modpack_mode = true"), "Old mode must be removed");
-        try (var files = Files.list(oldDir)) {
-            expect(files.filter(p -> p.getFileName().toString().endsWith(".bak")).count() == 2,
-                "Both original files must be backed up during migration");
-        }
-        edit(oldMachines, "use_config = true", "use_config = false");
-        old.load();
-        expect(!old.useConfig(FileKind.MACHINES) && old.useConfig(FileKind.ROBOTS),
-            "Migrated flags must remain independent");
-
-        // If one new flag is explicitly set, the other missing one defaults to false,
-        // even if an obsolete shared flag remains in the machine file.
-        Path mixedDir = Files.createTempDirectory("bcce-explicit-use-config-");
-        BalanceIni mixed = new BalanceIni(mixedDir);
-        mixed.load();
-        Path mixedMachines = mixedDir.resolve(FileKind.MACHINES.name);
-        Path mixedRobots = mixedDir.resolve(FileKind.ROBOTS.name);
-        edit(mixedMachines, "use_config = false", "use_config = true\nmodpack_mode = true");
-        edit(mixedRobots, "use_config = false", "");
-        mixed.load();
-        expect(mixed.useConfig(FileKind.MACHINES) && !mixed.useConfig(FileKind.ROBOTS),
-            "Explicit per-file mode must override old shared metadata");
-        expect(read(mixedRobots).contains("use_config = false"), "Missing robot flag must be generated");
-
-        // TOML migration remains available and is independently gated by machine use_config.
-        Path migrated = Files.createTempDirectory("bcce-legacy-toml-");
-        Files.writeString(migrated.resolve("buildcraftbuilders-common.toml"),
-            "[general]\nquarryMaxTasksPerTick = 7\nquarryMaxBlockMineRate = 2.5\n");
-        BalanceIni legacy = new BalanceIni(migrated);
-        legacy.load();
-        expect(!legacy.useConfig(FileKind.MACHINES), "TOML migration must not auto-enable INI");
-        expect(legacy.integer(FileKind.MACHINES, "machine.buildcraftbuilders:quarry", "max_tasks_per_tick", 4) == 4,
-            "Built-in quarry balance must remain active");
-        edit(migrated.resolve(FileKind.MACHINES.name), "use_config = false", "use_config = true");
-        legacy.load();
-        expect(legacy.integer(FileKind.MACHINES, "machine.buildcraftbuilders:quarry", "max_tasks_per_tick", 4) == 7,
-            "TOML value must migrate to the machine INI");
-        expect(!legacy.useConfig(FileKind.ROBOTS), "Migrating machine INI must not enable robot INI");
-        System.out.println("BalanceIni independent use_config tests passed");
+        migration(); synchronization(); System.out.println("Balance INI migration, synchronization and staging passed");
     }
 }

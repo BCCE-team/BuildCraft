@@ -64,6 +64,7 @@ public class BCBuilders {
     static final Logger LOGGER = LogUtils.getLogger();
 
     public BCBuilders(IEventBus modEventBus, ModContainer modContainer) {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register(modContainer);
         modEventBus.addListener(BCBuilders::commonSetup);
         modEventBus.addListener(this::registerCapabilities);
 //        modEventBus.addListener(this::gatherData); // DataGenerator

@@ -331,8 +331,8 @@ public class RobotTaskFixture {
   ok(buildcraft.lib.balance.BalanceConfig.robot("picker", "energy_cost_multiplier", 1.0) == 1.0,
    "built-in robot balance used with no legacy configuration");
   var configuration = buildcraft.lib.internal.config.ConfigurationRegistry.INSTANCE;
-  ok(configuration.definitions().stream().anyMatch(d -> d.id().equals("buildcraft:balance/robot/picker/energy_cost_multiplier")),
-   "robot balance registered in BCCE configuration");
+  ok(configuration.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/robot/")).count() == 40,
+   "robot balance is visible through the ordinary configuration registry");
   configuration.persistDefaults();
   RobotManager.registerAIRobot(AIRobotMain.class,"main");
   register();
@@ -470,6 +470,9 @@ class RobotTaskRuntimeTest(unittest.TestCase):
             self.assertEqual(0, executed.returncode, executed.stderr[-8000:])
             for filename in ("client.properties", "server-defaults.properties"):
                 self.assertTrue((root / "config" / "buildcraft" / filename).is_file(), filename)
+            for filename in ("bcce-machine-balance.ini", "bcce-robotics-balance.ini"):
+                self.assertTrue((root / "config" / "buildcraft" / filename).is_file(), filename)
+                self.assertFalse((root / "config" / filename).exists(), filename)
             for filename in ("buildcraft-machines.ini", "buildcraft-robots.ini"):
                 self.assertFalse((root / "config" / filename).exists(), filename)
             self.assertIn("PASS:", executed.stdout)

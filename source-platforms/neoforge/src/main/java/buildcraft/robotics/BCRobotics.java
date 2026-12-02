@@ -41,6 +41,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -81,7 +82,8 @@ public class BCRobotics {
                     .displayItems((parameters, output) -> TAB_ROBOTICS.accept(List.of(), output::accept))
                     .build());
 
-    public BCRobotics(IEventBus modEventBus) {
+    public BCRobotics(IEventBus modEventBus, ModContainer modContainer) {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register(modContainer);
         modEventBus.addListener(this::init);
         modEventBus.addListener(BCRobotics::registerEntityAttributes);
         modEventBus.addListener(BCRobotics::registerCapabilities);

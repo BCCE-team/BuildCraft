@@ -1,6 +1,8 @@
-"""Machine balance settings belong to the independently switched INI configuration."""
+"""Machine and robot balance uses the regular editor backed by separate INI files."""
 from pathlib import Path
 import unittest
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -10,6 +12,58 @@ def content(path):
 
 
 class BalanceIntegrationTest(unittest.TestCase):
+    def test_ini_generation_runtime_and_migration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            classes = work / "classes"
+            classes.mkdir()
+            balance = ROOT / "source-shared/src/main/java/buildcraft/lib/balance"
+            tests = ROOT / "scripts/tests"
+            java = balance.parent.parent
+            sources = list((java / "api/v2/config").glob("*.java"))
+            sources += [java / p for p in ("lib/internal/config/ConfigurationRegistry.java", "lib/platform/config/BCConfigSpec.java",
+                "lib/platform/config/ConfigBinding.java", "lib/platform/config/LegacyToml.java", "lib/net/ConfigurationWire.java")]
+            subprocess.run(["javac", "--release", "17", "-d", str(classes), *map(str, sources),
+                            str(balance / "BalanceIni.java"), str(balance / "BalanceConfig.java"),
+                            str(tests / "BalanceIniTester.java"), str(tests / "BalanceConfigRuntimeTester.java")],
+                           check=True, timeout=60)
+            subprocess.run(["java", "-cp", str(classes), "BalanceIniTester"], cwd=work, check=True, timeout=30)
+            for mode in ("editor", "fresh", "restart"):
+                with self.subTest(mode=mode):
+                    game = work / ("editor" if mode == "restart" else mode)
+                    game.mkdir(exist_ok=True)
+                    subprocess.run(["java", "-cp", str(classes), "BalanceConfigRuntimeTester", mode], cwd=game, check=True, timeout=30)
+                    for name in ("bcce-machine-balance.ini", "bcce-robotics-balance.ini"):
+                        self.assertTrue((game / "config/buildcraft" / name).is_file())
+                        self.assertFalse((game / "config" / name).exists())
+                        self.assertNotIn("use_config", (game / "config/buildcraft" / name).read_text())
+
+    def test_shared_runtime_on_all_configured_targets(self):
+        from scripts.source_config import target_ids
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from source_lookup import read_materialized_java
+        for target in target_ids():
+            with self.subTest(target=target):
+                def read(relative):
+                    return read_materialized_java(target, "src/main/java/buildcraft/" + relative + ".java")
+                balance = read("lib/balance/BalanceConfig")
+                self.assertIn("ConfigurationRegistry.INSTANCE.installBalanceStorage", balance)
+                self.assertIn("Section.BALANCE", balance)
+                self.assertIn("ApplyPolicy.WORLD_RESTART", balance)
+                registry = read("lib/internal/config/ConfigurationRegistry")
+                self.assertIn("balanceStorage.stageEditorChanges", registry)
+                self.assertIn("propertiesValues(scope, next)", registry)
+                store = read("lib/balance/BalanceIni")
+                self.assertIn('"bcce-machine-balance.ini"', store)
+                self.assertIn('"bcce-robotics-balance.ini"', store)
+                self.assertIn('configRoot.resolve("buildcraft")', store)
+                self.assertIn('synchronizeSchema(kind, rawFiles.get(kind)', store)
+                lifecycle = read("lib/internal/config/ConfigurationLifecycle")
+                self.assertIn("ConfigurationRegistry.INSTANCE.openWorld(root)", lifecycle)
+                self.assertIn("balanceStorage.migrateWorld(nextFile)", registry)
+                self.assertIn("BCBuildersConfig.reloadConfig", lifecycle)
+
     def test_machine_balance_config_is_ini_only(self):
         core = content("source-shared/src/main/java/buildcraft/core/BCCoreConfig.java")
         for key in ("propPumpMaxDistance", "propMarkerMaxDistance", "propMiningMultiplier",

@@ -43,6 +43,7 @@ public class BCBuilders {
     static final Logger LOGGER = LogUtils.getLogger();
 
     public BCBuilders() {
+        buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(BCBuilders::commonSetup);
 

@@ -260,7 +260,8 @@ class BuildCraftLoggingProfilesTest(unittest.TestCase):
 
     def test_native_neoforge_core_editor_is_not_replaced_by_logging_screen(self):
         forge=(ROOT/'source-platforms/forge/src/main/java/buildcraft/lib/platform/config/ConfigScreenRegistration.java').read_text()
-        self.assertNotIn('registerExtensionPoint(',forge)
+        self.assertIn('registerExtensionPoint(',forge)
+        self.assertIn('BuildCraftConfigurationScreen::new',forge)
         self.assertNotIn('LoggingSettingsScreen(parent)',forge)
         for version in ('1.19.2-forge','1.20.1-forge'):
             lib=(ROOT/f'version-src/{version}/src/main/java/buildcraft/lib/BCLib.java').read_text()
@@ -280,10 +281,8 @@ class BuildCraftLoggingProfilesTest(unittest.TestCase):
         fabric_manifest=(ROOT/'source-family-platforms/26.X/fabric/src/main/resources/fabric.mod.json').read_text()
         import json
         parsed = json.loads(fabric_manifest)
-        self.assertNotIn('modmenu', parsed['entrypoints'])
-        self.assertNotIn('BuildCraftModMenu', fabric_manifest)
-        # The config values remain in Core for all loaders, even where there is no
-        # native complete in-game editor.
+        self.assertIn('buildcraft.fabric.BuildCraftModMenu', parsed['entrypoints']['modmenu'])
+        # Logging values remain in Core; every loader opens the shared editor.
         core = (ROOT/'source-shared/src/main/java/buildcraft/core/BCCoreConfig.java').read_text()
         for section in ('display', 'general', 'power', 'debug'):
             self.assertIn('builder.push("' + section + '")', core)

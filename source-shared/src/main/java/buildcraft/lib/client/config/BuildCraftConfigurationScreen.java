@@ -803,7 +803,7 @@ public final class BuildCraftConfigurationScreen extends Screen {
         if(!effective.get(d.id()).equals(original.get(d.id()))) footer.labelled(tr("effective").getString(),0xFFAAAAAA,displayValue(d,effective.get(d.id())),0xFFFFFFFF,0);
         if(d.kind()==Kind.INTEGER||d.kind()==Kind.DECIMAL) {
             var format=numberFormat(d);
-            footer.labelled(tr("range").getString(),0xFFAAAAAA,format==null?d.minimum()+" .. "+d.maximum():format.bounds(d.minimum(),d.maximum()),0xFFFFFFFF,0);
+            footer.labelled(tr("range").getString(),0xFFAAAAAA,format==null?d.minimum()+" - "+d.maximum():format.bounds(d.minimum(),d.maximum()),0xFFFFFFFF,0);
         }
         footer.paragraph(tr("policy."+d.applyPolicy().name().toLowerCase(Locale.ROOT)).getString(),d.applyPolicy()==ApplyPolicy.LIVE?0xFFA8E38A:0xFFFFD475,0,4);
         var wrapped=ConfigurationTooltipLayout.fit(header.lines(),body.lines(),footer.lines(),height-22);
