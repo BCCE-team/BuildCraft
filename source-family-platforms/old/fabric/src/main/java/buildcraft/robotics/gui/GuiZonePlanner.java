@@ -186,24 +186,28 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
     }
 
     private void addHelpElements() {
-        mainGui.shownElements.add(new DummyHelpElement(
-                new GuiRectangle(mapX(), mapY(), mapWidth(), mapHeight()).offset(mainGui.rootElement).expand(2),
+        mainGui.shownElements.add(zoneHelpElement(
+                new GuiRectangle(mapX(), mapY(), mapWidth(), mapHeight()).offset(mainGui.rootElement).expand(processorMode ? 1 : 2),
                 new ElementHelpInfo(
-                        "buildcraftrobotics.help.zone_planner.map.title",
+                        processorMode ? "buildcraftrobotics.help.robot_processor.map.title"
+                                : "buildcraftrobotics.help.zone_planner.map.title",
                         0xFF_70_A8_70,
-                        "buildcraftrobotics.help.zone_planner.map.desc"
+                        processorMode ? "buildcraftrobotics.help.robot_processor.map.desc"
+                                : "buildcraftrobotics.help.zone_planner.map.desc"
                 )
         ));
-        mainGui.shownElements.add(new DummyHelpElement(
-                new GuiRectangle(colourX(), colourY(), colourStep() * 4 - 2, colourStep() * 4 - 2).offset(mainGui.rootElement).expand(2),
+        mainGui.shownElements.add(zoneHelpElement(
+                new GuiRectangle(colourX(), colourY(), colourStep() * 4 - 2, colourStep() * 4 - 2).offset(mainGui.rootElement).expand(processorMode ? 1 : 2),
                 new ElementHelpInfo(
-                        "buildcraftrobotics.help.zone_planner.layers.title",
+                        processorMode ? "buildcraftrobotics.help.robot_processor.layers.title"
+                                : "buildcraftrobotics.help.zone_planner.layers.title",
                         0xFF_D0_70_70,
-                        "buildcraftrobotics.help.zone_planner.layers.desc"
+                        processorMode ? "buildcraftrobotics.help.robot_processor.layers.desc"
+                                : "buildcraftrobotics.help.zone_planner.layers.desc"
                 )
         ));
         // The eraser is independent of the chosen coloured brush and drawing shape.
-        mainGui.shownElements.add(new DummyHelpElement(
+        mainGui.shownElements.add(zoneHelpElement(
                 new GuiRectangle(eraserX(), shapeY(), EDITOR_SLOT_SIZE, EDITOR_SLOT_SIZE).offset(mainGui.rootElement),
                 new ElementHelpInfo(
                         "buildcraftrobotics.help.zone_planner.eraser.title",
@@ -212,7 +216,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
                 )
         ));
         for (int i = 0; i < shapePositions().length; i++) {
-            mainGui.shownElements.add(new DummyHelpElement(
+            mainGui.shownElements.add(zoneHelpElement(
                     new GuiRectangle(shapePositions()[i], shapeY(), EDITOR_SLOT_SIZE, EDITOR_SLOT_SIZE).offset(mainGui.rootElement),
                     new ElementHelpInfo(
                             "buildcraftrobotics.help.zone_planner." + SHAPE_HELP[i] + ".title",
@@ -222,7 +226,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
             ));
         }
         for (int i = 0; i < 2; i++) {
-            mainGui.shownElements.add(new DummyHelpElement(
+            mainGui.shownElements.add(zoneHelpElement(
                     new GuiRectangle(i == 0 ? undoX() : redoX(), historyY(), HISTORY_SIZE, HISTORY_SIZE)
                             .offset(mainGui.rootElement),
                     new ElementHelpInfo(
@@ -232,7 +236,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
                     )
             ));
         }
-        mainGui.shownElements.add(new DummyHelpElement(
+        mainGui.shownElements.add(zoneHelpElement(
                 (processorMode ? new GuiRectangle(clearX(), historyY(), HISTORY_SIZE, HISTORY_SIZE)
                         : new GuiRectangle(CLEAR_X, HISTORY_Y, HISTORY_SIZE, HISTORY_SIZE)).offset(mainGui.rootElement),
                 new ElementHelpInfo(
@@ -243,7 +247,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
         ));
         // The processor has no Zone Planner name or crafting slots in this position.
         if (!processorMode) {
-        mainGui.shownElements.add(new DummyHelpElement(
+        mainGui.shownElements.add(zoneHelpElement(
                 new GuiRectangle(NAME_X, NAME_Y, NAME_W, NAME_H).offset(mainGui.rootElement).expand(2),
                 new ElementHelpInfo(
                         "buildcraftrobotics.help.zone_planner.name.title",
@@ -251,7 +255,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
                         "buildcraftrobotics.help.zone_planner.name.desc"
                 )
         ));
-        mainGui.shownElements.add(new DummyHelpElement(
+        mainGui.shownElements.add(zoneHelpElement(
                 new GuiRectangle(232, 7, 20, 68).offset(mainGui.rootElement).expand(2),
                 new ElementHelpInfo(
                         "buildcraftrobotics.help.zone_planner.crafting.title",
@@ -259,7 +263,7 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
                         "buildcraftrobotics.help.zone_planner.crafting.desc"
                 )
         ));
-        mainGui.shownElements.add(new DummyHelpElement(
+        mainGui.shownElements.add(zoneHelpElement(
                 new GuiRectangle(87, 127, 20, 20).offset(mainGui.rootElement).expand(2),
                 new ElementHelpInfo(
                         "buildcraftrobotics.help.zone_planner.import.title",
@@ -268,6 +272,10 @@ public class GuiZonePlanner<M extends ContainerZonePlanner> extends GuiBC8<M> {
                 )
         ));
         }
+    }
+
+    private DummyHelpElement zoneHelpElement(buildcraft.lib.gui.pos.IGuiArea area, ElementHelpInfo help) {
+        return new DummyHelpElement(area, help, this::processorControlsEnabled);
     }
 
     @Override

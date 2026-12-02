@@ -198,6 +198,8 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
 
     public List<RobotSnapshot> getRobots() { return List.copyOf(snapshots); }
     public List<StationSnapshot> getStations() { return List.copyOf(stationSnapshots); }
+    public boolean hasLinkedRobots() { return !snapshots.isEmpty(); }
+    public boolean hasLinkedStations() { return !stationSnapshots.isEmpty(); }
 
     public List<CargoEntry> getCargo() { return Collections.unmodifiableList(cargo); }
     public long getCargoRobotId() { return cargoRobotId; }

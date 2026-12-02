@@ -89,6 +89,8 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
     public GuiRobotProcessor(ContainerRobotProcessor menu, Inventory inventory, Component title) {
         super(menu, inventory, title, true);
         this.processorMenu = menu;
+        RobotProcessorHelp.register(mainGui, menu, () -> stationMode, () -> renaming,
+                () -> font.width(fitText(title.getString(), 202)));
     }
 
     @Override
@@ -415,7 +417,7 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
         if (x >= 104 && x < 210 && y >= 22 && y < 128 && modifierShiftDown())
             return RobotProcessorUiText.help("map");
         if (x >= 246 && x < 318 && y >= 195 && y < 267)
-            return RobotProcessorUiText.zoneHelp("layers");
+            return RobotProcessorUiText.help("layers");
         if (y >= 177 && y < 193 && x >= 246 && x < 318) {
             int column = (x - 246) / 18;
             return RobotProcessorUiText.zoneHelp(switch (column) {
