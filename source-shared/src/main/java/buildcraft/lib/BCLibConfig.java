@@ -25,23 +25,11 @@ public class BCLibConfig {
 
     public static File guiConfigFile = null;
 
-    /** If true then items and blocks will display the colour of an item (one of {@link DyeColor}) with the correct
-     * {@link TextFormatting} colour value.<br>
-     * This changes the behaviour of {@link ColourUtil#convertColourToTextFormat(DyeColor)}. */
-    public static boolean useColouredLabels = true;
-
-    /** If this and {@link #useColouredLabels} is true then only colours which strongly contrast with the base colour
-     * will be used. Useful if you can't read dark-gray on black (for example) */
-    public static boolean useHighContrastLabelColours = false;
-
     /** If true then user-facing power values are replaced with a hidden-value label. */
     public static boolean hidePowerValues = false;
 
     /** If true then user-facing fluid amounts and flow rates are replaced with a hidden-value label. */
     public static boolean hideFluidValues = false;
-
-    /** If true then applicable visual elements will be displayed in more colourblind friendly way. */
-    public static boolean colourBlindMode = false;
 
     /** If true, items in the common {@code c:tools/wrench} tag are accepted as BuildCraft wrenches.
      * Items implementing the legacy {@link buildcraft.lib.internal.tool.IToolWrench} contract are always accepted. */

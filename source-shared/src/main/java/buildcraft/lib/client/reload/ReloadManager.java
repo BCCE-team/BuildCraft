@@ -24,7 +24,6 @@ import buildcraft.lib.internal.debug.BCLog;
 public enum ReloadManager {
     INSTANCE;
 
-    public static final ReloadSource CONFIG_COLOUR_BLIND;
     public static final ReloadSource CONFIG_ROTATE_TRAVEL_ITEMS;
 
     private final Multimap<ReloadSource, Reloadable> dependencies = HashMultimap.create();
@@ -163,7 +162,6 @@ public enum ReloadManager {
     }
 
     static {
-        CONFIG_COLOUR_BLIND = cfg("config/colourblindmode");
         CONFIG_ROTATE_TRAVEL_ITEMS = cfg("config/rotatetraveliniitems");
     }
 

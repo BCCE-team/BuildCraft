@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / 'source-shared/src/main/java/buildcraft'
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_lookup import read_materialized_java
+from source_config import load_properties
 
 TARGETS = ('1.19.2-forge', '1.20.1-forge', '1.21.1-neoforge', '1.21.11-neoforge',
            '26.1.2-neoforge', '26.2-neoforge', '26.3-neoforge', '26.3-fabric')
 SCHEMAS = {
-    'core/BCCoreConfig': '''display.colorBlindMode display.useColouredLabels display.useHighContrastColouredLabels
-        display.hidePowerValues display.hideFluidValues display.guideBookEnableDetail display.fluidVolumeUnit
+    'core/BCCoreConfig': '''display.hidePowerValues display.hideFluidValues display.guideBookEnableDetail display.fluidVolumeUnit
         display.zonePlannerMode display.electronicLibraryMode display.useLongLocalizedName display.timeGap
         display.itemRenderRotation display.numberFormat display.temperatureUnit
         display.pipes.fluidAnimation display.pipes.itemDisplay display.pipes.contentRenderDistance display.pipes.maxRenderedItems
@@ -117,6 +117,25 @@ class ConfigurationAuditTest(unittest.TestCase):
                         self.assertTrue(lang[prefix+'.description'])
                         self.assertTrue(lang[prefix+'.tooltip'])
                         self.assertNotEqual(lang[prefix+'.name'], lang[prefix+'.description'])
+
+    def test_accessibility_retired_on_all_targets(self):
+        targets = load_properties()["targets"].split(",")
+        for target in targets:
+            with self.subTest(target=target):
+                def read(path):
+                    return read_materialized_java(target, 'src/main/java/buildcraft/'+path+'.java')
+                for name in ('core/BCCoreConfig', 'lib/BCLibConfig', 'lib/platform/config/ConfigBinding',
+                             'lib/client/reload/LibConfigChangeListener', 'lib/client/reload/ReloadManager',
+                             'lib/misc/ColourUtil', 'lib/client/guide/GuiGuide', 'transport/gui/GuiDiamondPipe'):
+                    code = read(name)
+                    self.assertNotRegex(code, r'colorBlindMode|colourBlindMode|useColouredLabels|useHighContrastLabelColours|useHighContrastColouredLabels|CONFIG_COLOUR_BLIND|HIGH_CONTRAST|filter_cb|"Accessibility"')
+                pipe = read('transport/gui/GuiDiamondPipe')
+                self.assertIn('textures/gui/filter.png', pipe)
+                self.assertIn('ICON_GUI.drawAt(', pipe)
+                colour = read('lib/misc/ColourUtil')
+                self.assertRegex(colour, r'replaceColourForBlack\(\w+\.DARK_BLUE, \w+\.BLUE\)')
+                self.assertIn('return in.isColor() ? REPLACE_FOR_BLACK[in.ordinal()] : in;', colour)
+                self.assertIn('return colour == null', read('lib/client/guide/GuiGuide'))
 
     def test_effective_consumer_paths(self):
         for target in TARGETS:

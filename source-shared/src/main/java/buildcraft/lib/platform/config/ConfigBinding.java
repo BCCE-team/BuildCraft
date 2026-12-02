@@ -117,7 +117,6 @@ public final class ConfigBinding {
                 if (Set.of("display.zonePlannerMode", "display.electronicLibraryMode").contains(key)) return List.of("Interface", "Screens");
                 if (Set.of("display.timeGap", "display.fluidVolumeUnit", "display.useLongLocalizedName", "display.numberFormat", "display.temperatureUnit").contains(key)) return List.of("Interface", "Units");
             }
-            if (key.contains("colorBlind") || key.contains("Contrast") || key.equals("display.useColouredLabels")) return List.of("Accessibility");
             if (key.startsWith("display.updates.")) return List.of("Updates");
             if (key.startsWith("display.pipes.")) return List.of("Rendering", "Pipes");
             if (key.contains("Guide") || key.contains("guide")) return List.of("Interface", "Guide");

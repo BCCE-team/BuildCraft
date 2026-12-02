@@ -47,9 +47,6 @@ public class BCCoreConfig {
     /** @deprecated Protection is always enforced by the automation permission checks. */
     @Deprecated public static boolean minePlayerProtected = false;
 
-    private static BooleanValue propColourBlindMode;
-    private static BooleanValue propUseColouredLabels;
-    private static BooleanValue propUseHighContrastColouredLabels;
     private static BooleanValue propHidePower;
     private static BooleanValue propHideFluid;
     private static BooleanValue propEnableFragileFluidShards;
@@ -75,15 +72,6 @@ public class BCCoreConfig {
         BCConfigSpec.Builder builder = new BCConfigSpec.Builder();
 
         builder.push("display");
-        propColourBlindMode = builder.comment("Use color-blind-friendly visuals in supported pipe interfaces.")
-            .define("colorBlindMode", false);
-
-        propUseColouredLabels = builder.comment("Should colours be displayed as their own (or a similar) colour in tooltips?")
-            .define("useColouredLabels", true);
-
-        propUseHighContrastColouredLabels = builder.comment("Should colours displayed in tooltips use higher-contrast colours?")
-            .define("useHighContrastColouredLabels", false);
-
         propHidePower = builder.comment("Hide supported energy readouts without changing gameplay.")
             .define("hidePowerValues", false);
 
@@ -221,8 +209,6 @@ public class BCCoreConfig {
         BCLogProfile.applyCoreProfile(chosenLoggingProfile == null
             ? BCLogProfile.Profile.DEFAULT : chosenLoggingProfile);
         verboseRobotLogging = Boolean.TRUE.equals(propVerboseRobotLogging.get());
-        BCLibConfig.useColouredLabels = propUseColouredLabels.get();
-        BCLibConfig.useHighContrastLabelColours = propUseHighContrastColouredLabels.get();
 
         hidePower = propHidePower.get();
         hideFluid = propHideFluid.get();
@@ -240,7 +226,6 @@ public class BCCoreConfig {
         markerMaxDistance = BalanceConfig.machineInt("markers", "max_distance_blocks", 64);
         pumpMaxDistance = BalanceConfig.machineInt("buildcraftfactory:pump", "max_distance_blocks", 64);
         networkUpdateRate = Mth.clamp(propNetworkUpdateRate.get(), 1, 10);
-        BCLibConfig.colourBlindMode = propColourBlindMode.get();
         BCLibConfig.rotateTravelingItems = propItemRenderRotation.get();
         miningMultiplier = BalanceConfig.machine("mining", "energy_multiplier", 1);
         miningMaxDepth = BalanceConfig.machineInt("mining", "max_depth", 256);

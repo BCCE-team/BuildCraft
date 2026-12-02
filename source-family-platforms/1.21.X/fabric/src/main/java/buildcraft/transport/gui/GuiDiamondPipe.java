@@ -8,7 +8,6 @@ package buildcraft.transport.gui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import buildcraft.lib.BCLibConfig;
 import buildcraft.lib.gui.GuiBC8;
 import buildcraft.lib.gui.GuiIcon;
 import buildcraft.transport.container.ContainerDiamondPipe;
@@ -21,10 +20,8 @@ import buildcraft.lib.gui.help.GuiHelpUtil;
 
 public class GuiDiamondPipe extends GuiBC8<ContainerDiamondPipe> {
     private static final Identifier TEXTURE = Identifier.parse("buildcrafttransport:textures/gui/filter.png");
-    private static final Identifier TEXTURE_CB = Identifier.parse("buildcrafttransport:textures/gui/filter_cb.png");
     private static final int SIZE_X = 175, SIZE_Y = 225;
     private static final GuiIcon ICON_GUI = new GuiIcon(TEXTURE, 0, 0, SIZE_X, SIZE_Y);
-    private static final GuiIcon ICON_GUI_CB = new GuiIcon(TEXTURE_CB, 0, 0, SIZE_X, SIZE_Y);
 
     Inventory playerInventory;
     ItemStorage filterInventory;
@@ -51,10 +48,6 @@ public class GuiDiamondPipe extends GuiBC8<ContainerDiamondPipe> {
 
     protected void drawBackgroundLayer(PoseStack pose, int mouseX, int mouseY, float partialTicks) {
         GuiGraphics guiGraphics = getActiveGraphics();
-        if (BCLibConfig.colourBlindMode) {
-            ICON_GUI_CB.drawAt(guiGraphics, mainGui.rootElement);
-        } else {
-            ICON_GUI.drawAt(guiGraphics, mainGui.rootElement);
-        }
+        ICON_GUI.drawAt(guiGraphics, mainGui.rootElement);
     }
 }

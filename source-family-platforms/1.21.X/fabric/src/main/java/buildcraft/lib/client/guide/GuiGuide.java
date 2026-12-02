@@ -834,7 +834,7 @@ public final class GuiGuide extends Screen {
                 colour = DyeColor.byId(damage & 15);
             }
         }
-        return colour == null || !BCLibConfig.useColouredLabels
+        return colour == null
             ? TEXT_COLOUR : ColourUtil.getLightHex(colour);
     }
 

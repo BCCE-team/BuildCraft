@@ -14,7 +14,6 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
-import buildcraft.lib.BCLibConfig;
 import com.google.common.collect.ImmutableMap;
 
 import buildcraft.lib.compat.minecraft.text.BCTextFormat;
@@ -61,8 +60,6 @@ public class ColourUtil {
     private static final BCTextFormat[] COLOUR_TO_FORMAT = new BCTextFormat[16];
     private static final BCTextFormat[] REPLACE_FOR_WHITE = new BCTextFormat[16];
     private static final BCTextFormat[] REPLACE_FOR_BLACK = new BCTextFormat[16];
-    private static final BCTextFormat[] REPLACE_FOR_WHITE_HIGH_CONTRAST = new BCTextFormat[16];
-    private static final BCTextFormat[] REPLACE_FOR_BLACK_HIGH_CONTRAST = new BCTextFormat[16];
     private static final BCTextFormat[] FACE_TO_FORMAT = new BCTextFormat[6];
 
     private static final Pattern ALL_FORMAT_MATCHER = Pattern.compile("(?i)\u00a7[0-9A-Za-z]");
@@ -72,8 +69,8 @@ public class ColourUtil {
         COLOUR_SPECIAL_START = MINECRAFT_FORMAT_CHAR + "z" + MINECRAFT_FORMAT_CHAR;
         for (int i = 0; i < 16; i++) {
             DYES[i] = "dye" + NAMES[i];
-            REPLACE_FOR_WHITE[i] = REPLACE_FOR_WHITE_HIGH_CONTRAST[i] = FORMATTING_VALUES[i];
-            REPLACE_FOR_BLACK[i] = REPLACE_FOR_BLACK_HIGH_CONTRAST[i] = FORMATTING_VALUES[i];
+            REPLACE_FOR_WHITE[i] = FORMATTING_VALUES[i];
+            REPLACE_FOR_BLACK[i] = FORMATTING_VALUES[i];
         }
 
         replaceColourForWhite(BCTextFormat.WHITE, BCTextFormat.GRAY);
@@ -83,8 +80,8 @@ public class ColourUtil {
 
         replaceColourForBlack(BCTextFormat.BLACK, BCTextFormat.GRAY);
         replaceColourForBlack(BCTextFormat.DARK_GRAY, BCTextFormat.GRAY);
-        replaceColourForBlack(BCTextFormat.DARK_BLUE, BCTextFormat.BLUE, BCTextFormat.AQUA);
-        replaceColourForBlack(BCTextFormat.BLUE, BCTextFormat.BLUE, BCTextFormat.AQUA);
+        replaceColourForBlack(BCTextFormat.DARK_BLUE, BCTextFormat.BLUE);
+        replaceColourForBlack(BCTextFormat.BLUE, BCTextFormat.BLUE);
         replaceColourForBlack(BCTextFormat.DARK_PURPLE, BCTextFormat.LIGHT_PURPLE);
         replaceColourForBlack(BCTextFormat.DARK_RED, BCTextFormat.RED);
         replaceColourForBlack(BCTextFormat.DARK_GREEN, BCTextFormat.GREEN);
@@ -128,23 +125,11 @@ public class ColourUtil {
     }
 
     private static void replaceColourForBlack(BCTextFormat colour, BCTextFormat with) {
-        replaceColourForBlack(colour, with, with);
-    }
-
-    private static void replaceColourForBlack(BCTextFormat colour, BCTextFormat normal,
-        BCTextFormat highContrast) {
-        REPLACE_FOR_BLACK[colour.ordinal()] = normal;
-        REPLACE_FOR_BLACK_HIGH_CONTRAST[colour.ordinal()] = highContrast;
+        REPLACE_FOR_BLACK[colour.ordinal()] = with;
     }
 
     private static void replaceColourForWhite(BCTextFormat colour, BCTextFormat with) {
-        replaceColourForWhite(colour, with, with);
-    }
-
-    private static void replaceColourForWhite(BCTextFormat colour, BCTextFormat normal,
-        BCTextFormat highContrast) {
-        REPLACE_FOR_WHITE[colour.ordinal()] = normal;
-        REPLACE_FOR_WHITE_HIGH_CONTRAST[colour.ordinal()] = highContrast;
+        REPLACE_FOR_WHITE[colour.ordinal()] = with;
     }
 
     @Nullable
@@ -176,17 +161,12 @@ public class ColourUtil {
         return Arrays.copyOf(NAMES, NAMES.length);
     }
 
-    /** Returns a string formatted for use in a tooltip (or anything else with a black background). If
-     * {@link BCLibConfig#useColouredLabels} is true then this will make prefix the string with an appropriate
+    /** Returns a string formatted for use in a tooltip (or anything else with a black background). Prefixes the string with an appropriate
      * {@link BCTextFormat} colour, and postfix with {@link BCTextFormat#RESET} */
     public static String getTextFullTooltip(DyeColor colour) {
-        if (BCLibConfig.useColouredLabels) {
-            BCTextFormat formatColour = convertColourToTextFormat(colour);
-            return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour)
-                + BCTextFormat.RESET;
-        } else {
-            return LocaleUtil.localizeColour(colour);
-        }
+        BCTextFormat formatColour = convertColourToTextFormat(colour);
+        return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour)
+            + BCTextFormat.RESET;
     }
 
     /** Similar to {@link #getTextFullTooltip(DyeColor)}, but outputs a string specifically designed for
@@ -195,53 +175,29 @@ public class ColourUtil {
         if (colour == DyeColor.BLACK || colour == DyeColor.BLUE) {
             return getTextFullTooltip(colour);
         }
-        if (BCLibConfig.useColouredLabels) {
-            BCTextFormat formatColour = convertColourToTextFormat(colour);
-            return COLOUR_SPECIAL_START + Integer.toHexString(colour.getId())//
-                + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour) + BCTextFormat.RESET;
-        }
-        return LocaleUtil.localizeColour(colour);
+        BCTextFormat formatColour = convertColourToTextFormat(colour);
+        return COLOUR_SPECIAL_START + Integer.toHexString(colour.getId())//
+            + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour) + BCTextFormat.RESET;
     }
 
-    /** Returns a string formatted for use in a tooltip (or anything else with a black background). If
-     * {@link BCLibConfig#useColouredLabels} is true then this will make prefix the string with an appropriate
+    /** Returns a string formatted for use in a tooltip (or anything else with a black background). Prefixes the string with an appropriate
      * {@link BCTextFormat} colour, and postfixed with {@link BCTextFormat#RESET} */
     public static String getTextFullTooltip(Direction face) {
-        if (BCLibConfig.useColouredLabels) {
-            BCTextFormat formatColour = convertFaceToTextFormat(face);
-            return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeFacing(face)
-                + BCTextFormat.RESET;
-        } else {
-            return LocaleUtil.localizeFacing(face);
-        }
+        BCTextFormat formatColour = convertFaceToTextFormat(face);
+        return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeFacing(face)
+            + BCTextFormat.RESET;
     }
 
     /** Returns a {@link BCTextFormat} colour that will display correctly on a black background, so it won't use any
      * of the darker colours (as they will be difficult to see). */
     public static BCTextFormat getTextFormatForBlack(BCTextFormat in) {
-        if (in.isColor()) {
-            if (BCLibConfig.useHighContrastLabelColours) {
-                return REPLACE_FOR_BLACK_HIGH_CONTRAST[in.ordinal()];
-            } else {
-                return REPLACE_FOR_BLACK[in.ordinal()];
-            }
-        } else {
-            return in;
-        }
+        return in.isColor() ? REPLACE_FOR_BLACK[in.ordinal()] : in;
     }
 
     /** Returns a {@link BCTextFormat} colour that will display correctly on a white background, so it won't use any
      * of the lighter colours (as they will be difficult to see). */
     public static BCTextFormat getTextFormatForWhite(BCTextFormat in) {
-        if (in.isColor()) {
-            if (BCLibConfig.useHighContrastLabelColours) {
-                return REPLACE_FOR_WHITE_HIGH_CONTRAST[in.ordinal()];
-            } else {
-                return REPLACE_FOR_WHITE[in.ordinal()];
-            }
-        } else {
-            return in;
-        }
+        return in.isColor() ? REPLACE_FOR_WHITE[in.ordinal()] : in;
     }
 
     /** Converts an {@link DyeColor} into an equivalent {@link BCTextFormat} for display. */

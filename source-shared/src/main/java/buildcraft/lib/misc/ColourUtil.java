@@ -13,7 +13,6 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
-import buildcraft.lib.BCLibConfig;
 import com.google.common.collect.ImmutableMap;
 
 import net.minecraft.ChatFormatting;
@@ -60,8 +59,6 @@ public class ColourUtil {
     private static final ChatFormatting[] COLOUR_TO_FORMAT = new ChatFormatting[16];
     private static final ChatFormatting[] REPLACE_FOR_WHITE = new ChatFormatting[16];
     private static final ChatFormatting[] REPLACE_FOR_BLACK = new ChatFormatting[16];
-    private static final ChatFormatting[] REPLACE_FOR_WHITE_HIGH_CONTRAST = new ChatFormatting[16];
-    private static final ChatFormatting[] REPLACE_FOR_BLACK_HIGH_CONTRAST = new ChatFormatting[16];
     private static final ChatFormatting[] FACE_TO_FORMAT = new ChatFormatting[6];
 
     private static final Pattern ALL_FORMAT_MATCHER = Pattern.compile("(?i)\u00a7[0-9A-Za-z]");
@@ -71,8 +68,8 @@ public class ColourUtil {
         COLOUR_SPECIAL_START = MINECRAFT_FORMAT_CHAR + "z" + MINECRAFT_FORMAT_CHAR;
         for (int i = 0; i < 16; i++) {
             DYES[i] = "dye" + NAMES[i];
-            REPLACE_FOR_WHITE[i] = REPLACE_FOR_WHITE_HIGH_CONTRAST[i] = FORMATTING_VALUES[i];
-            REPLACE_FOR_BLACK[i] = REPLACE_FOR_BLACK_HIGH_CONTRAST[i] = FORMATTING_VALUES[i];
+            REPLACE_FOR_WHITE[i] = FORMATTING_VALUES[i];
+            REPLACE_FOR_BLACK[i] = FORMATTING_VALUES[i];
         }
 
         replaceColourForWhite(ChatFormatting.WHITE, ChatFormatting.GRAY);
@@ -82,8 +79,8 @@ public class ColourUtil {
 
         replaceColourForBlack(ChatFormatting.BLACK, ChatFormatting.GRAY);
         replaceColourForBlack(ChatFormatting.DARK_GRAY, ChatFormatting.GRAY);
-        replaceColourForBlack(ChatFormatting.DARK_BLUE, ChatFormatting.BLUE, ChatFormatting.AQUA);
-        replaceColourForBlack(ChatFormatting.BLUE, ChatFormatting.BLUE, ChatFormatting.AQUA);
+        replaceColourForBlack(ChatFormatting.DARK_BLUE, ChatFormatting.BLUE);
+        replaceColourForBlack(ChatFormatting.BLUE, ChatFormatting.BLUE);
         replaceColourForBlack(ChatFormatting.DARK_PURPLE, ChatFormatting.LIGHT_PURPLE);
         replaceColourForBlack(ChatFormatting.DARK_RED, ChatFormatting.RED);
         replaceColourForBlack(ChatFormatting.DARK_GREEN, ChatFormatting.GREEN);
@@ -127,23 +124,11 @@ public class ColourUtil {
     }
 
     private static void replaceColourForBlack(ChatFormatting colour, ChatFormatting with) {
-        replaceColourForBlack(colour, with, with);
-    }
-
-    private static void replaceColourForBlack(ChatFormatting colour, ChatFormatting normal,
-        ChatFormatting highContrast) {
-        REPLACE_FOR_BLACK[colour.ordinal()] = normal;
-        REPLACE_FOR_BLACK_HIGH_CONTRAST[colour.ordinal()] = highContrast;
+        REPLACE_FOR_BLACK[colour.ordinal()] = with;
     }
 
     private static void replaceColourForWhite(ChatFormatting colour, ChatFormatting with) {
-        replaceColourForWhite(colour, with, with);
-    }
-
-    private static void replaceColourForWhite(ChatFormatting colour, ChatFormatting normal,
-        ChatFormatting highContrast) {
-        REPLACE_FOR_WHITE[colour.ordinal()] = normal;
-        REPLACE_FOR_WHITE_HIGH_CONTRAST[colour.ordinal()] = highContrast;
+        REPLACE_FOR_WHITE[colour.ordinal()] = with;
     }
 
     @Nullable
@@ -175,17 +160,12 @@ public class ColourUtil {
         return Arrays.copyOf(NAMES, NAMES.length);
     }
 
-    /** Returns a string formatted for use in a tooltip (or anything else with a black background). If
-     * {@link BCLibConfig#useColouredLabels} is true then this will make prefix the string with an appropriate
+    /** Returns a string formatted for use in a tooltip (or anything else with a black background). Prefixes the string with an appropriate
      * {@link ChatFormatting} colour, and postfix with {@link ChatFormatting#RESET} */
     public static String getTextFullTooltip(DyeColor colour) {
-        if (BCLibConfig.useColouredLabels) {
-            ChatFormatting formatColour = convertColourToTextFormat(colour);
-            return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour)
-                + ChatFormatting.RESET;
-        } else {
-            return LocaleUtil.localizeColour(colour);
-        }
+        ChatFormatting formatColour = convertColourToTextFormat(colour);
+        return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour)
+            + ChatFormatting.RESET;
     }
 
     /** Similar to {@link #getTextFullTooltip(DyeColor)}, but outputs a string specifically designed for
@@ -194,53 +174,29 @@ public class ColourUtil {
         if (colour == DyeColor.BLACK || colour == DyeColor.BLUE) {
             return getTextFullTooltip(colour);
         }
-        if (BCLibConfig.useColouredLabels) {
-            ChatFormatting formatColour = convertColourToTextFormat(colour);
-            return COLOUR_SPECIAL_START + Integer.toHexString(colour.getId())//
-                + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour) + ChatFormatting.RESET;
-        }
-        return LocaleUtil.localizeColour(colour);
+        ChatFormatting formatColour = convertColourToTextFormat(colour);
+        return COLOUR_SPECIAL_START + Integer.toHexString(colour.getId())//
+            + getTextFormatForBlack(formatColour) + LocaleUtil.localizeColour(colour) + ChatFormatting.RESET;
     }
 
-    /** Returns a string formatted for use in a tooltip (or anything else with a black background). If
-     * {@link BCLibConfig#useColouredLabels} is true then this will make prefix the string with an appropriate
+    /** Returns a string formatted for use in a tooltip (or anything else with a black background). Prefixes the string with an appropriate
      * {@link ChatFormatting} colour, and postfixed with {@link ChatFormatting#RESET} */
     public static String getTextFullTooltip(Direction face) {
-        if (BCLibConfig.useColouredLabels) {
-            ChatFormatting formatColour = convertFaceToTextFormat(face);
-            return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeFacing(face)
-                + ChatFormatting.RESET;
-        } else {
-            return LocaleUtil.localizeFacing(face);
-        }
+        ChatFormatting formatColour = convertFaceToTextFormat(face);
+        return formatColour.toString() + getTextFormatForBlack(formatColour) + LocaleUtil.localizeFacing(face)
+            + ChatFormatting.RESET;
     }
 
     /** Returns a {@link ChatFormatting} colour that will display correctly on a black background, so it won't use any
      * of the darker colours (as they will be difficult to see). */
     public static ChatFormatting getTextFormatForBlack(ChatFormatting in) {
-        if (in.isColor()) {
-            if (BCLibConfig.useHighContrastLabelColours) {
-                return REPLACE_FOR_BLACK_HIGH_CONTRAST[in.ordinal()];
-            } else {
-                return REPLACE_FOR_BLACK[in.ordinal()];
-            }
-        } else {
-            return in;
-        }
+        return in.isColor() ? REPLACE_FOR_BLACK[in.ordinal()] : in;
     }
 
     /** Returns a {@link ChatFormatting} colour that will display correctly on a white background, so it won't use any
      * of the lighter colours (as they will be difficult to see). */
     public static ChatFormatting getTextFormatForWhite(ChatFormatting in) {
-        if (in.isColor()) {
-            if (BCLibConfig.useHighContrastLabelColours) {
-                return REPLACE_FOR_WHITE_HIGH_CONTRAST[in.ordinal()];
-            } else {
-                return REPLACE_FOR_WHITE[in.ordinal()];
-            }
-        } else {
-            return in;
-        }
+        return in.isColor() ? REPLACE_FOR_WHITE[in.ordinal()] : in;
     }
 
     /** Converts an {@link DyeColor} into an equivalent {@link ChatFormatting} for display. */

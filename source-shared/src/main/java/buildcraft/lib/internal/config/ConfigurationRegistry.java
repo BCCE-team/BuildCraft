@@ -154,6 +154,12 @@ public final class ConfigurationRegistry implements ConfigurationService {
             Map<String, String> values;
             try { values = read(globalFile(scope)); }
             catch (IOException e) { readErrors.put(scope, e); values = new LinkedHashMap<>(); }
+            if (scope == Scope.CLIENT) {
+                // These visual modes were retired. Preserve all unrelated and addon-owned keys.
+                values.remove("buildcraftcore:display/colorBlindMode");
+                values.remove("buildcraftcore:display/useColouredLabels");
+                values.remove("buildcraftcore:display/useHighContrastColouredLabels");
+            }
             saved.put(scope, values); revisions.put(scope, 0L); schemas.put(scope, new LinkedHashMap<>());
         }
     }

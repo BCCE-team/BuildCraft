@@ -17,7 +17,19 @@ public class Probe {
  static void ok(boolean b) { if (!b) throw new AssertionError(); }
  static ConfigDefinition def(String id, Section sec, Scope scope, Kind kind, String value) { return new ConfigDefinition(id,sec,List.of("Test"),scope,kind,value,1,64,List.of(),"name","desc","tip","Name","Description","Tooltip",scope==Scope.CLIENT?ApplyPolicy.RESTART:ApplyPolicy.WORLD_RESTART); }
  public static void main(String[] args) throws Exception {
-  Path root=Files.createTempDirectory("config-probe"); var r=new ConfigurationRegistry(root.resolve("config"));
+  Path root=Files.createTempDirectory("config-probe");
+  Path config=root.resolve("config"); Files.createDirectories(config);
+  var retired=List.of("buildcraftcore:display/colorBlindMode", "buildcraftcore:display/useColouredLabels", "buildcraftcore:display/useHighContrastColouredLabels");
+  Properties previous=new Properties(); previous.setProperty(retired.get(0),"true"); previous.setProperty(retired.get(1),"false"); previous.setProperty(retired.get(2),"true");
+  previous.setProperty("buildcraftcore:display/pipes/maxRenderedItems","32"); previous.setProperty("uninstalledaddon:client","keep-me");
+  try(var writer=Files.newBufferedWriter(config.resolve("client.properties"))){previous.store(writer,"old client settings");}
+  var r=new ConfigurationRegistry(config);
+  for(String id:retired)ok(r.savedClientValue(id).isEmpty());
+  r.persistDefaults();
+  Properties cleaned=new Properties();try(var reader=Files.newBufferedReader(config.resolve("client.properties"))){cleaned.load(reader);}
+  for(String id:retired)ok(!cleaned.containsKey(id));
+  ok(cleaned.getProperty("buildcraftcore:display/pipes/maxRenderedItems").equals("32"));
+  ok(cleaned.getProperty("uninstalledaddon:client").equals("keep-me"));
   var c=r.register(def("test:client",Section.CLIENT,Scope.CLIENT,Kind.BOOLEAN,"true"),"false");
   var s=r.register(def("test:server",Section.WORLD,Scope.SERVER,Kind.INTEGER,"4"),"8");
   ok(c.get().equals("false")&&s.get().equals("8")); r.persistDefaults();
