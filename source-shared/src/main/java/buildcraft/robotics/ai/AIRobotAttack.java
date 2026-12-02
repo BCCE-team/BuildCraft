@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
@@ -15,7 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
 
 /** Moves into melee range and attacks with the equipped robot tool. */
 public class AIRobotAttack extends AIRobot {
-    private static final int ATTACK_DELAY_TICKS = 12;
+    private static int attackDelayTicksBalance() { return BalanceConfig.robotInt("actions", "attack_delay_ticks", 12); }
     private Entity target;
     private long targetClaim;
     private int delay = 10;
@@ -36,7 +38,7 @@ public class AIRobotAttack extends AIRobot {
 
     @Override
     public void preempt(AIRobot ai) {
-        if (ai instanceof AIRobotGotoBlock && target != null && target.isAlive() && robot.distanceToSqr(target) <= 4.0D) {
+        if (ai instanceof AIRobotGotoBlock && target != null && target.isAlive() && robot.distanceToSqr(target) <= BalanceConfig.robotRangeSquared("actions", "attack_reach_blocks", 2.0)) {
             abortDelegateAI();
             robot.setItemActive(true);
         }
@@ -56,7 +58,7 @@ public class AIRobotAttack extends AIRobot {
             return;
         }
 
-        if (robot.distanceToSqr(target) > 4.0D) {
+        if (robot.distanceToSqr(target) > BalanceConfig.robotRangeSquared("actions", "attack_reach_blocks", 2.0)) {
             BlockPos targetPos = target.blockPosition();
             startDelegateAI(new AIRobotGotoBlock(robot, targetPos.getX(), targetPos.getY(), targetPos.getZ()));
             robot.setItemActive(false);
@@ -66,7 +68,7 @@ public class AIRobotAttack extends AIRobot {
         robot.setItemActive(true);
         delay++;
 
-        if (delay > ATTACK_DELAY_TICKS) {
+        if (delay > attackDelayTicksBalance()) {
             delay = 0;
             if (!RobotAutomationSupport.permitsEntity(
                 robot, robot.getCommandSenderWorld(), target, WorldOperationKind.ENTITY_ATTACK, OperationMode.EXECUTE
@@ -121,6 +123,6 @@ public class AIRobotAttack extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 16;
+        return BalanceConfig.robotCost("attack_mj_per_tick", 16);
     }
 }

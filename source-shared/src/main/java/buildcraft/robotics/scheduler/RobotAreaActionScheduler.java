@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.lang.ref.WeakReference;
@@ -78,7 +80,7 @@ public final class RobotAreaActionScheduler {
 
     private static boolean interested(EntityRobotBase robot) {
         if (kind(robot) == null || robot.isRemoved()
-                || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+                || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || robot.getLinkedStation() == null) return false;
         AIRobot active = robot.getActiveAI();
         return active != null && active.isWithinWorkChain(robot.getBoard());

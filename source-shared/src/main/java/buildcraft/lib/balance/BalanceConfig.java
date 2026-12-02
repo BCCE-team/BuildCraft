@@ -23,6 +23,7 @@ public final class BalanceConfig {
             if (attempted) return;
             BalanceIni ini = new BalanceIni(Path.of("config"));
             try {
+                ConfigurationRegistry.INSTANCE.migrateRobotPanelDefault(ini.legacyRobotPanelEnabled());
                 ini.load();
                 report(ini);
                 ConfigurationRegistry.INSTANCE.installBalanceStorage(new ConfigurationRegistry.BalanceStorage() {
@@ -53,6 +54,15 @@ public final class BalanceConfig {
                     tooltip(p),
                     ApplyPolicy.WORLD_RESTART), null);
             }
+            // Availability is a world rule, not a balance parameter. It uses standard Properties storage.
+            String panelKey = "config.buildcraftrobotics.general.robotPanelEnabled";
+            ConfigurationRegistry.INSTANCE.register(new ConfigDefinition(ConfigurationRegistry.ROBOT_PANEL_ENABLED,
+                Section.WORLD, List.of("Operating Modes", "Robotics"), Scope.SERVER, Kind.BOOLEAN, "true", 0, 1, List.of(),
+                panelKey + ".name", panelKey + ".description", panelKey + ".tooltip", "Robot Control Panel Enabled",
+                "Allow Robot Control Panels to operate.",
+                "When disabled, panels enter their ordinary non-operational state, as with missing power or disk. Stored data, disks and links are retained.",
+                ApplyPolicy.WORLD_RESTART), null);
+            ConfigurationRegistry.INSTANCE.refreshMachineBalance();
             attempted = true;
         }
     }
@@ -73,7 +83,7 @@ public final class BalanceConfig {
             case "movement_speed_multiplier" -> "Movement Speed Multiplier";
             case "energy_per_bucket_mj" -> "Base Pumping Energy Cost";
             case "tank_capacity_mb" -> "Internal Tank Capacity";
-            case "max_distance_blocks" -> p.section().equals("machine.markers") ? "Marker Connection Range" : "Fluid Scan Range";
+            case "max_distance_blocks" -> p.section().equals("machine.markers") ? "Marker Connection Range" : p.section().endsWith(":flood_gate") ? "Maximum Fill Range" : "Fluid Scan Range";
             case "consume_water_sources" -> "Consume Water Sources";
             case "frame_min_height" -> "Minimum Frame Height";
             case "max_tasks_per_tick" -> "Base Task Rate";
@@ -92,8 +102,8 @@ public final class BalanceConfig {
             case "work_speed_multiplier" -> "Scale quarry task and configured speed limits.";
             case "movement_speed_multiplier" -> "Scale robot travel speed.";
             case "energy_per_bucket_mj" -> "Set the pump's base energy cost per displayed volume.";
-            case "tank_capacity_mb" -> "Set the maximum liquid stored inside the pump.";
-            case "max_distance_blocks" -> p.section().equals("machine.markers") ? "Set how far aligned markers can connect." : "Set how far the pump searches connected liquid.";
+            case "tank_capacity_mb" -> "Set the maximum liquid volume stored in this machine.";
+            case "max_distance_blocks" -> BalanceIni.parameterHelp(p);
             case "consume_water_sources" -> "0: preserve renewable water. 1: drain water normally.";
             case "frame_min_height" -> "Set the minimum height of a newly planned quarry frame.";
             case "max_tasks_per_tick" -> "Set the quarry's base task rate at full power.";
@@ -101,7 +111,7 @@ public final class BalanceConfig {
             case "max_frame_speed" -> "Limit drill movement speed; 0 disables this cap.";
             case "max_mine_rate" -> "Limit block mining speed; 0 disables this cap.";
             case "max_depth" -> "Limit the vertical reach of mining machines.";
-            default -> ConfigBinding.human(p.key());
+            default -> BalanceIni.parameterHelp(p);
         };
     }
 
@@ -114,10 +124,10 @@ public final class BalanceConfig {
             case "work_speed_multiplier" -> "Scales the quarry's base tasks per tick and positive drill/mining rate limits.\n\n1 = normal; 2 = twice the base limits. Actual throughput depends on power, tasks, and energy costs. The task loop always permits at least one attempt.";
             case "movement_speed_multiplier" -> "Scales the robot's configured travel speed and corresponding route energy estimates.\n\n1 = normal speed; 2 = twice the base speed; 0.5 = half. Does not directly speed up every work action.";
             case "energy_per_bucket_mj" -> "Base MJ cost of a pump extraction cycle (normally one bucket), before its energy cost multiplier. The editor converts the displayed unit; stored costs use MJ per bucket.";
-            case "tank_capacity_mb" -> "Maximum liquid volume stored inside the pump. When reducing capacity, a loaded pump preserves excess liquid until it can fit into the new capacity.";
+            case "tank_capacity_mb" -> BalanceIni.parameterHelp(p);
             case "max_distance_blocks" -> p.section().equals("machine.markers")
                 ? "Maximum connection distance between aligned markers along an axis. Existing structures are not resized by this setting."
-                : "Maximum distance from the target fluid position when scanning connected liquid. Unloaded chunks are not loaded to extend the scan.";
+                : BalanceIni.parameterHelp(p);
             case "consume_water_sources" -> "0: Preserve recognized renewable water sources while pumping.\n1: Drain water normally, including renewable sources.\n\nOther liquids are drained normally in either mode.";
             case "frame_min_height" -> "Minimum height of a newly planned quarry frame, measured in blocks. Does not resize frames already built.";
             case "max_tasks_per_tick" -> "Base task-processing limit at full power. Actual tasks per tick also depend on available energy and the work speed multiplier; the loop permits at least one attempt. Display units do not change tick scheduling.";
@@ -125,21 +135,54 @@ public final class BalanceConfig {
             case "max_frame_speed" -> "Limits the quarry drill's travel distance per unit of time. A positive limit is scaled by the work speed multiplier.\n\n0: No explicit movement-rate cap. Available power and other limits still apply.";
             case "max_mine_rate" -> "Limits block-breaking progress per unit of time. A positive limit is scaled by the work speed multiplier.\n\n0: No explicit mining-rate cap. Available power and other limits still apply.";
             case "max_depth" -> "Maximum vertical mining depth below the starting area or machine, in blocks. The world's build-height limits still apply.";
-            default -> description(p);
+            default -> p.key().endsWith("_capacity_mb") || p.key().endsWith("_capacity_mj")
+                ? description(p) + "\n\nEmpty the storage before reducing capacity; excess contents may be lost." : description(p);
         };
     }
 
     public static double machine(String id, String key, double builtInValue) {
         initialize();
-        return ConfigurationRegistry.INSTANCE.value(id("machine." + id, key)).map(Double::parseDouble).orElse(builtInValue);
+        return ConfigurationRegistry.INSTANCE.machineBalance(id, key, builtInValue);
     }
 
     public static int machineInt(String id, String key, int builtInValue) {
         return (int) machine(id, key, builtInValue);
     }
 
+    /** Balance files use human-scale MJ; machine code works in integer micro-MJ. */
+    public static long machineMj(String id, String key, double builtInMj) {
+        return Math.round(machine(id, key, builtInMj) * 1_000_000.0);
+    }
+
+    /** Keep a zero-cost / no-recipe sentinel unchanged, and never round a paid operation to zero. */
+    public static long scaleEnergy(String id, String key, long baseMicroMj) {
+        if (baseMicroMj <= 0) return baseMicroMj;
+        double multiplier = machine(id, key, 1.0);
+        return multiplier == 1.0 ? baseMicroMj : Math.max(1L, Math.round(baseMicroMj * multiplier));
+    }
+
+    /** Historical linear output ramp, with configurable saturation threshold and overflow protection. */
+    public static long rampedPower(long max, long stored, long capacity, double fullFraction) {
+        if (max <= 0) return 0;
+        long denominator = Math.max(1L, (long) (capacity * fullFraction));
+        if (stored >= denominator || max >= denominator - stored) return max;
+        long numerator = stored + max;
+        return max <= Long.MAX_VALUE / numerator ? max * numerator / denominator
+            : (long) (max * (numerator / (double) denominator));
+    }
+
+    /** Optional per-tick limit; zero preserves the historical uncapped behaviour. */
+    public static long limitWorkPower(String id, long requested) {
+        long limit = machineMj(id, "max_work_mj_per_tick", 0);
+        return Math.max(0L, limit == 0 ? requested : Math.min(requested, limit));
+    }
+
     /** Convert original BCCE board ids without a per-tick registry lookup. */
+    private static final java.util.concurrent.ConcurrentMap<String, String> BOARD_KEYS = new java.util.concurrent.ConcurrentHashMap<>();
     public static String boardKey(String legacyId) {
+        return legacyId == null ? "empty" : BOARD_KEYS.computeIfAbsent(legacyId, BalanceConfig::normalizeBoardKey);
+    }
+    private static String normalizeBoardKey(String legacyId) {
         if (legacyId == null) return "empty";
         int colon = legacyId.lastIndexOf(':');
         // Do not accidentally apply a built-in robot's balance to another addon's board.
@@ -157,6 +200,42 @@ public final class BalanceConfig {
 
     public static double robot(String boardId, String key, double builtInValue) {
         initialize();
-        return ConfigurationRegistry.INSTANCE.value(id("robot." + boardKey(boardId), key)).map(Double::parseDouble).orElse(builtInValue);
+        return ConfigurationRegistry.INSTANCE.robotBalance(boardKey(boardId), key, builtInValue);
     }
+    public static int robotInt(String section, String key, int fallback) {
+        return (int) Math.round(robot(section, key, fallback));
+    }
+
+    /** Internal robotics charge unit is one hundredth of an MJ. Never change the save format. */
+    public static int robotCost(String key, int defaultUnits) {
+        return (int) Math.round(robot("actions", key, defaultUnits / 100.0) * 100.0);
+    }
+
+    public static int scaledRobotCost(String board, int cost) {
+        if (cost <= 0) return 0;
+        return (int) Math.max(1L, Math.min(Integer.MAX_VALUE, Math.round(cost * robot(board, "energy_cost_multiplier", 1.0))));
+    }
+
+    public static int robotCapacity() { return robotInt("general", "battery_capacity_mj", 1000) * 100; }
+    public static int robotSafetyEnergy() { return (int) Math.round(robotCapacity() * robot("general", "recharge_reserve_fraction", 0.2)); }
+    public static int robotRechargeMargin(int capacity) { return Math.min(capacity / 20, robotInt("general", "recharge_completion_margin_mj", 5) * 100); }
+    public static long robotChargeRate() { return Math.round(robot("general", "max_charge_mj_per_tick", 20.0) * 1_000_000.0); }
+    public static double robotRangeSquared(String section, String key, double fallback) { double range = robot(section, key, fallback); return range * range; }
+    public static int robotPlacementCost(double distance) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(Math.round(robot("builder", "placement_min_mj", .08) * 100),
+            Math.ceil(distance * (robot("builder", "placement_mj_per_block", .1) * 100))));
+    }
+    public static int robotExcavationCost(double distance, long breakMj) {
+        long extra = Math.min(Math.round(robot("builder", "breaking_max_extra_mj", 100) * 100),
+            Math.round(breakMj * robot("builder", "breaking_energy_multiplier", 1)));
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(Math.round(robot("builder", "breaking_min_mj", .16) * 100),
+            robotPlacementCost(distance) + extra));
+    }
+    public static double robotMovementSpeed(String board) {
+        return robot("general", "movement_blocks_per_tick", .15) * robot(board, "movement_speed_multiplier", 1);
+    }
+    public static int robotMovementCost(String board) { return scaledRobotCost(board, robotCost("movement_mj_per_tick", 3)); }
+    public static int robotBreakCost(String board) { return scaledRobotCost(board, robotCost("break_block_mj_per_tick", 8)); }
+    public static int robotReturnReserve() { return robotInt("general", "return_reserve_mj", 20) * 100; }
+    public static boolean robotPanelEnabled() { return ConfigurationRegistry.INSTANCE.robotPanelEnabled(); }
 }

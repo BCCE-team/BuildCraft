@@ -3,6 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 package buildcraft.compat.emi;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.compat.emi.EmiFluidAdapter.fluids;
 import static buildcraft.compat.emi.EmiFluidAdapter.nativeFluidAmount;
 import static buildcraft.compat.emi.EmiFluidAdapter.outputFluid;
@@ -333,7 +335,7 @@ public final class BuildCraftEmiPlugin implements EmiPlugin {
                     .map(entry -> entry.value()).orElse(null);
             }
             if (recipe instanceof RobotIntegrationRecipe robotRecipe) for (var board : BCRoboticsBoards.robotEntries()) {
-                var output = ItemRobot.createRobotStack(board, EntityRobotBase.SAFETY_ENERGY);
+                var output = ItemRobot.createRobotStack(board, BalanceConfig.robotSafetyEnergy());
                 put(recipes, new MachineRecipe(integration, robotId, board.key(),
                     List.of(EmiStack.of(BCRoboticsItems.ROBOT.get()), EmiStack.of(ItemRedstoneBoard.createStack(board))),
                     List.of(EmiStack.of(output)), true, energy(robotRecipe.requiredMicroJoules(output))));

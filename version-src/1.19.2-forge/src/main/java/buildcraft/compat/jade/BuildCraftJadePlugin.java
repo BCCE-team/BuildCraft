@@ -4,6 +4,8 @@
  */
 package buildcraft.compat.jade;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.platform.registry.BCRegistryEntry;
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.lib.internal.mj.MjFormatting;
@@ -285,7 +287,7 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
             robotTag.putBoolean("HasItems", robot.containsItems());
             robotTag.putBoolean("HasFreeSlot", robot.hasFreeSlot());
             robotTag.putInt("Energy", robot.getEnergy());
-            robotTag.putInt("EnergyMax", EntityRobotBase.MAX_ENERGY);
+            robotTag.putInt("EnergyMax", BalanceConfig.robotCapacity());
 
             if (showDetails) {
                 DockingStation linked = robot.getLinkedStation();

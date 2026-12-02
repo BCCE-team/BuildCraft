@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.BuildCraftApi;
@@ -57,7 +59,7 @@ import buildcraft.lib.net.BCNetworkSide;
 import buildcraft.lib.net.BCPacketContext;
 
 public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventListener {
-    private static final int TARGETING_RANGE = 6;
+    private static int targetingRange() { return BalanceConfig.machineInt("buildcraftsilicon:laser", "target_range_blocks", 6); }
 
     private final SafeTimeTracker clientLaserMoveInterval = new SafeTimeTracker(5, 10);
     private final SafeTimeTracker serverTargetMoveInterval = new SafeTimeTracker(10, 20);
@@ -80,12 +82,12 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
 
     public TileLaser(BlockPos pos, BlockState state) {
         super(BCSiliconBlocks.LASER_TILE.get(), pos, state);
-        battery = new MjBattery(1024 * MjAmount.MICRO_MJ_PER_MJ);
+        battery = new MjBattery(BalanceConfig.machineMj("buildcraftsilicon:laser", "battery_capacity_mj", 1024));
         caps.addProvider(new MjCapabilityHelper(new MjBatteryReceiver(battery)));
     }
 
     public int getListenerRadius() {
-        return TARGETING_RANGE;
+        return targetingRange();
     }
 
     public PositionSource getListenerSource() {
@@ -116,7 +118,7 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
         Direction side = face.getOpposite();
         var targets = laserTargets();
 
-        VolumeUtil.iterateCone(level, worldPosition, face, TARGETING_RANGE, true, (w, s, p, visible) -> {
+        VolumeUtil.iterateCone(level, worldPosition, face, targetingRange(), true, (w, s, p, visible) -> {
             if (!visible) {
                 return;
             }
@@ -195,7 +197,7 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
 
     public long getMaxPowerPerTick() {
         // 128 MJ/s = 6.4 MJ/t at 20 ticks per second.
-        return 128 * MjAmount.MICRO_MJ_PER_MJ / 20;
+        return BalanceConfig.machineMj("buildcraftsilicon:laser", "max_output_mj_per_tick", 6.4);
     }
 
     public void update() {
@@ -237,10 +239,8 @@ public class TileLaser extends TileBC_Neptune implements IDebuggable, GameEventL
         long transferredPower = 0;
         LaserTarget target = getTarget();
         if (target != null) {
-            long max = getMaxPowerPerTick();
-            max *= battery.getStored() + max;
-            max /= battery.getCapacity() / 2;
-            max = Math.min(max, getMaxPowerPerTick());
+            long max = BalanceConfig.rampedPower(getMaxPowerPerTick(), battery.getStored(), battery.getCapacity(),
+                BalanceConfig.machine("buildcraftsilicon:laser", "full_power_buffer_fraction", 0.5));
 
             MjPort targetPort = target.laserPort();
             long acceptedByTarget = targetPort.insert(MjAmount.ofMicro(max), OperationMode.SIMULATE)

@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.lang.ref.WeakReference;
@@ -43,7 +45,6 @@ public final class RobotCombatTargetScheduler {
     private static final int SCAN_TICKS = 20;
     private static final int MAX_CANDIDATES = 512;
     private static final long CLAIM_TTL = 100L;
-    private static final double MAX_RANGE_SQ = 250D * 250D;
 
     public record Assignment(LivingEntity entity, long token) { }
 
@@ -80,7 +81,7 @@ public final class RobotCombatTargetScheduler {
 
     /** Sleeping workers may have candidates prepared, but Gate overrides are not work. */
     private static boolean interested(EntityRobotBase robot) {
-        if (!combatBoard(robot) || robot.isRemoved() || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+        if (!combatBoard(robot) || robot.isRemoved() || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || robot.getLinkedStation() == null) return false;
         AIRobot ai = robot.getActiveAI();
         return ai != null && ai.isWithinWorkChain(robot.getBoard());
@@ -99,7 +100,7 @@ public final class RobotCombatTargetScheduler {
             TileRobotProcessor panel, boolean checkPermission) {
         if (entity == null || !entity.isAlive() || entity.isRemoved() || !combatBoard(robot)
                 || !panel.allowsWorkPosition(entity.blockPosition())
-                || robot.distanceToSqr(entity) >= MAX_RANGE_SQ || robot.isKnownUnreachable(entity)) return false;
+                || robot.distanceToSqr(entity) >= BalanceConfig.robotRangeSquared(BalanceConfig.boardKey(robot.getBoard().getNBTHandler().getID()), "search_range_blocks", 250.0) || robot.isKnownUnreachable(entity)) return false;
         IZone zone = robot.getZoneToWork();
         if (zone != null && !zone.contains(entity.position())) return false;
         if (robot.getBoard() instanceof BoardRobotButcher && !BoardRobotButcher.isValidTarget(entity)) return false;

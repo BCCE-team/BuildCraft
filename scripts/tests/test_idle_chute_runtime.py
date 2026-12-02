@@ -135,7 +135,11 @@ public class ChuteProbe {
         static void unlockAdvancement(UUID owner,String advancement) { grants++; }
     }
     static final String ADVANCEMENT_DID_INSERT="buildcraftfactory:retired_hopper";
-    static final int PICKUP_MAX=3;
+    static class BalanceConfig {
+        static double machine(String id,String key,double fallback) { return fallback; }
+        static int machineInt(String id,String key,int fallback) { return fallback; }
+        static long machineMj(String id,String key,double fallback) { return Math.round(fallback * 1000000); }
+    }
     final BlockPos worldPosition=new BlockPos(null);
     Level level=new Level();
     final Store inv=new Store(0,256);
@@ -229,7 +233,7 @@ class IdleChuteRuntimeTest(unittest.TestCase):
             inventory = read_materialized_java(target, 'src/main/java/buildcraft/lib/tile/item/ItemHandlerSimple.java')
             self.assertIn('public boolean isEmpty()', inventory, target)
             self.assertIn('import java.util.concurrent.ThreadLocalRandom;', source, target)
-            self.assertIn('private static final int PICKUP_MAX = 3;', source, target)
+            self.assertIn('BalanceConfig.machineInt("buildcraftfactory:chute", "pickup_items_per_cycle", 3)', source, target)
             methods = '\n'.join(member(source, signature) for signature in (
                 'private void pickupItems(', 'private void putInNearInventories(', 'public void update()'))
             self.assertIn('if (inv.isEmpty()) return;', methods, target)

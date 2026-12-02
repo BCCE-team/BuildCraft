@@ -22,15 +22,15 @@ import net.minecraft.world.level.Level;
  */
 public final class RobotWorkEnergyPlanner {
     public record Context(List<RobotWorkEnergyBudget.Charger> chargers,
-                          double speedMultiplier, double costMultiplier) {
+                          double speed, int movementCost, int workCost, double workTicks, long returnReserve) {
         public RobotWorkEnergyBudget.Estimate evaluate(EntityRobotBase robot,
                                                        BlockPos target, int usefulBlocks) {
-            return RobotWorkEnergyBudget.estimate(
+            return RobotWorkEnergyBudget.estimateTuned(
                     new RobotWorkEnergyBudget.Point(robot.getX(), robot.getY(), robot.getZ()),
                     new RobotWorkEnergyBudget.Point(target.getX() + 0.5D,
                             target.getY() + 0.5D, target.getZ() + 0.5D),
-                    chargers, robot.getEnergy(), EntityRobotBase.SAFETY_ENERGY,
-                    speedMultiplier, costMultiplier, usefulBlocks);
+                    chargers, robot.getEnergy(), BalanceConfig.robotSafetyEnergy(),
+                    usefulBlocks, speed, movementCost, workCost, workTicks, returnReserve);
         }
     }
 
@@ -57,8 +57,9 @@ public final class RobotWorkEnergyPlanner {
         }
         String key = robot.getBoard() == null ? "empty" : robot.getBoard().getNBTHandler().getID();
         return new Context(List.copyOf(chargers),
-                BalanceConfig.robot(key, "movement_speed_multiplier", 1.0),
-                BalanceConfig.robot(key, "energy_cost_multiplier", 1.0));
+                BalanceConfig.robotMovementSpeed(key), BalanceConfig.robotMovementCost(key),
+                BalanceConfig.robotBreakCost(key), 40.0 / BalanceConfig.robot("actions", "breaking_speed_multiplier", 1.0),
+                BalanceConfig.robotReturnReserve());
     }
 
 }

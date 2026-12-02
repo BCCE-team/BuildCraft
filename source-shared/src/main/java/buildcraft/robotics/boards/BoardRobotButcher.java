@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.IStackFilter;
@@ -23,7 +25,7 @@ import net.minecraft.world.item.SwordItem;
 
 /** Butcher board that fetches a sword, then hunts passive animals in the work zone. */
 public class BoardRobotButcher extends RedstoneBoardRobot {
-    private static final float SEARCH_RANGE = 250.0F;
+    private static float searchRangeBalance() { return (float) (BalanceConfig.robot("butcher", "search_range_blocks", 250.0)); }
 
     public BoardRobotButcher(EntityRobotBase robot) {
         super(robot);
@@ -46,7 +48,7 @@ public class BoardRobotButcher extends RedstoneBoardRobot {
         } else if (held.isDamageableItem() && held.getDamageValue() >= held.getMaxDamage()) {
             startDelegateAI(new AIRobotGotoStationAndUnload(robot));
         } else {
-            startDelegateAI(new AIRobotSearchEntity(robot, BoardRobotButcher::isValidTarget, SEARCH_RANGE, robot.getZoneToWork()));
+            startDelegateAI(new AIRobotSearchEntity(robot, BoardRobotButcher::isValidTarget, searchRangeBalance(), robot.getZoneToWork()));
         }
     }
 

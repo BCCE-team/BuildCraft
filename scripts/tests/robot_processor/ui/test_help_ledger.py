@@ -32,6 +32,16 @@ class RobotHelpLedgerTests(unittest.TestCase):
                 helper = source_for(target, 'gui/RobotProcessorHelp.java')
                 self.assertIn('new DummyHelpElement(', helper)
 
+    def test_help_menu_methods_exist_in_effective_sources(self):
+        # The help probe uses a lightweight menu stub. Check the actual menu as
+        # well, so replacing it in an unrelated patch cannot break compilation
+        # while the isolated GUI probe still passes.
+        for target in target_ids(load_properties()):
+            with self.subTest(target=target):
+                menu = source_for(target, 'container/ContainerRobotProcessor.java')
+                self.assertIn('public boolean hasLinkedRobots() { return !snapshots.isEmpty(); }', menu)
+                self.assertIn('public boolean hasLinkedStations() { return !stationSnapshots.isEmpty(); }', menu)
+
     def test_active_help_changes_without_re_registration(self):
         # Compile the actual helper, DummyHelpElement, expression and geometry classes.
         # Only Minecraft-dependent GUI/menu types are replaced by small client-state stubs.

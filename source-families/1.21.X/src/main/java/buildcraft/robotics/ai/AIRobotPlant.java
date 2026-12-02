@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.RobotBlockTargetReader;
 
 import buildcraft.robotics.internal.RobotBlockTarget;
@@ -24,7 +26,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** Plants one item from the robot's held seed stack on the reserved soil block. */
 public class AIRobotPlant extends AIRobot {
-    private static final int PLANT_DELAY_TICKS = 12;
+    @Override
+    public int getEnergyCost() { return BalanceConfig.robotCost("plant_mj_per_tick", 1); }
+
+    private static int plantDelayTicksBalance() { return BalanceConfig.robotInt("actions", "plant_delay_ticks", 12); }
 
     private BlockIndex blockFound;
     private int delay;
@@ -57,7 +62,7 @@ public class AIRobotPlant extends AIRobot {
             return;
         }
 
-        if (delay++ <= PLANT_DELAY_TICKS) {
+        if (delay++ <= plantDelayTicksBalance()) {
             return;
         }
 

@@ -58,12 +58,13 @@ public class AuditProbe {
         check(handle.get().equals("SELF_TILES"));
         BalanceConfig.initialize();
         var active = BalanceIni.runtimeParameters();
-        check(BalanceIni.parameters().size()==78 && active.size()==56);
-        check(active.stream().filter(p->p.file()==BalanceIni.FileKind.ROBOTS).count()==40);
+        check(BalanceIni.parameters().size()==220 && active.size()==202);
+        check(active.stream().filter(p->p.file()==BalanceIni.FileKind.ROBOTS).count()==120);
         check(active.stream().filter(p->p.key().equals("work_speed_multiplier")).count()==1);
-        check(active.stream().filter(p->p.file()==BalanceIni.FileKind.MACHINES && p.key().equals("energy_cost_multiplier")).count()==3);
-        check(reg.definitions().stream().filter(d->d.id().startsWith("buildcraft:balance/")).count()==56);
+        check(active.stream().filter(p->p.file()==BalanceIni.FileKind.MACHINES && p.key().equals("energy_cost_multiplier")).count()==7);
+        check(reg.definitions().stream().filter(d->d.id().startsWith("buildcraft:balance/")).count()==202);
         check(reg.value(retired).isEmpty());
+        check(reg.definitions().stream().anyMatch(d -> d.id().equals(ConfigurationRegistry.ROBOT_PANEL_ENABLED) && d.section() == Section.WORLD && d.kind() == Kind.BOOLEAN));
         check(BalanceConfig.machine("buildcraftfactory:distiller", "work_speed_multiplier",1)==1);
         check(BalanceConfig.boardKey("buildcraft:boardRobotFluidCarrier").equals("fluid_carrier"));
         check(BalanceConfig.robot("example:picker", "energy_cost_multiplier",7)==7);

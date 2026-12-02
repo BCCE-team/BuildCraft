@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -45,7 +47,7 @@ public class BoardRobotPicker extends RedstoneBoardRobot {
             startDelegateAI(new AIRobotGotoSleep(robot));
             return;
         }
-        startDelegateAI(new AIRobotFetchItem(robot, 250, ActionRobotFilter.getGateFilter(station), robot.getZoneToWork()));
+        startDelegateAI(new AIRobotFetchItem(robot, (float) BalanceConfig.robot("picker", "search_range_blocks", 250.0), ActionRobotFilter.getGateFilter(station), robot.getZoneToWork()));
     }
 
     @Override

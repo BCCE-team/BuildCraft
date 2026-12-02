@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 BCCE contributors. MPL-2.0. */
 package buildcraft.robotics.item;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import buildcraft.robotics.BCRoboticsBoards;
@@ -27,7 +29,7 @@ public final class RobotCreativeTabIcon {
                 .map(BCRoboticsBoards.BoardEntry::modelValue)
                 .filter(value -> value > 0.0F).distinct().sorted().toList();
         ItemStack stack = ItemRobot.createRobotStack(BCRoboticsBoards.getByKey("picker"),
-                EntityRobotBase.MAX_ENERGY);
+                BalanceConfig.robotCapacity());
         //? if >=1.21.1 {
         CompoundTag tag = ItemStackUtil.getCustomData(stack);
         tag.putBoolean(ICON_KEY, true);

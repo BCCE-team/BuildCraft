@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
@@ -103,7 +105,7 @@ public class AIRobotGotoStation extends AIRobot {
     @Override
     public int getEnergyCost() {
         // Passive queueing should not exhaust a robot while another is docked.
-        return waitingForStation ? 0 : 1;
+        return waitingForStation ? 0 : BalanceConfig.robotCost("station_search_mj_per_tick", 1);
     }
 
     @Override

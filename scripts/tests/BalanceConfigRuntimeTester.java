@@ -10,7 +10,11 @@ import java.util.*;
 
 /** Exercise the real editor registry, INI files and effective gameplay values. */
 public class BalanceConfigRuntimeTester {
+    private static final String PANEL = ConfigurationRegistry.ROBOT_PANEL_ENABLED;
+    private static final String LEGACY_PANEL = "buildcraft:balance/robot/panel/enabled";
     private static final String PUMP = "buildcraft:balance/machine/buildcraftfactory/pump/energy_per_bucket_mj";
+    private static final String LASER = "buildcraft:balance/machine/buildcraftsilicon/laser/max_output_mj_per_tick";
+    private static final String FILLER = "buildcraft:balance/machine/buildcraftbuilders/filler/progress_per_mj";
     private static final String PICKER = "buildcraft:balance/robot/picker/movement_speed_multiplier";
     private static final String RETIRED = "buildcraft:balance/machine/buildcraftfactory/distiller/work_speed_multiplier";
     private static final String ADDON = "example:balance/machine/capacity";
@@ -45,9 +49,43 @@ public class BalanceConfigRuntimeTester {
         String mode = args[0];
         if (mode.equals("restart")) {
             BalanceConfig.initialize(); var reg = ConfigurationRegistry.INSTANCE;
-            values(reg, "88", "4.0", 88, 4.0); noBalance(DEFAULTS);
+            values(reg, "88", "4.0", 88, 4.0); noBalance(DEFAULTS); check(!BalanceConfig.robotPanelEnabled(), "Panel disable lost on restart");
             reg.openWorld(Path.of("world2")); values(reg, "88", "4.0", 88, 4.0); reg.closeWorld();
             System.out.println("Restart persistence passed"); return;
+        }
+        if (mode.equals("panel-migration") || mode.equals("panel-precedence")) {
+            boolean precedence = mode.equals("panel-precedence");
+            Files.createDirectories(DIRECTORY);
+            Files.writeString(ROBOTS, "[meta]\nschema_version = 1\n[robot.picker]\nmovement_speed_multiplier = 3.250\n[robot.panel]\nenabled = false\n[robot.general]\n; user comment\nbattery_capacity_mj = 02000\n");
+            props(DEFAULTS, precedence ? Map.of(PANEL, "true", LEGACY_PANEL, "false", OTHER, "12") : Map.of(OTHER, "12"));
+            BalanceConfig.initialize(); var reg = ConfigurationRegistry.INSTANCE;
+            check(BalanceConfig.robotPanelEnabled() == precedence, "Legacy toggle migration/precedence failed");
+            eq(props(DEFAULTS).getProperty(PANEL), Boolean.toString(precedence));
+            eq(props(DEFAULTS).getProperty(OTHER), "12"); noBalance(DEFAULTS);
+            String ini = Files.readString(ROBOTS);
+            check(!ini.contains("[robot.panel]"), "Obsolete panel section survived");
+            check(ini.indexOf("[robot.general]") < ini.indexOf("[robot.picker]"), "General not first in existing INI");
+            check(ini.contains("; user comment\nbattery_capacity_mj = 02000") && ini.contains("movement_speed_multiplier = 3.250"), "User values or comments changed");
+            new BalanceIni(Path.of("config")).load(); eq(Files.readString(ROBOTS), ini);
+            reg.persistDefaults();
+            Path world = Path.of("world/buildcraft/configuration.properties");
+            props(world, Map.of(LEGACY_PANEL, Boolean.toString(!precedence)));
+            reg.openWorld(Path.of("world"));
+            check(BalanceConfig.robotPanelEnabled() != precedence, "Legacy world override ignored");
+            eq(props(world).getProperty(PANEL), Boolean.toString(!precedence)); noBalance(world);
+            String unchangedIni = Files.readString(ROBOTS);
+            commit(reg, Map.of(PANEL, Boolean.toString(precedence)), false);
+            check(BalanceConfig.robotPanelEnabled() != precedence, "Toggle became effective without restart");
+            eq(Files.readString(ROBOTS), unchangedIni);
+            reg.closeWorld(); reg.openWorld(Path.of("world"));
+            check(BalanceConfig.robotPanelEnabled() == precedence, "World override not saved");
+            reg.closeWorld(); reg.openWorld(Path.of("different"));
+            check(BalanceConfig.robotPanelEnabled() == precedence, "New world did not inherit defaults"); reg.closeWorld();
+            // Make the first world explicitly differ from the default, then switch worlds.
+            reg.openWorld(Path.of("world")); commit(reg, Map.of(PANEL, Boolean.toString(!precedence)), false); reg.closeWorld();
+            reg.openWorld(Path.of("world")); check(BalanceConfig.robotPanelEnabled() != precedence, "World toggle lost"); reg.closeWorld();
+            reg.openWorld(Path.of("different")); check(BalanceConfig.robotPanelEnabled() == precedence, "World toggle leaked to other world"); reg.closeWorld();
+            System.out.println("Panel migration, General ordering and world isolation passed"); return;
         }
         if (mode.equals("fresh")) {
             props(DEFAULTS, Map.of(PUMP,"25", PICKER,"2.5", RETIRED,"4", OTHER,"12"));
@@ -66,7 +104,7 @@ public class BalanceConfigRuntimeTester {
         var reg = ConfigurationRegistry.INSTANCE; reg.register(def(OTHER), null); reg.registerAddon(def(ADDON));
         BalanceConfig.initialize(); reg.freezeSchema(); values(reg,"55","3.25",55,3.25); noBalance(DEFAULTS);
         eq(props(DEFAULTS).getProperty("absent:option"),"keep"); eq(props(DEFAULTS).getProperty(OTHER),"12"); eq(props(DEFAULTS).getProperty(ADDON),"10");
-        eq(reg.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/")).count(),56L);
+        eq(reg.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/")).count(), (long) BalanceIni.runtimeParameters().size());
         for (var p : BalanceIni.runtimeParameters()) {
             var d = reg.definitions().stream().filter(entry -> entry.id().equals(p.id())).findFirst().orElseThrow();
             eq(d.section(),Section.BALANCE); eq(d.scope(),Scope.SERVER); eq(d.applyPolicy(),ApplyPolicy.WORLD_RESTART);
@@ -76,10 +114,48 @@ public class BalanceConfigRuntimeTester {
         check(!Files.readString(MACHINES).contains("use_config") && !Files.readString(ROBOTS).contains("use_config"), "Legacy switches still present");
         reg.persistDefaults(); noBalance(DEFAULTS);
         String originalProps=Files.readString(DEFAULTS), robotOriginal=Files.readString(ROBOTS);
-        commit(reg,Map.of(PUMP,"65"),true); values(reg,"65","3.25",55,3.25);
+        // Exercise all new schema values against the cached effective gameplay path.
+        for (var entry : BalanceIni.runtimeParameters()) {
+            if (entry.file() != BalanceIni.FileKind.MACHINES) continue;
+            String machine = entry.section().substring("machine.".length());
+            eq(BalanceConfig.machine(machine, entry.key(), -999), Double.parseDouble(reg.value(entry.id()).orElseThrow()));
+        }
+        eq(BalanceConfig.machineMj("buildcraftsilicon:laser", "max_output_mj_per_tick", 0), 6_400_000L);
+        eq(BalanceConfig.rampedPower(6_400_000L, 0, 1_024_000_000L, .5), 80_000L);
+        eq(BalanceConfig.rampedPower(10_000_000_000L, 100_000_000_000L, 1_000_000_000_000L, .5), 2_200_000_000L);
+        eq(BalanceConfig.rampedPower(100, 50, 100, .5), 100L);
+        eq(BalanceConfig.rampedPower(0, 0, 0, .5), 0L);
+        eq(BalanceConfig.scaleEnergy("buildcraftsilicon:assembly_table", "energy_cost_multiplier", Long.MAX_VALUE-1), Long.MAX_VALUE-1);
+        commit(reg,Map.of(PUMP,"65", LASER,"12.5", FILLER,"4"),true); values(reg,"65","3.25",55,3.25);
         eq(Files.readString(DEFAULTS),originalProps); eq(Files.readString(ROBOTS),robotOriginal);
         check(Files.readString(MACHINES).contains("tank_capacity_mb = 24000") && Files.readString(MACHINES).contains("; user comment"),"Other INI values lost");
+        eq(BalanceConfig.machineMj("buildcraftsilicon:laser", "max_output_mj_per_tick", 0), 6_400_000L);
+        check(Files.readString(MACHINES).contains("max_output_mj_per_tick = 12.5"),"New setting not stored in INI");
         reg.openLocalWorld(); values(reg,"65","3.25",65,3.25);
+        eq(BalanceConfig.machineMj("buildcraftsilicon:laser", "max_output_mj_per_tick", 0), 12_500_000L);
+        eq(BalanceConfig.machineInt("buildcraftbuilders:filler", "progress_per_mj", 0), 4);
+        eq(BalanceConfig.machineInt("buildcraftbuilders:builder", "progress_per_mj", 0), 2);
+        String panel = PANEL;
+        String capacity = "buildcraft:balance/robot/general/battery_capacity_mj";
+        String movement = "buildcraft:balance/robot/actions/movement_mj_per_tick";
+        var panelDef = reg.definitions().stream().filter(d -> d.id().equals(panel)).findFirst().orElseThrow();
+        eq(panelDef.kind(), Kind.BOOLEAN); eq(panelDef.section(), Section.WORLD); eq(panelDef.scope(), Scope.SERVER);
+        eq(panelDef.applyPolicy(), ApplyPolicy.WORLD_RESTART); eq(panelDef.category(), List.of("Operating Modes", "Robotics"));
+        check(reg.value(LEGACY_PANEL).isEmpty(), "Legacy balance toggle still registered");
+        check(BalanceConfig.robotPanelEnabled(), "Panel must default to enabled");
+        eq(BalanceConfig.robotCapacity(), 100000);
+        eq(BalanceConfig.robotMovementCost("picker"), 5);
+        eq(BalanceConfig.robotPlacementCost(2), 20);
+        eq(BalanceConfig.robotExcavationCost(2, 15), 35);
+        commit(reg, Map.of(panel,"false", capacity,"2000", movement,"0.06"), false);
+        check(BalanceConfig.robotPanelEnabled(), "Change applied before world restart");
+        eq(props(DEFAULTS).getProperty(PANEL), "false");
+        check(!Files.readString(ROBOTS).contains("[robot.panel]"), "Toggle still stored in balance INI");
+        noBalance(DEFAULTS);
+        reg.closeWorld(); reg.openLocalWorld();
+        check(!BalanceConfig.robotPanelEnabled(), "Disabled panel not effective");
+        eq(BalanceConfig.robotCapacity(), 200000);
+        eq(BalanceConfig.robotMovementCost("picker"), 9);
         long rev=reg.snapshot(Scope.SERVER).revision();
         commit(reg,Map.of(PUMP,"75", PICKER,"2.75", OTHER,"13",ADDON,"11"),false);
         values(reg,"75","2.75",65,3.25); noBalance(DEFAULTS);

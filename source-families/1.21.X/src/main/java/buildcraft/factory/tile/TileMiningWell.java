@@ -7,6 +7,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -78,7 +80,7 @@ public class TileMiningWell extends TileMiner implements MachineRuntimeView {
         if (currentPos != null && canBreak()) {
             shouldCheck = true;
             long target = Math.max(0L, Math.round(BlockUtil.computeBlockBreakPower(level, currentPos) * MachineDefinitionLookup.energyCostMultiplier(BuildCraftContentIds.Machines.MINING_WELL)));
-            progress += battery.extractPower(0, target - progress);
+            progress += battery.extractPower(0, BalanceConfig.limitWorkPower("buildcraftfactory:mining_well", target - progress));
             if (progress >= target) {
                 if (!AutomationPermissionUtil.mayBlock(
                     level, worldPosition, currentPos, getOwner(), AutomationPermissionUtil.SOURCE_MINING_WELL,

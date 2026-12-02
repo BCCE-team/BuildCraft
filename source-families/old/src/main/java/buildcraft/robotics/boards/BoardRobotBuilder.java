@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.lib.inventory.RequirementStacks.mergeRequirement;
 
 import java.util.ArrayList;
@@ -43,10 +45,10 @@ import net.minecraft.world.item.ItemStack;
  * same fetch -> fly -> build loop used by BuildCraft 7.
  */
 public class BoardRobotBuilder extends RedstoneBoardRobot {
-    private static final int MAX_RANGE_SQ = 3 * 64 * 64;
-    private static final int RETRY_DELAY = 40;
+    private static int maxRangeSqBalance() { return BalanceConfig.robotInt("builder", "source_range_squared", 12288); }
+    private static int retryDelayBalance() { return BalanceConfig.robotInt("builder", "retry_delay_ticks", 40); }
     /** Classic builder robots should shuttle a useful batch, not one block at a time. */
-    private static final int MAX_CARRIED_ITEMS = 128;
+    private static int maxCarriedItemsBalance() { return BalanceConfig.robotInt("builder", "max_carried_items", 128); }
 
     private BlockPos builderPos;
     private final List<RobotBuildTask> currentTasks = new ArrayList<>();
@@ -77,7 +79,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
             }
             builder = reserveClosestTasks();
             if (builder == null || currentTasks.isEmpty()) {
-                launchingDelay = RETRY_DELAY;
+                launchingDelay = retryDelayBalance();
                 startDelegateAI(new AIRobotGotoSleep(robot));
                 return;
             }
@@ -86,7 +88,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
 
         if (builder == null || !builder.canRobotsBuild()) {
             releaseCurrentTasks();
-            launchingDelay = RETRY_DELAY;
+            launchingDelay = retryDelayBalance();
             startDelegateAI(new AIRobotGotoSleep(robot));
             return;
         }
@@ -101,7 +103,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
                     // rather than monopolizing them while waiting for materials.
                     RobotProcessorWorkScheduler.builderMaterialStalled(robot, builderPos, stack);
                     releaseCurrentTasks();
-                    launchingDelay = RETRY_DELAY;
+                    launchingDelay = retryDelayBalance();
                     startDelegateAI(new AIRobotGotoSleep(robot));
                     return;
                 }
@@ -114,7 +116,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
         }
 
         RobotBuildTask task = currentTasks.get(0);
-        if (robot.getEnergy() - task.energyCost() <= EntityRobotBase.SAFETY_ENERGY) {
+        if (robot.getEnergy() - task.energyCost() <= BalanceConfig.robotSafetyEnergy()) {
             startDelegateAI(new AIRobotRecharge(robot));
             return;
         }
@@ -147,7 +149,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
                 return;
             }
             RobotBuildTask task = currentTasks.get(0);
-            if (robot.getEnergy() - task.energyCost() <= EntityRobotBase.SAFETY_ENERGY) {
+            if (robot.getEnergy() - task.energyCost() <= BalanceConfig.robotSafetyEnergy()) {
                 startDelegateAI(new AIRobotRecharge(robot));
                 return;
             }
@@ -163,7 +165,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
                 launchingDelay = currentTasks.isEmpty() ? Math.max(8, task.requirements().size() * 10) : 0;
                 requirementsToLookFor = null;
             } else {
-                launchingDelay = RETRY_DELAY;
+                launchingDelay = retryDelayBalance();
                 releaseCurrentTasks();
                 startDelegateAI(new AIRobotGotoSleep(robot));
             }
@@ -186,7 +188,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
     }
 
     private IRobotBuilderTarget reserveClosestTasks() {
-        List<IRobotBuilderTarget> prepared = RobotProcessorWorkScheduler.builderSourcesFor(robot, MAX_RANGE_SQ);
+        List<IRobotBuilderTarget> prepared = RobotProcessorWorkScheduler.builderSourcesFor(robot, maxRangeSqBalance());
         List<IRobotBuilderTarget> builders = new ArrayList<>();
         if (prepared != null) {
             builders.addAll(prepared);
@@ -202,12 +204,12 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
         builders.removeIf(builder -> builder == null || builder.getLevel() != robot.level() || !builder.canRobotsBuild()
         ?*/
         //?}
-            || robot.blockPosition().distSqr(builder.getBlockPos()) > MAX_RANGE_SQ);
+            || robot.blockPosition().distSqr(builder.getBlockPos()) > maxRangeSqBalance());
         builders.sort(Comparator.comparingDouble(builder -> robot.blockPosition().distSqr(builder.getBlockPos())));
 
         for (IRobotBuilderTarget builder : builders) {
             // The work zone constrains task positions inside BlueprintBuilder, not the Builder/station itself.
-            List<RobotBuildTask> tasks = builder.reserveRobotBuildTasks(robot, MAX_CARRIED_ITEMS);
+            List<RobotBuildTask> tasks = builder.reserveRobotBuildTasks(robot, maxCarriedItemsBalance());
             RobotProcessorWorkScheduler.builderSourceAttempted(robot, builder, !tasks.isEmpty());
             if (!tasks.isEmpty()) {
                 // Keep a strict prefix of native blueprint order. All suffix
@@ -282,7 +284,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
 
             while (left > 0) {
                 ItemStack copy = requirement.copy();
-                copy.setCount(Math.min(Math.min(copy.getMaxStackSize(), MAX_CARRIED_ITEMS), left));
+                copy.setCount(Math.min(Math.min(copy.getMaxStackSize(), maxCarriedItemsBalance()), left));
                 missing.add(copy);
                 left -= copy.getCount();
             }
@@ -309,7 +311,7 @@ public class BoardRobotBuilder extends RedstoneBoardRobot {
         return merged.stream()
             .flatMap(stack -> {
                 List<ItemStack> split = new ArrayList<>();
-                int left = Math.min(stack.getCount(), MAX_CARRIED_ITEMS);
+                int left = Math.min(stack.getCount(), maxCarriedItemsBalance());
                 int limit = Math.max(1, stack.getMaxStackSize());
                 while (left > 0) {
                     ItemStack copy = stack.copy();

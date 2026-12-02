@@ -6,6 +6,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.compat.physics.PhysicalMassBalance;
 import buildcraft.compat.physics.SableMassState;
 
@@ -103,7 +105,7 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
     }
 
     public TileTank(BlockEntityType<?> type, BlockPos pos, BlockState state) {
-        this(type, 16 * FluidType.BUCKET_VOLUME, pos, state);
+        this(type, BalanceConfig.machineInt("buildcraftfactory:tank", "tank_capacity_mb", 16000), pos, state);
     }
 
     protected TileTank(int capacity, BlockPos pos, BlockState state) {

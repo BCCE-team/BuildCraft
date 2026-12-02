@@ -31,6 +31,13 @@ public final class NbtCompat {public static int getInt(CompoundTag tag,String ke
 // Recharge tests use the standard balance; INI configuration is covered separately.
 public final class BalanceConfig {
  public static double robot(String id,String key,double builtInValue){return builtInValue;}
+ public static int robotInt(String id,String key,int fallback){return fallback;}
+ public static int robotCost(String key,int fallback){return fallback;}
+ public static int robotCapacity(){return 100000;}
+ public static int robotSafetyEnergy(){return 20000;}
+ public static int robotRechargeMargin(int capacity){return 500;}
+ public static int robotMovementCost(String board){return 3;}
+ public static int scaledRobotCost(String board,int cost){return cost;}
 }''',
 'buildcraft/lib/internal/statement/StatementSlot': '''package buildcraft.lib.internal.statement;
 public class StatementSlot {public final Object statement;public StatementSlot(Object statement){this.statement=statement;}}''',
@@ -118,6 +125,8 @@ public class EntityRobotBase {
  public DockingStation home,dock;public RedstoneBoardRobot board;
  public final Registry registry=new Registry();
  public EntityRobotBase(int energy){this.energy=energy;}
+ public record Battery(){public long getCapacity(){return MAX_ENERGY;}}
+ public Battery getBattery(){return new Battery();}
  public int getEnergy(){return energy;}public double getX(){return x;}public double getY(){return y;}public double getZ(){return z;}
  public DockingStation getLinkedStation(){return home;}public DockingStation getDockingStation(){return dock;}
  public long getRobotId(){return robotId;}

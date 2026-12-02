@@ -7,6 +7,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import java.io.IOException;
@@ -331,7 +333,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         AssemblyInstruction instruction = getActiveRecipe();
         return instruction == null || instruction.recipe == null
             ? 0L
-            : instruction.recipe.getRequiredMicroJoulesFor(instruction.output);
+            : BalanceConfig.scaleEnergy("buildcraftsilicon:assembly_table", "energy_cost_multiplier", instruction.recipe.getRequiredMicroJoulesFor(instruction.output));
     }
 
     private void awardPrecisionCrafting() {

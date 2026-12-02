@@ -1,5 +1,7 @@
 package buildcraft.robotics.internal.api2;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import buildcraft.api.v2.BuildCraftApi;
@@ -104,7 +106,7 @@ public final class ApiTaskAI extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return task == null || ended || phase == RobotTaskLifecycle.Phase.SUSPENDED ? 0 : 1;
+        return task == null || ended || phase == RobotTaskLifecycle.Phase.SUSPENDED ? 0 : BalanceConfig.robotCost("api_task_mj_per_tick", 1);
     }
 
     @Override

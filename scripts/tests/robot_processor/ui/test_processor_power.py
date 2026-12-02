@@ -33,6 +33,7 @@ class CheckProcessorPower {
     eq(24_000_000L,RobotProcessorPower.requiredPerTick(8));
     eq(40_000_000L,RobotProcessorPower.requiredPerTick(16));
     eq(40_000_000L,RobotProcessorPower.requiredPerTick(64));
+    eq(34,RobotProcessorPower.requiredPerTick(64,2,2));
   }
 }
 ''')
@@ -44,11 +45,11 @@ class CheckProcessorPower {
     def test_server_energy_gate_persistence_and_network(self):
         tile = (JAVA/'robotics/tile/TileRobotProcessor.java').read_text()
         menu = (JAVA/'robotics/container/ContainerRobotProcessor.java').read_text()
-        for fragment in ('new MjBattery(ENERGY_CAPACITY)',
+        for fragment in ('new MjBattery(BalanceConfig.machineMj(',
                          'new MjRedstoneBatteryReceiver(processorBattery)',
                          'processorBattery.extractPower(requestedPower)',
                          'workScheduler.onPowerPaused()',
-                         'RobotProcessorPower.requiredPerTick(loadedLinkedRobotCount())',
+                         'RobotProcessorPower.requiredPerTick(loadedLinkedRobotCount(), baseWorkPower(), perRobotWorkPower())',
                          'linkedRobotIds.size() < MAX_LINKED_ROBOTS',
                          'linkedRobotIds.size() >= MAX_LINKED_ROBOTS',
                          'data.writeLong("processorEnergy", getStoredEnergy())',
@@ -57,7 +58,7 @@ class CheckProcessorPower {
                          'restoreEnergy(tag.getLong("processorEnergy"))'):
             self.assertIn(fragment,tile)
         self.assertIn('out.writeLong(power.stored())',menu)
-        self.assertIn('stored > TileRobotProcessor.ENERGY_CAPACITY',menu)
+        self.assertIn('stored > capacity',menu)
         self.assertIn('0, STATION_LIMIT, "station snapshots"',menu)
         self.assertIn('0, ROBOT_LIMIT, "robot snapshots"',menu)
         self.assertIn('SCAN_WAITING, SCAN_NO_POWER',menu)

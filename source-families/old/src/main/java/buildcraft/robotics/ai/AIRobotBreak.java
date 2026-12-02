@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -87,7 +89,7 @@ public class AIRobotBreak extends AIRobot {
         }
 
         if (hardness != 0.0F) {
-            blockDamage += speed / hardness / 30.0F;
+            blockDamage += speed / hardness / 30.0F * (float) BalanceConfig.robot("actions", "breaking_speed_multiplier", 1.0);
         } else {
             blockDamage = 1.1F;
         }
@@ -185,7 +187,7 @@ public class AIRobotBreak extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 8;
+        return BalanceConfig.robotCost("break_block_mj_per_tick", 8);
     }
 
     @Override

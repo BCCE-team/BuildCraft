@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.IStackFilter;
 import buildcraft.robotics.BCRoboticsBoards;
 import buildcraft.robotics.ai.AIRobotFetchAndEquipItemStack;
@@ -24,7 +26,7 @@ import net.minecraft.world.item.ShearsItem;
 
 /** Shears adult sheep without harming them. Picker Robots handle dropped wool. */
 public final class BoardRobotShepherd extends RedstoneBoardRobot {
-    private static final float SEARCH_RANGE = 250.0F;
+    private static float searchRangeBalance() { return (float) (BalanceConfig.robot("shepherd", "search_range_blocks", 250.0)); }
     private static final IStackFilter SHEARS = BoardRobotShepherd::isUsableShears;
 
     public BoardRobotShepherd(EntityRobotBase robot) {
@@ -61,7 +63,7 @@ public final class BoardRobotShepherd extends RedstoneBoardRobot {
             startDelegateAI(new AIRobotFetchAndEquipItemStack(robot, SHEARS));
         } else {
             startDelegateAI(new AIRobotSearchEntity(robot, BoardRobotShepherd::isValidTarget,
-                    SEARCH_RANGE, robot.getZoneToWork()));
+                    searchRangeBalance(), robot.getZoneToWork()));
         }
     }
 

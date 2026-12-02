@@ -6,6 +6,8 @@
 
 package buildcraft.builders.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.lib.misc.SaturatingAmounts.saturatingAdd;
 
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
@@ -1915,7 +1917,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
 
         @Override
         public long getTarget() {
-            return scaleTaskEnergy(24 * MjAmount.MICRO_MJ_PER_MJ);
+            return scaleTaskEnergy(BalanceConfig.machineMj("buildcraftbuilders:quarry", "frame_block_energy_mj", 24));
         }
 
         @Override
@@ -2010,7 +2012,7 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
 
         @Override
         public long getTarget() {
-            return scaleTaskEnergy((long) (from.distanceTo(to) * 20 * MjAmount.MICRO_MJ_PER_MJ));
+            return scaleTaskEnergy((long) (from.distanceTo(to) * BalanceConfig.machineMj("buildcraftbuilders:quarry", "movement_energy_mj_per_block", 20)));
         }
 
         @Override

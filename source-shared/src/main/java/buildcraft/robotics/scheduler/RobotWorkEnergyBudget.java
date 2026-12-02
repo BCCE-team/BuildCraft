@@ -43,6 +43,15 @@ public final class RobotWorkEnergyBudget {
     public static Estimate estimate(Point robot, Point target, List<Charger> chargers,
                                     int stored, int safetyReserve, double speedMultiplier,
                                     double costMultiplier, int plannedBlocks) {
+        return estimateTuned(robot, target, chargers, stored, safetyReserve, plannedBlocks,
+                MOVEMENT_SPEED * Math.max(.05, speedMultiplier), MOVEMENT_COST_PER_TICK * Math.max(.1, costMultiplier),
+                WORK_COST_PER_TICK * Math.max(.1, costMultiplier), WORK_TICKS_PER_BLOCK, RETURN_FIXED_RESERVE);
+    }
+
+    public static Estimate estimateTuned(Point robot, Point target, List<Charger> chargers,
+                                         int stored, int safetyReserve, int plannedBlocks,
+                                         double speed, double movementPerTick, double workPerTick,
+                                         double workTicks, long returnReserve) {
         if (robot == null || target == null) throw new IllegalArgumentException("position");
         int steps = Math.max(1, Math.min(MAX_PLANNED_BLOCKS, plannedBlocks));
         if (chargers == null || chargers.isEmpty()) {
@@ -50,24 +59,21 @@ public final class RobotWorkEnergyBudget {
             // powered dock. Preserve existing gameplay; this is advisory ONLY.
             return new Estimate(false, stored >= safetyReserve, safetyReserve, steps, 0, 0);
         }
-        double speed = MOVEMENT_SPEED * Math.max(0.05D, speedMultiplier);
-        double multiplier = Math.max(0.1D, costMultiplier);
-        long travelOut = movementCost(robot.distance(target), speed, multiplier);
-        long oneWork = Math.max(1L, (long) Math.ceil(WORK_COST_PER_TICK
-                * WORK_TICKS_PER_BLOCK * multiplier));
-        long betweenWork = movementCost(2.0D, speed, multiplier);
+        long travelOut = movementCost(robot.distance(target), speed, movementPerTick);
+        long oneWork = Math.max(0L, (long) Math.ceil(workPerTick * workTicks));
+        long betweenWork = movementCost(2.0D, speed, movementPerTick);
         // Prefer chargers that are currently free. If all are occupied,
         // account for a little waiting and let the charging AI arbitrate.
         boolean freeCharger = chargers.stream().anyMatch(Charger::available);
         long returnCost = Long.MAX_VALUE;
         for (Charger charger : chargers) {
             if (freeCharger && !charger.available()) continue;
-            long returnEstimate = movementCost(target.distance(charger.position()), speed, multiplier);
+            long returnEstimate = movementCost(target.distance(charger.position()), speed, movementPerTick);
             returnCost = Math.min(returnCost, returnEstimate);
         }
         if (returnCost == Long.MAX_VALUE) return new Estimate(false, true, safetyReserve, steps, 0, 0);
         long margin = freeCharger ? 0 : BUSY_DOCK_MARGIN;
-        long base = saturatingAdd(Math.max(0, safetyReserve), RETURN_FIXED_RESERVE);
+        long base = saturatingAdd(Math.max(0, safetyReserve), returnReserve);
         base = saturatingAdd(base, travelOut);
         base = saturatingAdd(base, returnCost);
         base = saturatingAdd(base, margin);
@@ -87,10 +93,10 @@ public final class RobotWorkEnergyBudget {
                 achievable, saturatingAdd(travelOut, returnCost), work);
     }
 
-    private static long movementCost(double blocks, double speed, double multiplier) {
+    private static long movementCost(double blocks, double speed, double movementPerTick) {
         if (!Double.isFinite(blocks) || blocks < 0) return Long.MAX_VALUE;
         double ticks = Math.ceil(blocks / speed);
-        double result = ticks * MOVEMENT_COST_PER_TICK * multiplier * ROUTE_FACTOR;
+        double result = ticks * movementPerTick * ROUTE_FACTOR;
         return !Double.isFinite(result) || result >= Long.MAX_VALUE
                 ? Long.MAX_VALUE : (long) Math.ceil(result);
     }

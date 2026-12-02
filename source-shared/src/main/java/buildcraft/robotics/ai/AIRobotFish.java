@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Field;
 import java.util.UUID;
@@ -58,15 +60,15 @@ public final class AIRobotFish extends AIRobot {
     // Scan the actual water surface, not a narrow slice around a flying robot's Y.
     // 96 blocks matches the regular robot search range; the expanding rings find
     // nearby pools first, without examining every column before choosing one.
-    private static final int SEARCH_RADIUS = 96;
+    private static int searchRadiusBalance() { return BalanceConfig.robotInt("fisher", "search_range_blocks", 96); }
     private static final int SEARCH_BUDGET_PER_TICK = 96;
-    private static final int SEARCH_WIDTH = SEARCH_RADIUS * 2 + 1;
-    private static final int SEARCH_COLUMNS = SEARCH_WIDTH * SEARCH_WIDTH;
+    private static int searchWidthBalance() { return searchRadiusBalance() * 2 + 1; }
+    private static int searchColumnsBalance() { return searchWidthBalance() * searchWidthBalance(); }
     private static final int SEARCH_RETRY_TICKS = 100;
     private static final int MAX_REJECTED_AREAS = 16;
     private static final int REJECTED_AREA_RADIUS_SQ = 6 * 6;
-    private static final double MAX_CAST_DISTANCE_SQ = 7.0D * 7.0D;
-    private static final int CAST_WINDUP_TICKS = 12;
+    private static double maxCastDistanceSqBalance() { return (BalanceConfig.robot("fisher", "cast_range_blocks", 7.0)) * (BalanceConfig.robot("fisher", "cast_range_blocks", 7.0)); }
+    private static int castWindupTicksBalance() { return BalanceConfig.robotInt("actions", "cast_windup_ticks", 12); }
     // A bobber occasionally rises above the surface during ordinary fishing.
     // Only a continuously dry hook is considered a missed cast.
     private static final int BOBBER_LAND_TIMEOUT_TICKS = 160;
@@ -160,7 +162,7 @@ public final class AIRobotFish extends AIRobot {
             rejectWater();
             return;
         }
-        if (distanceToWaterSq() > MAX_CAST_DISTANCE_SQ) {
+        if (distanceToWaterSq() > maxCastDistanceSqBalance()) {
             if (!moving) {
                 BlockPos approach = approachPosition();
                 // The pathfinder cannot arrive inside terrain, and its normal
@@ -180,7 +182,7 @@ public final class AIRobotFish extends AIRobot {
         }
         robot.aimItemAt(water);
         robot.setItemActive(true);
-        if (++windup >= CAST_WINDUP_TICKS) cast(level);
+        if (++windup >= castWindupTicksBalance()) cast(level);
     }
 
     /**
@@ -196,7 +198,7 @@ public final class AIRobotFish extends AIRobot {
         }
         if (origin == null) origin = robot.blockPosition();
         int budget = SEARCH_BUDGET_PER_TICK;
-        while (budget-- > 0 && searched < SEARCH_COLUMNS) {
+        while (budget-- > 0 && searched < searchColumnsBalance()) {
             int index = searched++;
             int dx = 0, dz = 0;
             if (index > 0) {
@@ -224,7 +226,7 @@ public final class AIRobotFish extends AIRobot {
             windup = 0;
             return; // Nearest available surface water: start moving immediately.
         }
-        if (searched >= SEARCH_COLUMNS) {
+        if (searched >= searchColumnsBalance()) {
             // The shoreline (or chunk residency) can change. Retry after a
             // bounded cooldown instead of permanently putting the robot to sleep.
             searched = 0;
@@ -601,7 +603,7 @@ public final class AIRobotFish extends AIRobot {
     public void delegateAIEnded(AIRobot ai) {
         if (ai instanceof AIRobotGotoBlock) {
             moving = false;
-            if (!ai.success() || water == null || distanceToWaterSq() > MAX_CAST_DISTANCE_SQ) {
+            if (!ai.success() || water == null || distanceToWaterSq() > maxCastDistanceSqBalance()) {
                 // The closest water may be behind a wall or unreachable shore.
                 // Continue searching rather than sleeping forever on that spot.
                 rejectWater();
@@ -641,6 +643,6 @@ public final class AIRobotFish extends AIRobot {
     @Override
     public int getEnergyCost() {
         // Discovering water and waiting for chunks is not active fishing.
-        return water == null ? 0 : 2;
+        return water == null ? 0 : BalanceConfig.robotCost("fish_mj_per_tick", 2);
     }
 }

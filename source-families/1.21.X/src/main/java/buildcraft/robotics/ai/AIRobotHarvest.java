@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.RobotBlockTargetReader;
 
 import buildcraft.robotics.internal.RobotBlockTarget;
@@ -24,7 +26,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** Harvests one mature crop block and drops the crop output at the robot, matching BuildCraft 7.1.x behavior. */
 public class AIRobotHarvest extends AIRobot {
-    private static final int HARVEST_DELAY_TICKS = 12;
+    @Override
+    public int getEnergyCost() { return BalanceConfig.robotCost("harvest_mj_per_tick", 1); }
+
+    private static int harvestDelayTicksBalance() { return BalanceConfig.robotInt("actions", "harvest_delay_ticks", 12); }
     private BlockIndex blockFound;
     private int delay;
 
@@ -53,7 +58,7 @@ public class AIRobotHarvest extends AIRobot {
             return;
         }
 
-        if (delay++ <= HARVEST_DELAY_TICKS) {
+        if (delay++ <= harvestDelayTicksBalance()) {
             return;
         }
 

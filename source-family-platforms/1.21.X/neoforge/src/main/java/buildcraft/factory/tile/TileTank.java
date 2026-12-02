@@ -7,6 +7,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import java.io.IOException;
@@ -101,7 +103,7 @@ public class TileTank extends TileBC_Neptune implements IDebuggable, IFluidHandl
     }
 
     public TileTank(BlockEntityType<?> type, BlockPos pos, BlockState state) {
-        this(type, 16 * FluidType.BUCKET_VOLUME, pos, state);
+        this(type, BalanceConfig.machineInt("buildcraftfactory:tank", "tank_capacity_mb", 16000), pos, state);
     }
 
     protected TileTank(int capacity, BlockPos pos, BlockState state) {

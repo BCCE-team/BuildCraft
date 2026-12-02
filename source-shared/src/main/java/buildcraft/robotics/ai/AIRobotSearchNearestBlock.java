@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
  * bounds. The node budget is spread across game ticks to protect server TPS.</p>
  */
 public class AIRobotSearchNearestBlock extends AIRobot {
-    private static final int DEFAULT_SEARCH_RADIUS = 96;
+    private static int defaultSearchRadiusBalance() { return BalanceConfig.robotInt("general", "block_search_range", 96); }
     private static final int MAX_EXPANDED_NODES = 262_144;
     /** Directed, multi-target A* must not flood an entire air-filled cave when
      * every queued vein has become inaccessible. Retry these targets later. */
@@ -588,7 +590,7 @@ public class AIRobotSearchNearestBlock extends AIRobot {
         nextPositiveProbeTick = Long.MIN_VALUE;
         initialized = true;
         start = robot.blockPosition().immutable();
-        int radius = DEFAULT_SEARCH_RADIUS;
+        int radius = defaultSearchRadiusBalance();
         if (maxDistanceToEnd > 0.0D) {
             radius = Math.max(radius, (int) Math.ceil(maxDistanceToEnd) + 8);
         }
@@ -724,7 +726,7 @@ public class AIRobotSearchNearestBlock extends AIRobot {
     public int getEnergyCost() {
         return sharedRoutePaused || watchProcessorQueue
                 && (queuedTargets == null && RobotProcessorWorkScheduler.isManagedMiner(robot)
-                        || RobotProcessorWorkScheduler.shouldRechargeBeforeWork(robot)) ? 0 : 2;
+                        || RobotProcessorWorkScheduler.shouldRechargeBeforeWork(robot)) ? 0 : BalanceConfig.robotCost("block_search_mj_per_tick", 2);
     }
 
     @Override

@@ -28,7 +28,7 @@ class BalanceIntegrationTest(unittest.TestCase):
                             str(tests / "BalanceIniTester.java"), str(tests / "BalanceConfigRuntimeTester.java")],
                            check=True, timeout=60)
             subprocess.run(["java", "-cp", str(classes), "BalanceIniTester"], cwd=work, check=True, timeout=30)
-            for mode in ("editor", "fresh", "restart"):
+            for mode in ("editor", "fresh", "restart", "panel-migration", "panel-precedence"):
                 with self.subTest(mode=mode):
                     game = work / ("editor" if mode == "restart" else mode)
                     game.mkdir(exist_ok=True)
@@ -50,6 +50,8 @@ class BalanceIntegrationTest(unittest.TestCase):
                 balance = read("lib/balance/BalanceConfig")
                 self.assertIn("ConfigurationRegistry.INSTANCE.installBalanceStorage", balance)
                 self.assertIn("Section.BALANCE", balance)
+                self.assertIn('Section.WORLD, List.of("Operating Modes", "Robotics")', balance)
+                self.assertIn("ConfigurationRegistry.INSTANCE.robotPanelEnabled()", balance)
                 self.assertIn("ApplyPolicy.WORLD_RESTART", balance)
                 registry = read("lib/internal/config/ConfigurationRegistry")
                 self.assertIn("balanceStorage.stageEditorChanges", registry)

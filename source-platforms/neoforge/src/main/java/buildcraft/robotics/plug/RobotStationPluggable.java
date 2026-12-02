@@ -1,5 +1,7 @@
 package buildcraft.robotics.plug;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.lib.internal.mj.MjCapabilities;
 
@@ -58,7 +60,6 @@ import buildcraft.lib.compat.RenderCompat;
 
 public class RobotStationPluggable extends PipePluggable implements IDockingStationProvider, IMjReceiver, IMjReadable {
     /** Robot charging is limited to 20 MJ per tick; the robot may accept less based on free battery capacity. */
-    private static final long MAX_CHARGE_PER_TICK = 20 * MjAmount.MICRO_MJ_PER_MJ;
 
     public enum RobotStationState {
         None,
@@ -149,9 +150,9 @@ public class RobotStationPluggable extends PipePluggable implements IDockingStat
             return 0;
         }
         if (robot instanceof EntityRobot entityRobot) {
-            return Math.min(entityRobot.getMjPowerRequestedForCharging(), MAX_CHARGE_PER_TICK);
+            return Math.min(entityRobot.getMjPowerRequestedForCharging(), BalanceConfig.robotChargeRate());
         }
-        return Math.min(Math.max(0L, robot.getBattery().getCapacity() - robot.getBattery().getStored()), MAX_CHARGE_PER_TICK);
+        return Math.min(Math.max(0L, robot.getBattery().getCapacity() - robot.getBattery().getStored()), BalanceConfig.robotChargeRate());
     }
 
 //? if mc_26_x && (>=26.3) {
@@ -201,7 +202,7 @@ public class RobotStationPluggable extends PipePluggable implements IDockingStat
 //?}
     public long getCapacity() {
         EntityRobotBase robot = getDockedRobot();
-        long capacity = robot == null || robot.getBattery() == null ? EntityRobotBase.MAX_ENERGY : robot.getBattery().getCapacity();
+        long capacity = robot == null || robot.getBattery() == null ? BalanceConfig.robotCapacity() : robot.getBattery().getCapacity();
         return EntityRobot.robotEnergyToMicroMj(capacity);
     }
 

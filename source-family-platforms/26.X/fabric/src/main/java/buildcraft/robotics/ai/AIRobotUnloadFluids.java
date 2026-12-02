@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
@@ -14,7 +16,7 @@ import buildcraft.lib.fluid.FabricFluidProperties;
 import buildcraft.transport.internal.pipe.FluidAction;
 
 public class AIRobotUnloadFluids extends AIRobot {
-    private static final int FLUID_UNLOAD_INITIAL_DELAY_TICKS = 10;
+    private static int fluidUnloadInitialDelayTicksBalance() { return BalanceConfig.robotInt("actions", "unload_fluids_initial_delay_ticks", 10); }
     private int waitedCycles;
     private int stalledTicks;
     private static final int MAX_STALLED_TICKS = 200;
@@ -32,7 +34,7 @@ public class AIRobotUnloadFluids extends AIRobot {
 
     public void update() {
         waitedCycles++;
-        if (waitedCycles <= FLUID_UNLOAD_INITIAL_DELAY_TICKS) {
+        if (waitedCycles <= fluidUnloadInitialDelayTicksBalance()) {
             return;
         }
 
@@ -75,7 +77,7 @@ public class AIRobotUnloadFluids extends AIRobot {
             return 0;
         }
 
-        FluidStack drainable = robot.drain(1000, FluidAction.SIMULATE);
+        FluidStack drainable = robot.drain(BalanceConfig.robotInt("actions", "fluid_unload_mb_per_tick", 1000), FluidAction.SIMULATE);
         if (drainable.isEmpty()) {
             return 0;
         }
@@ -124,6 +126,6 @@ public class AIRobotUnloadFluids extends AIRobot {
     }
 
     public int getEnergyCost() {
-        return 10;
+        return BalanceConfig.robotCost("unload_fluids_mj_per_tick", 10);
     }
 }

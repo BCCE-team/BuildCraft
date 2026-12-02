@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.copyStacks;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.retainStillMissing;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.sameStackCounts;
@@ -590,12 +592,12 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
     }
 
     private int computeRobotEnergyCost(BlockPos blockPos) {
-        return Math.max(8, (int) Math.ceil(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())) * 10.0D));
+        return BalanceConfig.robotPlacementCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())));
     }
 
     private int computeRobotBreakEnergyCost(BlockPos blockPos) {
         long breakMj = Math.max(1L, BlockUtil.computeBlockBreakPower(tile.getWorldBC(), blockPos) / MjAmount.MICRO_MJ_PER_MJ);
-        return Math.max(16, computeRobotEnergyCost(blockPos) + (int) Math.min(10_000L, breakMj));
+        return BalanceConfig.robotExcavationCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())), breakMj);
     }
 
     public enum RobotBuildResult {
@@ -1005,7 +1007,7 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
                     level, BlockPos.ZERO, entity)) != null)
             .collect(Collectors.toList());
         if (!toKill.isEmpty()) {
-            if (!tile.getBattery().isFull()) {
+            if (tile.getBattery().getStored() < Math.ceil(tile.getBattery().getCapacity() * BalanceConfig.machine("buildcraftbuilders:builder", "entity_required_buffer_fraction", 1))) {
                 level.getProfiler().pop();
                 return false;
             } else {
@@ -1035,7 +1037,7 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
         if (toSpawn.isEmpty()) {
             return failedEntityPlacements.isEmpty();
         }
-        if (!tile.getBattery().isFull()) {
+        if (tile.getBattery().getStored() < Math.ceil(tile.getBattery().getCapacity() * BalanceConfig.machine("buildcraftbuilders:builder", "entity_required_buffer_fraction", 1))) {
             return false;
         }
 

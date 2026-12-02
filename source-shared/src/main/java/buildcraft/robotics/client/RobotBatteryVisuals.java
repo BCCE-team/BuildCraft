@@ -1,7 +1,8 @@
 /* Copyright (c) 2026 BCCE contributors. MPL-2.0. */
 package buildcraft.robotics.client;
 
-import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.item.ItemRobot;
 import net.minecraft.world.item.ItemStack;
 
@@ -18,17 +19,22 @@ public final class RobotBatteryVisuals {
     }
 
     public static int energyFromPercent(int percent) {
-        return (int) ((long) Math.max(0, Math.min(100, percent)) * EntityRobotBase.MAX_ENERGY / 100L);
+        return (int) ((long) Math.max(0, Math.min(100, percent)) * BalanceConfig.robotCapacity() / 100L);
     }
 
     public static int brightness(int energy) {
-        int clamped = Math.max(0, Math.min(EntityRobotBase.MAX_ENERGY, energy));
-        return (int) ((255L * clamped + EntityRobotBase.MAX_ENERGY / 2L) / EntityRobotBase.MAX_ENERGY);
+        return brightness(energy, BalanceConfig.robotCapacity());
+    }
+
+    public static int brightness(int energy, int capacity) {
+        int limit = Math.max(1, capacity);
+        int clamped = Math.max(0, Math.min(limit, energy));
+        return (int) ((255L * clamped + limit / 2L) / limit);
     }
 
     public static int sideTint(ItemStack stack) {
         // Item/GUI colors multiply the red texture by RGB, not by alpha.
-        int value = brightness(ItemRobot.getEnergy(stack));
+        int value = brightness(ItemRobot.getEnergy(stack), ItemRobot.getEnergyCapacity(stack));
         return 0xFF000000 | value * 0x010101;
     }
 

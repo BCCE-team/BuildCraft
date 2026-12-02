@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.misc.SaturatingAmounts;
 
 import buildcraft.lib.compat.NbtCompat;
@@ -140,16 +142,18 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
      * behaviour of every snapshot builder. The normal Builder keeps the original values, while machines such as the
      * Filler may override only the limits that are relevant to them.
      */
+    protected String balanceMachineId() { return "buildcraftbuilders:builder"; }
+
     protected int getChecksPerTick() {
-        return CHECKS_PER_TICK;
+        return BalanceConfig.machineInt("buildcraftbuilders:builder", "checks_per_tick", 24);
     }
 
     protected int getFastChecksPerTick() {
-        return FAST_CHECKS_PER_TICK;
+        return BalanceConfig.machineInt("buildcraftbuilders:builder", "initial_checks_per_tick", 128);
     }
 
     protected long getMaxPowerPerTick() {
-        return MAX_POWER_PER_TICK;
+        return BalanceConfig.machineMj("buildcraftbuilders:builder", "max_work_mj_per_tick", 512);
     }
 
     protected abstract Snapshot.BuildingInfo getBuildingInfo();
@@ -588,7 +592,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
                         0
                     )
                 )
-                .limit(MAX_QUEUE_SIZE - breakTasks.size())
+                .limit(Math.max(0, BalanceConfig.machineInt(balanceMachineId(), "max_queued_tasks", 64) - breakTasks.size()))
                 .forEach(breakTasks::add);
         } else {
             leftToBreak = 0;
@@ -620,7 +624,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
                     })
                     .mapToObj(this::indexToPos)
                     .filter(this::isReadyToPlace)
-                    .limit(MAX_QUEUE_SIZE - placeTasks.size())
+                    .limit(Math.max(0, BalanceConfig.machineInt(balanceMachineId(), "max_queued_tasks", 64) - placeTasks.size()))
                     .filter(this::canPlace)
                     .map(blockPos ->
                         new PlaceTask(
@@ -790,14 +794,15 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
         if (remainingProgress <= 0 || maxPower <= 0) {
             return 0;
         }
-        long wantedPower = Math.min(ceilDiv(remainingProgress, POWER_EFFICIENCY_MULTIPLIER), maxPower);
+        int efficiency = BalanceConfig.machineInt(balanceMachineId(), "progress_per_mj", 2);
+        long wantedPower = Math.min(ceilDiv(remainingProgress, efficiency), maxPower);
         long extractedPower = tile.getBattery().extractPower(0, wantedPower);
         if (extractedPower > 0) {
             // Progress is scaled by POWER_EFFICIENCY_MULTIPLIER, while refunds must use the physical amount
             // removed from the battery so energy remains conserved.
             reservePower.accept(extractedPower);
         }
-        return Math.min(remainingProgress, extractedPower * POWER_EFFICIENCY_MULTIPLIER);
+        return Math.min(remainingProgress, extractedPower * efficiency);
     }
 
     static long legacyReservedPowerForProgress(long progress) {
@@ -996,7 +1001,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
         }
 
         public long getTarget() {
-            return BlockUtil.computeBlockBreakPower(tile.getWorldBC(), pos);
+            return BalanceConfig.scaleEnergy(balanceMachineId(), "breaking_energy_multiplier", BlockUtil.computeBlockBreakPower(tile.getWorldBC(), pos));
         }
 
         public void writePayload(FriendlyByteBuf buffer) {
@@ -1053,7 +1058,7 @@ public abstract class SnapshotBuilder<T extends ITileForSnapshotBuilder> impleme
         }
 
         public long getTarget() {
-            return (long) (Math.sqrt(pos.distSqr(tile.getBuilderPos())) * 10 * MjAmount.MICRO_MJ_PER_MJ);
+            return (long) (Math.sqrt(pos.distSqr(tile.getBuilderPos())) * BalanceConfig.machineMj(balanceMachineId(), "placement_energy_mj_per_block", 10));
         }
 
         public void writePayload(FriendlyByteBuf buffer) {

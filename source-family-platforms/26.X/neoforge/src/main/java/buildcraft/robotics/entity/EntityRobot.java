@@ -1,6 +1,8 @@
 //? source if >=26.3
 package buildcraft.robotics.entity;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.entity.RobotStationData.getStation;
 import static buildcraft.robotics.entity.RobotStationData.copyIndex;
 import static buildcraft.robotics.entity.RobotStationData.writeStation;
@@ -116,6 +118,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     private static final EntityDataAccessor<Integer> ROBOT_DOCK_Z = SynchedEntityData.defineId(EntityRobot.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ROBOT_DOCK_SIDE = SynchedEntityData.defineId(EntityRobot.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ROBOT_ENERGY = SynchedEntityData.defineId(EntityRobot.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> ROBOT_ENERGY_CAPACITY = SynchedEntityData.defineId(EntityRobot.class, EntityDataSerializers.INT);
     /**
      * BuildCraft robot coordinates use the centre of the 0.5x0.5x0.5 cube, while modern LivingEntity positions are
      * normally feet-based. A centred bounding box is therefore restored after every snap or direct movement to prevent
@@ -126,10 +129,10 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     public static final int TRANSFER_INV_SLOTS = 4;
     public static final int MAX_FLUID = 4_000;
 
-    private final net.minecraft.core.NonNullList<ItemStack> inventory = net.minecraft.core.NonNullList.withSize(TRANSFER_INV_SLOTS, ItemStack.EMPTY);
+    private final net.minecraft.core.NonNullList<ItemStack> inventory = net.minecraft.core.NonNullList.withSize(BalanceConfig.robotInt("general", "cargo_slots", TRANSFER_INV_SLOTS), ItemStack.EMPTY);
     private final List<ItemStack> wearables = new ArrayList<>();
     private final WeakHashMap<Entity, Long> unreachableEntities = new WeakHashMap<>();
-    private final MjBattery battery = new MjBattery(MAX_ENERGY);
+    private final MjBattery battery = new MjBattery(BalanceConfig.robotCapacity());
 
     private BoardEntry boardEntry = BCRoboticsBoards.EMPTY;
     private RedstoneBoardRobot board;
@@ -220,7 +223,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         if (BCLibConfig.hidePowerValues) {
             return LocaleUtil.localize("buildcraft.value.hidden");
         }
-        long clamped = Math.max(0L, Math.min((long) MAX_ENERGY, robotEnergy));
+        long clamped = Math.max(0L, robotEnergy);
         return MjFormatting.formatMicroMj(robotEnergyToMicroMj(clamped));
     }
 
@@ -333,15 +336,20 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     }
 
     public void setEnergy(int energy) {
-        int clampedEnergy = Math.max(0, Math.min(MAX_ENERGY, energy));
+        int clampedEnergy = Math.max(0, Math.min((int) battery.getCapacity(), energy));
         battery.extractAll();
         battery.insert(MjAmount.ofMicro(clampedEnergy), OperationMode.EXECUTE);
         entityData.set(ROBOT_ENERGY, clampedEnergy);
+        if (!level().isClientSide()) entityData.set(ROBOT_ENERGY_CAPACITY, (int) battery.getCapacity());
+    }
+
+    public int getEnergyCapacityForRendering() {
+        return level().isClientSide() ? Math.max(1, entityData.get(ROBOT_ENERGY_CAPACITY)) : (int) battery.getCapacity();
     }
 
     public int getEnergyForRendering() {
         if (level().isClientSide()) {
-            return Mth.clamp(entityData.get(ROBOT_ENERGY), 0, MAX_ENERGY);
+            return Mth.clamp(entityData.get(ROBOT_ENERGY), 0, getEnergyCapacityForRendering());
         }
         return getEnergy();
     }
@@ -457,6 +465,8 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         battery.tick(level(), position());
         if (!level().isClientSide()) {
             int energy = getEnergy();
+            int capacity = (int) battery.getCapacity();
+            if (entityData.get(ROBOT_ENERGY_CAPACITY) != capacity) entityData.set(ROBOT_ENERGY_CAPACITY, capacity);
             if (entityData.get(ROBOT_ENERGY) != energy) {
                 entityData.set(ROBOT_ENERGY, energy);
             }
@@ -904,6 +914,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         builder.define(ROBOT_DOCK_Z, 0);
         builder.define(ROBOT_DOCK_SIDE, -1);
         builder.define(ROBOT_ENERGY, 0);
+        builder.define(ROBOT_ENERGY_CAPACITY, 100_000);
     }
 
     protected void addAdditionalSaveData(ValueOutput output) {
@@ -956,6 +967,8 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
         setBoard(BCRoboticsBoards.getById(input.getStringOr("boardId", "")));
         robotId = input.getLongOr("robotId", NULL_ROBOT_ID);
         battery.deserializeNBT(registries, input.read("battery", CompoundTag.CODEC).orElseGet(CompoundTag::new));
+        long excessEnergy = battery.getStored() - battery.getCapacity();
+        if (excessEnergy > 0) battery.extractPower(excessEnergy);
         itemActive = input.getBooleanOr("itemActive", false);
         ticksCharging = input.getIntOr("ticksCharging", 0);
         chargeRemainder = input.getLongOr("chargeRemainder", 0L);
@@ -1102,12 +1115,12 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
             return false;
         }
         hurtTime = hurtDuration = 10;
-        int mul = 2600;
+        int mul = (int) Math.round(BalanceConfig.robot("general", "damage_mj_per_hit_point", 26) * 100);
         for (ItemStack wearable : wearables) {
             if (ItemCompat.isArmor(wearable)) {
                 mul = mul * 2 / Math.max(2, 2 + ItemCompat.getArmorDefense(wearable));
             } else {
-                mul = Math.round(mul * 0.7F);
+                mul = Math.round(mul * (float) BalanceConfig.robot("general", "unarmored_equipment_damage_multiplier", .7));
             }
         }
         long energy = Math.round(amount * mul);
@@ -1173,7 +1186,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
             return;
         }
 
-        float[] attackDamage = { 2.0F };
+        float[] attackDamage = { (float) BalanceConfig.robot("general", "base_attack_damage", 2) };
         if (!itemInUse.isEmpty()) {
             itemInUse.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
                 if (attribute.equals(Attributes.ATTACK_DAMAGE)) {
@@ -1333,7 +1346,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     }
 
     public int getMaxStackSize() {
-        return 64;
+        return BalanceConfig.robotInt("general", "cargo_stack_limit", 64);
     }
 
     public void setChanged() {
@@ -1633,7 +1646,9 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
 
     public void readSpawnData(RegistryFriendlyByteBuf buffer) {
         setBoard(BCRoboticsBoards.getById(buffer.readUtf(32767)));
-        setEnergy(buffer.readVarInt());
+        int spawnEnergy = Math.max(0, buffer.readVarInt());
+        setEnergy(spawnEnergy);
+        entityData.set(ROBOT_ENERGY, spawnEnergy);
         entityData.set(ROBOT_ASLEEP, buffer.readBoolean());
         aimYaw = buffer.readFloat();
         aimPitch = buffer.readFloat();
@@ -1657,7 +1672,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
     }
 
     public int getTankCapacity(int tank) {
-        return tank == 0 ? MAX_FLUID : 0;
+        return tank == 0 ? BalanceConfig.robotInt("general", "fluid_capacity_mb", MAX_FLUID) : 0;
     }
 
     public boolean isFluidValid(int tank, FluidStack stack) {
@@ -1666,7 +1681,7 @@ public class EntityRobot extends EntityRobotBase implements IEntityWithComplexSp
 
     public int fill(FluidStack resource, FluidAction action) {
         if (resource == null || resource.isEmpty() || !isFluidValid(0, resource)) return 0;
-        int accepted = Math.min(MAX_FLUID - tank.getAmount(), resource.getAmount());
+        int accepted = Math.min(getTankCapacity(0) - tank.getAmount(), resource.getAmount());
         if (accepted <= 0) return 0;
         if (action.execute()) {
             fluidJournal.record();

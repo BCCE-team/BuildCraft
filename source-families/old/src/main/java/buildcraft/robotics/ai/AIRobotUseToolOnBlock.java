@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -23,7 +25,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** Uses the equipped tool on a target block; the farmer board uses it to hoe dirt into farmland. */
 public class AIRobotUseToolOnBlock extends AIRobot {
-    private static final int USE_DELAY_TICKS = 12;
+    private static int useDelayTicksBalance() { return BalanceConfig.robotInt("actions", "tool_delay_ticks", 12); }
 
     private BlockIndex useToBlock;
     private int useCycles;
@@ -62,7 +64,7 @@ public class AIRobotUseToolOnBlock extends AIRobot {
             return;
         }
 
-        if (useCycles++ <= USE_DELAY_TICKS) {
+        if (useCycles++ <= useDelayTicksBalance()) {
             return;
         }
 
@@ -134,7 +136,7 @@ public class AIRobotUseToolOnBlock extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 8;
+        return BalanceConfig.robotCost("use_tool_mj_per_tick", 8);
     }
 
     @Override

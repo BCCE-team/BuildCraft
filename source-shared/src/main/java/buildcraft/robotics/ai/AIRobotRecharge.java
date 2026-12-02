@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
@@ -44,7 +46,7 @@ public class AIRobotRecharge extends AIRobot {
 
     @Override
     public void update() {
-        if (robot.getEnergy() >= EntityRobotBase.MAX_ENERGY - 500) {
+        if (robot.getEnergy() >= robot.getBattery().getCapacity() - BalanceConfig.robotRechargeMargin((int) robot.getBattery().getCapacity())) {
             terminate();
         }
     }

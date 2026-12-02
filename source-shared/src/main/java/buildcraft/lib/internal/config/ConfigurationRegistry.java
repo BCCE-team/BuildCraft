@@ -22,6 +22,50 @@ public final class ConfigurationRegistry implements ConfigurationService {
     private final Map<String, ConfigDefinition> definitions = new LinkedHashMap<>();
     private final EnumMap<Scope, Map<String, String>> saved = new EnumMap<>(Scope.class);
     private final Map<String, String> active = new HashMap<>();
+    // Machine balance is read from hot tick paths. Publish an immutable numeric snapshot at
+    // registration and world boundaries, avoiding locking, string construction and parsing per operation.
+    private volatile Map<String, Map<String, Double>> machineBalance = Map.of();
+    private volatile Map<String, Map<String, Double>> robotBalance = Map.of();
+    private static final String ROBOT_PREFIX = "buildcraft:balance/robot/";
+    private static final String MACHINE_PREFIX = "buildcraft:balance/machine/";
+    public static final String ROBOT_PANEL_ENABLED = "buildcraftrobotics:general/robotPanelEnabled";
+    private static final String LEGACY_ROBOT_PANEL_ENABLED = "buildcraft:balance/robot/panel/enabled";
+    private volatile boolean robotPanelEnabled = true;
+
+    public boolean robotPanelEnabled() { return robotPanelEnabled; }
+
+    public double machineBalance(String machine, String key, double fallback) {
+        Map<String, Double> values = machineBalance.get(machine);
+        if (values == null) return fallback;
+        Double value = values.get(key);
+        return value == null ? fallback : value;
+    }
+
+    public double robotBalance(String robot, String key, double fallback) {
+        Map<String, Double> values = robotBalance.get(robot);
+        if (values == null) return fallback;
+        return values.getOrDefault(key, fallback);
+    }
+
+    public synchronized void refreshMachineBalance() {
+        robotPanelEnabled = Boolean.parseBoolean(active.getOrDefault(ROBOT_PANEL_ENABLED, "true"));
+        Map<String, Map<String, Double>> next = new HashMap<>();
+        Map<String, Map<String, Double>> robots = new HashMap<>();
+        active.forEach((id, value) -> {
+            boolean machineKey = id.startsWith(MACHINE_PREFIX);
+            if (!machineKey && !id.startsWith(ROBOT_PREFIX)) return;
+            String suffix = id.substring((machineKey ? MACHINE_PREFIX : ROBOT_PREFIX).length());
+            int last = suffix.lastIndexOf('/');
+            if (last < 0) return;
+            String machine = suffix.substring(0, last).replace('/', ':');
+            double numeric = "true".equals(value) ? 1 : "false".equals(value) ? 0 : Double.parseDouble(value);
+            (machineKey ? next : robots).computeIfAbsent(machine, unused -> new HashMap<>()).put(suffix.substring(last + 1), numeric);
+        });
+        next.replaceAll((key, values) -> Map.copyOf(values));
+        machineBalance = Map.copyOf(next);
+        robots.replaceAll((key, values) -> Map.copyOf(values));
+        robotBalance = Map.copyOf(robots);
+    }
     private final EnumMap<Scope, Long> revisions = new EnumMap<>(Scope.class);
     private final EnumMap<Scope, IllegalStateException> schemaErrors = new EnumMap<>(Scope.class);
     private final EnumMap<Scope, IOException> readErrors = new EnumMap<>(Scope.class);
@@ -49,6 +93,31 @@ public final class ConfigurationRegistry implements ConfigurationService {
         Map<String, String> result = new LinkedHashMap<>(source);
         result.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
         return result;
+    }
+
+    /** Move the former INI switch into the ordinary server defaults before deleting the old key. */
+    public synchronized void migrateRobotPanelDefault(String legacyIniValue) throws IOException {
+        checkRegistrationOpen();
+        checkReadable(Scope.SERVER);
+        Path target = globalFile(Scope.SERVER);
+        Map<String, String> disk = read(target);
+        if (migrateRobotPanelKey(disk, legacyIniValue)) {
+            if (Files.exists(target)) backupLegacyBalance(target);
+            write(target, disk);
+            saved.get(Scope.SERVER).put(ROBOT_PANEL_ENABLED, disk.get(ROBOT_PANEL_ENABLED));
+        }
+    }
+
+    private static boolean migrateRobotPanelKey(Map<String, String> values, String legacyIniValue) {
+        if (values.containsKey(ROBOT_PANEL_ENABLED)) return false;
+        String legacy = legacyIniValue != null ? legacyIniValue : values.get(LEGACY_ROBOT_PANEL_ENABLED);
+        if (legacy == null) return false;
+        if (!legacy.equalsIgnoreCase("true") && !legacy.equalsIgnoreCase("false")) {
+            System.err.println("[BCCE/Config] Invalid legacy Robot Control Panel toggle; using enabled");
+            legacy = "true";
+        }
+        values.put(ROBOT_PANEL_ENABLED, Boolean.toString(Boolean.parseBoolean(legacy)));
+        return true;
     }
 
     /** Install once after INI migration and before registering the balance definitions. */
@@ -238,8 +307,9 @@ public final class ConfigurationRegistry implements ConfigurationService {
         Path nextFile = root.resolve("buildcraft").resolve("configuration.properties");
         Map<String, String> world = read(nextFile);
         boolean legacyBalance = false;
-        // Migrate old world values before removing them; existing INIs always win.
+        // Migrate old world values before removing them; existing balance INIs always win.
         if (balanceStorage != null) {
+            migrateRobotPanelKey(world, null);
             var migrated = balanceStorage.migrateWorld(nextFile);
             if (migrated.isPresent()) saved.get(Scope.SERVER).putAll(migrated.get());
             legacyBalance = world.keySet().removeIf(ConfigurationRegistry::isBalanceKey);
@@ -295,6 +365,7 @@ public final class ConfigurationRegistry implements ConfigurationService {
         for (ConfigDefinition def : definitions.values()) if (def.scope() == scope
                 && (includeRestart || def.applyPolicy() != ConfigDefinition.ApplyPolicy.RESTART))
             active.put(def.id(), source.getOrDefault(def.id(), def.defaultValue()));
+        if (scope == Scope.SERVER) refreshMachineBalance();
     }
 
     /** Client play-session login, not dimension changes or server-side world lifecycle. */

@@ -61,7 +61,7 @@ public class RenderRobot extends EntityRenderer<EntityRobot> {
         // Placed robots retain their sleep state; an empty battery never lights either overlay.
         if (!robot.isAsleepForRendering() && robot.getEnergyForRendering() > 0) {
             float storagePercent = Math.max(0.0F, Math.min(1.0F,
-                    robot.getEnergyForRendering() / (float) EntityRobot.MAX_ENERGY));
+                    robot.getEnergyForRendering() / (float) robot.getEnergyCapacityForRendering()));
             renderRobotCube(buffer.getBuffer(RenderType.entityTranslucent(OVERLAY_RED)),
                     pose.pose(), pose.normal(), LightTexture.FULL_BRIGHT, 1.0F, storagePercent);
             renderRobotCube(buffer.getBuffer(RenderType.entityTranslucent(OVERLAY_CYAN)),

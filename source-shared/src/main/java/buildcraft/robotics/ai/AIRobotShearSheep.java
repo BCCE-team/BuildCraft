@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
 import buildcraft.lib.misc.FakePlayerProvider;
@@ -23,9 +25,9 @@ import net.minecraft.world.entity.player.Player;
 
 /** Navigates to a sheep and shears it as the robot owner; wool stays in the world for Picker Robots. */
 public final class AIRobotShearSheep extends AIRobot {
-    private static final int SHEAR_DELAY_TICKS = 12;
+    private static int shearDelayTicksBalance() { return BalanceConfig.robotInt("actions", "shear_delay_ticks", 12); }
     /** 1.5 blocks between entity positions: the robot must get close enough to visibly shear. */
-    private static final double SHEAR_REACH_SQ = 1.5D * 1.5D;
+    private static double shearReachSqBalance() { return (BalanceConfig.robot("shepherd", "shear_reach_blocks", 1.5)) * (BalanceConfig.robot("shepherd", "shear_reach_blocks", 1.5)); }
     private Sheep target;
     private long targetClaim;
     private int delay;
@@ -43,7 +45,7 @@ public final class AIRobotShearSheep extends AIRobot {
 
     @Override
     public void preempt(AIRobot ai) {
-        if (ai instanceof AIRobotGotoBlock && validTarget() && robot.distanceToSqr(target) <= SHEAR_REACH_SQ) {
+        if (ai instanceof AIRobotGotoBlock && validTarget() && robot.distanceToSqr(target) <= shearReachSqBalance()) {
             abortDelegateAI();
             robot.setItemActive(true);
         }
@@ -63,7 +65,7 @@ public final class AIRobotShearSheep extends AIRobot {
             terminate();
             return;
         }
-        if (robot.distanceToSqr(target) > SHEAR_REACH_SQ) {
+        if (robot.distanceToSqr(target) > shearReachSqBalance()) {
             BlockPos pos = target.blockPosition();
             startDelegateAI(new AIRobotGotoBlock(robot, pos.getX(), pos.getY(), pos.getZ()));
             robot.setItemActive(false);
@@ -71,7 +73,7 @@ public final class AIRobotShearSheep extends AIRobot {
         }
         robot.aimItemAt(target.blockPosition());
         robot.setItemActive(true);
-        if (++delay < SHEAR_DELAY_TICKS) return;
+        if (++delay < shearDelayTicksBalance()) return;
 
         if (!validTarget() || !RobotAutomationSupport.permitsEntity(robot, level, target,
                 WorldOperationKind.ENTITY_INTERACT, OperationMode.EXECUTE)) {
@@ -134,6 +136,6 @@ public final class AIRobotShearSheep extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 12;
+        return BalanceConfig.robotCost("shear_mj_per_tick", 12);
     }
 }

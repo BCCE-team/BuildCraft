@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.area.IBox;
 import buildcraft.lib.internal.core.IStackFilter;
 import buildcraft.lib.internal.area.IZone;
@@ -343,7 +345,7 @@ public class AIRobotFetchItem extends AIRobot {
     public int getEnergyCost() {
         // A connected picker waiting for panel discovery is idle, not
         // performing a 250-block scan; it must not drain its battery.
-        return target == null && RobotPickupScheduler.hasController(robot) ? 0 : 15;
+        return target == null && RobotPickupScheduler.hasController(robot) ? 0 : BalanceConfig.robotCost("pickup_mj_per_tick", 15);
     }
 
     @Override

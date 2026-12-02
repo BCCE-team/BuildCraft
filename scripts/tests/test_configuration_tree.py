@@ -35,6 +35,15 @@ public class TreeProbe {
         ok(!ConfigurationTree.under(slash,parent));
         expanded.remove(parent);
         ok(ConfigurationTree.visible(categories,expanded).equals(collapsed));
+        var robots = List.of("Robots");
+        var general = List.of("Robots", "General");
+        var actions = List.of("Robots", "Actions");
+        var builder = List.of("Robots", "Builder");
+        var other = List.of("Machines");
+        var otherGeneral = List.of("Machines", "General");
+        var otherBuilder = List.of("Machines", "Builder");
+        var robotTree = ConfigurationTree.visible(List.of(builder, actions, general, otherGeneral, otherBuilder), Set.of(robots, other));
+        ok(robotTree.stream().map(ConfigurationTree.Node::path).toList().equals(List.of(other, otherBuilder, otherGeneral, robots, general, actions, builder)));
         System.out.println("Configuration tree tests passed");
     }
 }

@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.function.Predicate;
 
 import buildcraft.lib.internal.area.IZone;
@@ -88,6 +90,6 @@ public class AIRobotSearchEntity extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 2;
+        return BalanceConfig.robotCost("entity_search_mj_per_tick", 2);
     }
 }

@@ -1,5 +1,7 @@
 package buildcraft.robotics.item;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.misc.ItemStackUtil;
 import java.util.List;
 import java.util.function.Consumer;
@@ -44,7 +46,8 @@ public class ItemRobot extends Item implements ICreativeTabItemProvider {
         board.nbt().createBoard(boardTag);
         CompoundTag tag = new CompoundTag();
         tag.put("board", boardTag);
-        tag.putInt("energy", Math.max(0, Math.min(EntityRobotBase.MAX_ENERGY, energy)));
+        tag.putInt("energy", Math.max(0, Math.min(BalanceConfig.robotCapacity(), energy)));
+        tag.putInt("energy_capacity", BalanceConfig.robotCapacity());
         tag.putString("robot_key", board.key());
         ItemStackUtil.setCustomData(stack, tag);
         return stack;
@@ -54,13 +57,18 @@ public class ItemRobot extends Item implements ICreativeTabItemProvider {
         return ItemStackUtil.getCustomData(stack).getInt("energy");
     }
 
+    public static int getEnergyCapacity(ItemStack stack) {
+        int capacity = ItemStackUtil.getCustomData(stack).getInt("energy_capacity");
+        return capacity > 0 && capacity <= 100_000_000 ? capacity : BalanceConfig.robotCapacity();
+    }
+
     @Override
     public void addCreativeTabItems(Consumer<ItemStack> output) {
         BCRoboticsBoards.init();
         output.accept(createRobotStack(BCRoboticsBoards.EMPTY, 0));
         for (BoardEntry board : BCRoboticsBoards.robotEntries()) {
             output.accept(createRobotStack(board, 0));
-            output.accept(createRobotStack(board, EntityRobotBase.MAX_ENERGY));
+            output.accept(createRobotStack(board, BalanceConfig.robotCapacity()));
         }
     }
 
@@ -85,7 +93,7 @@ public class ItemRobot extends Item implements ICreativeTabItemProvider {
                 tooltip.accept(Component.translatable("tooltip.buildcraftrobotics.in_dev").withStyle(ChatFormatting.RED));
             }
             tooltip.accept(Component.translatable("tooltip.buildcraftrobotics.robot.energy",
-                    EntityRobot.formatRobotEnergy(getEnergy(stack)), EntityRobot.formatRobotEnergy(EntityRobotBase.MAX_ENERGY))
+                    EntityRobot.formatRobotEnergy(getEnergy(stack)), EntityRobot.formatRobotEnergy(getEnergyCapacity(stack)))
                     .withStyle(ChatFormatting.GRAY));
         }
     }

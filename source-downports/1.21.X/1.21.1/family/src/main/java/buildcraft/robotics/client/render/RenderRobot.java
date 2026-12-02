@@ -46,7 +46,7 @@ public class RenderRobot extends EntityRenderer<EntityRobot> {
         // The active overlay is always visible for inventory items; placed robots show it only while doing work.
         if (!robot.isAsleepForRendering() && robot.getEnergyForRendering() > 0) {
             float storagePercent = Math.max(0.0F, Math.min(1.0F,
-                    robot.getEnergyForRendering() / (float) EntityRobot.MAX_ENERGY));
+                    robot.getEnergyForRendering() / (float) robot.getEnergyCapacityForRendering()));
             renderRobotCube(buffer.getBuffer(RenderType.entityTranslucent(OVERLAY_RED)),
                     pose, LightTexture.FULL_BRIGHT, 1.0F, storagePercent);
             renderRobotCube(buffer.getBuffer(RenderType.entityTranslucent(OVERLAY_CYAN)),

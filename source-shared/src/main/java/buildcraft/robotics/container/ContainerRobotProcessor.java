@@ -113,11 +113,11 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
     public static final int SCAN_NO_CHUNKS = 4;
     public static final int SCAN_NO_POWER = 5;
 
-    public record PowerState(long stored, long requested, long consumed) { }
-    private PowerState powerState = new PowerState(0L, 0L, 0L);
+    public record PowerState(long stored, long requested, long consumed, long capacity, long maxRequested) { }
+    private PowerState powerState = new PowerState(0L, 0L, 0L, TileRobotProcessor.ENERGY_CAPACITY, buildcraft.robotics.scheduler.RobotProcessorPower.MAX_PER_TICK);
     private PowerState lastSentPowerState;
     public PowerState getPowerState() { return powerState; }
-    public long getEnergyCapacity() { return TileRobotProcessor.ENERGY_CAPACITY; }
+    public long getEnergyCapacity() { return powerState.capacity(); }
 
     /** Values received from the server, never computed from the client's world. */
     public record ScanProgress(int percent, int passPercent, int phase, int sections) { }
@@ -345,7 +345,7 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
         }
         if (playerInventory.player instanceof ServerPlayer && processor != null) {
             PowerState power = new PowerState(processor.getStoredEnergy(), processor.getRequestedPower(),
-                    processor.getConsumedPower());
+                    processor.getConsumedPower(), processor.getEnergyCapacity(), processor.getMaxRequestedPower());
             if (lastSentPowerState == null || ((snapshotTick % 5 == 0
                     || power.requested() != lastSentPowerState.requested()
                     || power.consumed() != lastSentPowerState.consumed()) && !power.equals(lastSentPowerState))) {
@@ -355,6 +355,8 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
                     out.writeLong(power.stored());
                     out.writeLong(power.requested());
                     out.writeLong(power.consumed());
+                    out.writeLong(power.capacity());
+                    out.writeLong(power.maxRequested());
                 });
             }
             var serverProgress = processor.getScanProgress();
@@ -492,7 +494,7 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
                 }
             }
             int percent = Math.max(0, Math.min(100,
-                    (int) ((long) robot.getEnergy() * 100 / EntityRobotBase.MAX_ENERGY)));
+                    (int) ((long) robot.getEnergy() * 100 / Math.max(1L, robot.getBattery().getCapacity()))));
             // Only execution AIs with measurable work expose a percentage.
             // Movement/search never masquerade as execution progress.
             int progress = activeAI == null ? -1 : activeAI.getExecutionProgress();
@@ -716,10 +718,11 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
             }
         } else if (id == ID_POWER_STATE && side == BCNetworkSide.CLIENT) {
             long stored = buffer.readLong(), requested = buffer.readLong(), consumed = buffer.readLong();
-            long max = buildcraft.robotics.scheduler.RobotProcessorPower.MAX_PER_TICK;
-            if (stored < 0 || stored > TileRobotProcessor.ENERGY_CAPACITY || requested < 0 || requested > max
+            long capacity = buffer.readLong(), max = buffer.readLong();
+            if (capacity <= 0 || capacity > 1_000_000_000_000L || max <= 0 || max > 170_000_000_000L
+                    || stored < 0 || stored > capacity || requested < 0 || requested > max
                     || consumed < 0 || consumed > requested) throw new IOException("Invalid processor power state");
-            powerState = new PowerState(stored, requested, consumed);
+            powerState = new PowerState(stored, requested, consumed, capacity, max);
         } else if (id == ID_SCAN_PROGRESS && side == BCNetworkSide.CLIENT) {
             scanProgress = new ScanProgress(
                     NetworkSecurity.requireRange(buffer.readUnsignedByte(), 0, 100, "scan percent"),

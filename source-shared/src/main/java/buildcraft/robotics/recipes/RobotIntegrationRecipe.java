@@ -1,5 +1,7 @@
 package buildcraft.robotics.recipes;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 
 import java.util.List;
@@ -63,7 +65,7 @@ public class RobotIntegrationRecipe implements IntegrationRecipeDefinition {
         }
         int energy = ItemRobot.getEnergy(target);
         if (energy <= 0) {
-            energy = EntityRobotBase.SAFETY_ENERGY;
+            energy = (int) Math.round(BalanceConfig.robotCapacity() * BalanceConfig.robot("general", "initial_charge_fraction", 0.2));
         }
         return ItemRobot.createRobotStack(board, energy);
     }

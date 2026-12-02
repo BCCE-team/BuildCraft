@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.copyStacks;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.retainStillMissing;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.sameStackCounts;
@@ -74,7 +76,7 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
     /** Entity construction spends energy like normal placement tasks. Never wait
      * for the entire 16,000 MJ Builder battery to fill merely to place a frame
      * or an armor stand. Energy is charged only after a verified placement. */
-    private static final long ENTITY_ACTION_MICRO_MJ = 4L * MjAmount.MICRO_MJ_PER_MJ;
+    private static long entityActionEnergy() { return BalanceConfig.machineMj("buildcraftbuilders:builder", "entity_action_energy_mj", 4); }
     //? }
     private static final String FLUID_STACK_KEY = "BuilderFluidStack";
     private static final int DEFERRED_INVENTORY_SCAN_BUDGET = 64;
@@ -102,12 +104,12 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
 
     //? if >=26.1 {
     private boolean hasEntityActionPower() {
-        return tile.getBattery().getStored() >= ENTITY_ACTION_MICRO_MJ;
+        return tile.getBattery().getStored() >= entityActionEnergy();
     }
 
     /** The caller must verify that the operation took effect before charging MJ. */
     private void chargeEntityAction() {
-        tile.getBattery().extractPower(ENTITY_ACTION_MICRO_MJ, ENTITY_ACTION_MICRO_MJ);
+        tile.getBattery().extractPower(entityActionEnergy(), entityActionEnergy());
     }
     //? }
 
@@ -606,12 +608,12 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
     }
 
     private int computeRobotEnergyCost(BlockPos blockPos) {
-        return Math.max(8, (int) Math.ceil(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())) * 10.0D));
+        return BalanceConfig.robotPlacementCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())));
     }
 
     private int computeRobotBreakEnergyCost(BlockPos blockPos) {
         long breakMj = Math.max(1L, BlockUtil.computeBlockBreakPower(tile.getWorldBC(), blockPos) / MjAmount.MICRO_MJ_PER_MJ);
-        return Math.max(16, computeRobotEnergyCost(blockPos) + (int) Math.min(10_000L, breakMj));
+        return BalanceConfig.robotExcavationCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())), breakMj);
     }
 
     public enum RobotBuildResult {
@@ -1024,7 +1026,7 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
             //? if >=26.1 {
             if (!hasEntityActionPower()) {
             //? } else {
-            /*if (!tile.getBattery().isFull()) {*/
+            /*if (tile.getBattery().getStored() < Math.ceil(tile.getBattery().getCapacity() * BalanceConfig.machine("buildcraftbuilders:builder", "entity_required_buffer_fraction", 1))) {*/
             //? }
                 level.getProfiler().pop();
                 return false;
@@ -1080,7 +1082,7 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
         //? if >=26.1 {
         if (!hasEntityActionPower()) {
         //? } else {
-        /*if (!tile.getBattery().isFull()) {*/
+        /*if (tile.getBattery().getStored() < Math.ceil(tile.getBattery().getCapacity() * BalanceConfig.machine("buildcraftbuilders:builder", "entity_required_buffer_fraction", 1))) {*/
         //? }
             return false;
         }

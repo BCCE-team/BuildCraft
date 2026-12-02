@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.copyStacks;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.retainStillMissing;
 import static buildcraft.builders.snapshot.BlueprintInventoryRequirements.sameStackCounts;
@@ -66,7 +68,7 @@ import buildcraft.lib.compat.neoforge263.fluids.IFluidHandler.FluidAction;
 public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> {
     private static final double MAX_ENTITY_DISTANCE = 0.1D;
     /** One small, verifiable action; never wait for the full 16,000 MJ battery. */
-    private static final long ENTITY_ACTION_MICRO_MJ = 4L * MjAmount.MICRO_MJ_PER_MJ;
+    private static long entityActionEnergy() { return BalanceConfig.machineMj("buildcraftbuilders:builder", "entity_action_energy_mj", 4); }
 
     private static final String FLUID_STACK_KEY = "BuilderFluidStack";
     private static final int DEFERRED_INVENTORY_SCAN_BUDGET = 64;
@@ -93,12 +95,12 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
     }
 
     private boolean hasEntityActionPower() {
-        return tile.getBattery().getStored() >= ENTITY_ACTION_MICRO_MJ;
+        return tile.getBattery().getStored() >= entityActionEnergy();
     }
 
     /** Only call after the world confirms placement/removal. */
     private void chargeEntityAction() {
-        tile.getBattery().extractPower(ENTITY_ACTION_MICRO_MJ, ENTITY_ACTION_MICRO_MJ);
+        tile.getBattery().extractPower(entityActionEnergy(), entityActionEnergy());
     }
 
     private ISchematicBlock getSchematicBlock(BlockPos blockPos) {
@@ -597,12 +599,12 @@ public class BlueprintBuilder extends SnapshotBuilder<ITileForBlueprintBuilder> 
     }
 
     private int computeRobotEnergyCost(BlockPos blockPos) {
-        return Math.max(8, (int) Math.ceil(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())) * 10.0D));
+        return BalanceConfig.robotPlacementCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())));
     }
 
     private int computeRobotBreakEnergyCost(BlockPos blockPos) {
         long breakMj = Math.max(1L, BlockUtil.computeBlockBreakPower(tile.getWorldBC(), blockPos) / MjAmount.MICRO_MJ_PER_MJ);
-        return Math.max(16, computeRobotEnergyCost(blockPos) + (int) Math.min(10_000L, breakMj));
+        return BalanceConfig.robotExcavationCost(Math.sqrt(blockPos.distSqr(tile.getBuilderPos())), breakMj);
     }
 
     public enum RobotBuildResult {

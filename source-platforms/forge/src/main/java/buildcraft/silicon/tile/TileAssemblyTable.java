@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -306,7 +308,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
 
     @Override
     public long getTarget() {
-        return Optional.ofNullable(getActiveRecipe()).map(instruction -> instruction.recipe.getRequiredMicroJoulesFor(instruction.output)).orElse(0L);
+        return Optional.ofNullable(getActiveRecipe()).map(instruction -> BalanceConfig.scaleEnergy("buildcraftsilicon:assembly_table", "energy_cost_multiplier", instruction.recipe.getRequiredMicroJoulesFor(instruction.output))).orElse(0L);
     }
 
     private void awardPrecisionCrafting() {

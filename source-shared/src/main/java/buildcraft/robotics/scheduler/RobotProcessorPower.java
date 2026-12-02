@@ -13,7 +13,11 @@ public final class RobotProcessorPower {
     private RobotProcessorPower() { }
 
     public static long requiredPerTick(int loadedRobots) {
+        return requiredPerTick(loadedRobots, BASE_PER_TICK, ROBOT_PER_TICK);
+    }
+
+    public static long requiredPerTick(int loadedRobots, long base, long perRobot) {
         if (loadedRobots <= 0) return 0;
-        return BASE_PER_TICK + Math.min(MAX_ROBOTS, loadedRobots) * ROBOT_PER_TICK;
+        return base + Math.min(MAX_ROBOTS, loadedRobots) * perRobot;
     }
 }

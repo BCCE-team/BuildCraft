@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.automation.UseItemRequest;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -27,7 +29,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Harvest a full smoked hive, matching vanilla yield and tool consumption without angering bees. */
 public final class AIRobotHarvestBeehive extends AIRobot {
-    private static final int HARVEST_DELAY_TICKS = 12;
+    private static int harvestDelayTicksBalance() { return BalanceConfig.robotInt("actions", "beehive_delay_ticks", 12); }
     private BlockIndex hive;
     private int delay;
 
@@ -55,7 +57,7 @@ public final class AIRobotHarvestBeehive extends AIRobot {
             fail();
             return;
         }
-        if (++delay <= HARVEST_DELAY_TICKS) return;
+        if (++delay <= harvestDelayTicksBalance()) return;
 
         BlockPos pos = hive.toBlockPos();
         ItemStack held = robot.getItemBySlot(EquipmentSlot.MAINHAND);
@@ -128,7 +130,7 @@ public final class AIRobotHarvestBeehive extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 8;
+        return BalanceConfig.robotCost("harvest_beehive_mj_per_tick", 8);
     }
 
     @Override

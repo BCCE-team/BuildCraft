@@ -540,7 +540,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
                 return;
             }
         }
-        if (tank.getFluidAmount() > tank.getCapacity() / 2) {
+        if (tank.getFluidAmount() > (int) (tank.getCapacity() * BalanceConfig.machine("buildcraftfactory:pump", "stop_fill_fraction", 0.5))) {
             return;
         }
 //        BCLog.logger.debug(""+currentPos);
@@ -550,7 +550,7 @@ public class TilePump extends TileMiner implements MachineRuntimeView {
             if (!level.hasChunkAt(currentPos)) {
                 return;
             }
-            progress += drawPower(target - progress);
+            progress += drawPower(BalanceConfig.limitWorkPower("buildcraftfactory:pump", target - progress));
             if (progress < target) {
                 return;
             }

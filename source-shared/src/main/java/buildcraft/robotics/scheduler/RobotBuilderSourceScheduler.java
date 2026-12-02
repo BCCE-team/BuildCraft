@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,7 +37,6 @@ public final class RobotBuilderSourceScheduler {
     /** Material availability differs per robot; never penalize the whole source. */
     private static final int MATERIAL_RETRY_TICKS = 400;
     private static final int MAX_SOURCES = 256;
-    private static final int BUILDER_RANGE_SQ = 3 * 64 * 64;
     private static final int MAX_RETRIES = 2048;
 
     private record Miss(long robotId, long position) { }
@@ -118,7 +119,7 @@ public final class RobotBuilderSourceScheduler {
             Set<Long> seen, List<BlockPos> discovered) {
         if (target == null || target.getLevel() != world || !target.canRobotsBuild()) return;
         BlockPos at = target.getBlockPos();
-        if (at == null || !world.hasChunkAt(at) || distanceToWorkers(at, workers) > BUILDER_RANGE_SQ) return;
+        if (at == null || !world.hasChunkAt(at) || distanceToWorkers(at, workers) > BalanceConfig.robotInt("builder", "source_range_squared", 12288)) return;
         if (seen.add(at.asLong())) discovered.add(at.immutable());
     }
 

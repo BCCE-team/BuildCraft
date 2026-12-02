@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.energy.MjAmount;
@@ -46,7 +48,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import buildcraft.lib.net.BCPacketContext;
 
 public class TileAdvancedCraftingTable extends TileLaserTableBase implements IAutoCraft, MenuProvider, IMjRedstoneReceiver {
-    private static final long POWER_REQ = 500 * MjAmount.MICRO_MJ_PER_MJ;
+    private static long requiredPower() { return BalanceConfig.machineMj("buildcraftsilicon:advanced_crafting_table", "craft_energy_mj", 500); }
 
     public final ItemHandlerSimple invBlueprint;
     public final ItemHandlerSimple invMaterials;
@@ -91,7 +93,7 @@ public class TileAdvancedCraftingTable extends TileLaserTableBase implements IAu
 
     @Override
     public long getTarget() {
-        return level.isClientSide ? POWER_REQ : crafting.canCraft() ? POWER_REQ : 0;
+        return level.isClientSide ? requiredPower() : crafting.canCraft() ? requiredPower() : 0;
     }
 
     @Override
@@ -104,11 +106,11 @@ public class TileAdvancedCraftingTable extends TileLaserTableBase implements IAu
         }
         boolean didChange = crafting.tick();
         if (crafting.canCraft()) {
-            if (power >= POWER_REQ) {
+            if (power >= requiredPower()) {
                 if (crafting.craft()) {
                     // This is used for #hasWork(), to ensure that it doesn't return
                     // false for the one tick in between crafts.
-                    power -= POWER_REQ;
+                    power -= requiredPower();
                 }
             }
         }

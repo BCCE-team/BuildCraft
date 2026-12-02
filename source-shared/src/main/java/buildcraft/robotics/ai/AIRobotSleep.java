@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
@@ -11,7 +13,7 @@ import buildcraft.robotics.scheduler.RobotAreaActionScheduler;
 import net.minecraft.nbt.CompoundTag;
 
 public class AIRobotSleep extends AIRobot {
-    private static final int SLEEPING_TIME = 30 * 20;
+    private static int sleepingTimeBalance() { return BalanceConfig.robotInt("general", "sleep_ticks", 600); }
     private int sleptTime;
 
     public AIRobotSleep(EntityRobotBase robot) {
@@ -22,7 +24,7 @@ public class AIRobotSleep extends AIRobot {
     public void preempt(AIRobot ai) {
         // A wake-up signal must not bounce a discharged robot back into work. Stay parked until the station has
         // restored the normal safety reserve.
-        if (robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY) {
+        if (robot.getEnergy() < BalanceConfig.robotSafetyEnergy()) {
             return;
         }
 
@@ -49,7 +51,7 @@ public class AIRobotSleep extends AIRobot {
 
     @Override
     public void update() {
-        if (robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY) {
+        if (robot.getEnergy() < BalanceConfig.robotSafetyEnergy()) {
             sleptTime = 0;
             return;
         }
@@ -64,17 +66,17 @@ public class AIRobotSleep extends AIRobot {
             terminate();
             return;
         }
-        if (sleptTime > SLEEPING_TIME) {
+        if (sleptTime > sleepingTimeBalance()) {
             terminate();
         }
     }
 
     @Override
     public int getEnergyCost() {
-        if (robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY) {
+        if (robot.getEnergy() < BalanceConfig.robotSafetyEnergy()) {
             return 0;
         }
-        return sleptTime % 10 == 0 ? 1 : 0;
+        return sleptTime % BalanceConfig.robotInt("general", "sleep_energy_interval_ticks", 10) == 0 ? BalanceConfig.robotCost("sleep_mj_per_tick", 1) : 0;
     }
 
     @Override

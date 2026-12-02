@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.platform.registry.FabricMenuOpening;
 
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
@@ -147,7 +149,7 @@ public class TileIntegrationTable extends TileLaserTableBase implements MenuProv
     @Override
     public long getTarget() {
         ItemStack output = getOutput();
-        return recipe != null && isSpaceEnough(output) ? recipe.recipe().requiredMicroJoules(output) : 0;
+        return recipe != null && isSpaceEnough(output) ? BalanceConfig.scaleEnergy("buildcraftsilicon:integration_table", "energy_cost_multiplier", recipe.recipe().requiredMicroJoules(output)) : 0;
     }
 
     @Override

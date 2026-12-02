@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.RobotBlockTargetReader;
 
 import buildcraft.robotics.internal.RobotBlockTarget;
@@ -31,7 +33,7 @@ import net.minecraft.world.level.Level;
 
 /** Planter board. Fetches up to 32 matching seeds, then keeps planting from the held stack until it runs out. */
 public class BoardRobotPlanter extends RedstoneBoardRobot implements ProcessorCandidateBoard {
-    private static final int MAX_SEED_BATCH_SIZE = 32;
+    private static int maxSeedBatchSizeBalance() { return BalanceConfig.robotInt("planter", "seed_batch_size", 32); }
 
     private BlockIndex blockFound;
 
@@ -80,7 +82,7 @@ public class BoardRobotPlanter extends RedstoneBoardRobot implements ProcessorCa
         }
         if (held.isEmpty()) {
             startDelegateAI(new AIRobotFetchAndEquipItemStack(robot,
-                    new AggregateFilter(seedFilter, ActionRobotFilter.getGateFilter(robot.getLinkedStation())), MAX_SEED_BATCH_SIZE));
+                    new AggregateFilter(seedFilter, ActionRobotFilter.getGateFilter(robot.getLinkedStation())), maxSeedBatchSizeBalance()));
             return;
         }
 

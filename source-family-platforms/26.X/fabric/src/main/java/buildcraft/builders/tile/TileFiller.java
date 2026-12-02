@@ -6,6 +6,8 @@
 
 package buildcraft.builders.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.energy.MjAmount;
@@ -102,7 +104,7 @@ public class TileFiller extends TileBC_Neptune
             EnumAccess.INSERT,
             EnumPipePart.VALUES
         );
-    private final MjBattery battery = new MjBattery(16000 * MjAmount.MICRO_MJ_PER_MJ);
+    private final MjBattery battery = new MjBattery(BalanceConfig.machineMj("buildcraftbuilders:filler", "battery_capacity_mj", 16000));
     private boolean canExcavate = true;
     public boolean inverted = false;
     private boolean finished = false;

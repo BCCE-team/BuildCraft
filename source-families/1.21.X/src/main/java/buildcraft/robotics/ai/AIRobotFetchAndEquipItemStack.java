@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.IStackFilter;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
@@ -18,7 +20,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** Fetches a matching stack from a station-side inventory and equips it as the robot held item. */
 public class AIRobotFetchAndEquipItemStack extends AIRobot {
-    private static final int FETCH_AND_EQUIP_DELAY_TICKS = 10;
+    @Override
+    public int getEnergyCost() { return BalanceConfig.robotCost("equip_mj_per_tick", 1); }
+
+    private static int fetchAndEquipDelayTicksBalance() { return BalanceConfig.robotInt("actions", "equip_delay_ticks", 10); }
     private IStackFilter filter;
     private int maxStackSize = 1;
     private int delay;
@@ -56,7 +61,7 @@ public class AIRobotFetchAndEquipItemStack extends AIRobot {
             terminate();
             return;
         }
-        if (delay++ > FETCH_AND_EQUIP_DELAY_TICKS) {
+        if (delay++ > fetchAndEquipDelayTicksBalance()) {
             ItemStack stack = takeMatching(robot, robot.getDockingStation(), filter, maxStackSize, true);
             if (!stack.isEmpty()) {
                 robot.setItemInUse(stack);

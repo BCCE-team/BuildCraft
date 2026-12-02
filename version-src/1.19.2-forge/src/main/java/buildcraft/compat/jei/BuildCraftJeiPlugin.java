@@ -1,5 +1,7 @@
 package buildcraft.compat.jei;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 import buildcraft.lib.internal.mj.MjFormatting;
 
@@ -818,7 +820,7 @@ public class BuildCraftJeiPlugin implements IModPlugin {
 
         public ItemStack output() {
             return fixed != null ? fixed.result()
-                : ItemRobot.createRobotStack(board, EntityRobotBase.SAFETY_ENERGY);
+                : ItemRobot.createRobotStack(board, BalanceConfig.robotSafetyEnergy());
         }
 
         public long requiredMicroJoules() {

@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.RobotBlockTargetReader;
 import buildcraft.robotics.internal.RobotWorldAccess;
 
@@ -42,7 +44,7 @@ import net.minecraft.world.phys.Vec3;
  * preserving BuildCraft's target-first search order with the current soft-block checks.</p>
  */
 public class AIRobotSearchBlock extends AIRobot {
-    private static final int DEFAULT_RANGE = 96;
+    private static int defaultRangeBalance() { return BalanceConfig.robotInt("general", "block_search_range", 96); }
     private static final int MARKER_ZONE_MAX_EXACT_SIZE = 65;
     private static final int MAX_ASTAR_VISITED = 262144;
     /**
@@ -142,7 +144,7 @@ public class AIRobotSearchBlock extends AIRobot {
     private void beginSearch() {
         searched = true;
         start = robot.blockPosition();
-        searchRange = DEFAULT_RANGE;
+        searchRange = defaultRangeBalance();
         if (maxDistanceToEnd > 0) {
             searchRange = Math.max(searchRange, (int) Math.ceil(maxDistanceToEnd) + 8);
         }
@@ -426,7 +428,7 @@ public class AIRobotSearchBlock extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 2;
+        return BalanceConfig.robotCost("block_search_mj_per_tick", 2);
     }
 
     private record SearchResult(BlockPos target, LinkedList<BlockIndex> path) {

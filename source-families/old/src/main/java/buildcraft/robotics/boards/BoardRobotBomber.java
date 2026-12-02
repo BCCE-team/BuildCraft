@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.IStackFilter;
@@ -28,9 +30,9 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Classic BuildCraft Bomber robot: loads TNT, flies over random ground in its work zone, and drops primed TNT. */
 public class BoardRobotBomber extends RedstoneBoardRobot {
     private static final IStackFilter TNT_FILTER = new ArrayStackOrListFilter(new ItemStack(Items.TNT));
-    private static final int SEARCH_RANGE = 100;
-    private static final int FLYING_HEIGHT = 20;
-    private static final int TNT_FUSE = 37;
+    private static int searchRangeBalance() { return BalanceConfig.robotInt("bomber", "search_range_blocks", 100); }
+    private static int flyingHeightBalance() { return BalanceConfig.robotInt("bomber", "flying_height_blocks", 20); }
+    private static int tntFuseBalance() { return BalanceConfig.robotInt("bomber", "tnt_fuse_ticks", 37); }
     private static final int BLAST_SAFETY_RADIUS = 6;
 
     private BlockPos bombTarget;
@@ -60,10 +62,10 @@ public class BoardRobotBomber extends RedstoneBoardRobot {
                 bombTarget = assigned.target();
                 processorToken = assigned.token();
                 startDelegateAI(new AIRobotGotoBlock(robot, bombTarget.getX(),
-                        bombTarget.getY() + FLYING_HEIGHT, bombTarget.getZ()));
+                        bombTarget.getY() + flyingHeightBalance(), bombTarget.getZ()));
             }
         } else {
-            startDelegateAI(new AIRobotSearchRandomGroundBlock(robot, SEARCH_RANGE,
+            startDelegateAI(new AIRobotSearchRandomGroundBlock(robot, searchRangeBalance(),
                     this::isValidBombTarget, robot.getZoneToWork()));
         }
     }
@@ -79,7 +81,7 @@ public class BoardRobotBomber extends RedstoneBoardRobot {
                 BlockPos target = search.blockFound.toBlockPos();
                 if (canBombTarget(target, OperationMode.SIMULATE)) {
                     bombTarget = target;
-                    startDelegateAI(new AIRobotGotoBlock(robot, target.getX(), target.getY() + FLYING_HEIGHT, target.getZ()));
+                    startDelegateAI(new AIRobotGotoBlock(robot, target.getX(), target.getY() + flyingHeightBalance(), target.getZ()));
                 } else {
                     bombTarget = null;
                     startDelegateAI(new AIRobotGotoSleep(robot));
@@ -136,7 +138,7 @@ public class BoardRobotBomber extends RedstoneBoardRobot {
     }
 
     private boolean isValidBombTarget(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
-        if (pos.getY() >= level.getMaxBuildHeight() - FLYING_HEIGHT) {
+        if (pos.getY() >= level.getMaxBuildHeight() - flyingHeightBalance()) {
             return false;
         }
 
@@ -216,7 +218,7 @@ public class BoardRobotBomber extends RedstoneBoardRobot {
         ?*/
         //?}
                 target.getZ() + 0.5D, robot);
-        tnt.setFuse(TNT_FUSE);
+        tnt.setFuse(tntFuseBalance());
         //? if <1.20 {
         robot.level.addFreshEntity(tnt);
         robot.level.playSound(null, tnt.getX(), tnt.getY(), tnt.getZ(), SoundEvents.TNT_PRIMED,

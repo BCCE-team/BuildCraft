@@ -35,6 +35,16 @@ final class ConfigurationNumberFormat {
         if(id.equals("buildcraft:balance/machine/buildcraftfactory/pump/energy_per_bucket_mj")) return of(BigDecimal.ONE.divide(fluid.movePointRight(3)),"MJ/"+volume);
         if(id.equals("buildcraft:balance/machine/buildcraftbuilders/quarry/max_tasks_per_tick")) return of(rate,"tasks"+gap);
         if(id.equals("buildcraft:balance/machine/buildcraftbuilders/quarry/max_frame_speed") || id.equals("buildcraft:balance/machine/buildcraftbuilders/quarry/max_mine_rate")) return of(rate.divide(BigDecimal.valueOf(20)),"blocks"+gap);
+        if (id.startsWith("buildcraft:balance/machine/") || id.startsWith("buildcraft:balance/robot/")) {
+            if (id.endsWith("_blocks_per_tick")) return of(rate, "blocks"+gap);
+            if (id.endsWith("_mb_per_tick")) return of(rate.multiply(fluid), volume+gap);
+            if (id.endsWith("_capacity_mb")) return of(fluid, volume);
+            if (id.endsWith("_mj_per_tick")) return of(rate, "MJ"+gap);
+            if (id.endsWith("_mj_per_block")) return of(BigDecimal.ONE, "MJ/block");
+            if (id.endsWith("/energy_per_fe_mj")) return of(BigDecimal.ONE, "MJ/FE");
+            if (id.endsWith("_mj")) return of(BigDecimal.ONE, "MJ");
+            if (id.endsWith("_fe_per_tick")) return of(rate, "FE"+gap);
+        }
         return null;
     }
 }

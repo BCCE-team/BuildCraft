@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.Random;
 
 import buildcraft.lib.internal.core.BlockIndex;
@@ -108,6 +110,6 @@ public class AIRobotSearchRandomGroundBlock extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 2;
+        return BalanceConfig.robotCost("block_search_mj_per_tick", 2);
     }
 }

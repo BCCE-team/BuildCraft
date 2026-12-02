@@ -5,6 +5,8 @@
  */
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.fluid.FluidDropRuntime;
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
@@ -85,9 +87,9 @@ public class TileDistiller_BC8 extends TileBC_Neptune implements IDebuggable, Ma
 
     public static final long MAX_MJ_PER_TICK = 6 * MjAmount.MICRO_MJ_PER_MJ;
 
-    private final Tank tankIn = new Tank("in", 4 * FluidType.BUCKET_VOLUME, this, this::isDistillableFluid);
-    private final Tank tankGasOut = new Tank("gasOut", 4 * FluidType.BUCKET_VOLUME, this);
-    private final Tank tankLiquidOut = new Tank("liquidOut", 4 * FluidType.BUCKET_VOLUME, this);
+    private final Tank tankIn = new Tank("in", BalanceConfig.machineInt("buildcraftfactory:distiller", "input_tank_capacity_mb", 4000), this, this::isDistillableFluid);
+    private final Tank tankGasOut = new Tank("gasOut", BalanceConfig.machineInt("buildcraftfactory:distiller", "gas_tank_capacity_mb", 4000), this);
+    private final Tank tankLiquidOut = new Tank("liquidOut", BalanceConfig.machineInt("buildcraftfactory:distiller", "liquid_tank_capacity_mb", 4000), this);
 
     private final MjBattery mjBattery;
     private final long maxMjPerTick;
@@ -292,11 +294,9 @@ public class TileDistiller_BC8 extends TileBC_Neptune implements IDebuggable, Ma
 
             if (canExtract && canFillLiquid && canFillGas) {
                 hasWork = true;
-                long max = maxMjPerTick;
-                max *= mjBattery.getStored() + max;
-                max /= mjBattery.getCapacity() / 2;
-                max = Math.min(max, maxMjPerTick);
-                long powerReq = currentRecipe.powerRequiredMicroMj();
+                long max = BalanceConfig.rampedPower(maxMjPerTick, mjBattery.getStored(), mjBattery.getCapacity(),
+                    BalanceConfig.machine("buildcraftfactory:distiller", "full_power_buffer_fraction", 0.5));
+                long powerReq = BalanceConfig.scaleEnergy("buildcraftfactory:distiller", "energy_cost_multiplier", currentRecipe.powerRequiredMicroMj());
                 long power = mjBattery.extractPower(0, max);
                 powerAvg.push(max);
                 distillPower += power;

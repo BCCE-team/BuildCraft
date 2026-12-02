@@ -28,9 +28,16 @@ public final class RobotBuilderBatchPlanner {
 
     public static Plan choose(List<Operation> ordered, Point robotPosition,
                               int queueSlots, long storedEnergy, long safetyEnergy) {
+        return chooseTuned(ordered, robotPosition, queueSlots, storedEnergy, safetyEnergy,
+                APPROX_MOVEMENT_ENERGY_PER_BLOCK, RETURN_MARGIN, MAX_CARRIED_ITEMS);
+    }
+
+    public static Plan chooseTuned(List<Operation> ordered, Point robotPosition, int queueSlots,
+                                   long storedEnergy, long safetyEnergy, long movementPerBlock,
+                                   long returnMargin, int maxItems) {
         if (ordered == null || robotPosition == null) throw new IllegalArgumentException("position/tasks");
         int maxJobs = Math.min(MAX_PANEL_OPERATIONS, Math.max(1, queueSlots));
-        long usable = Math.max(0L, storedEnergy - Math.max(0L, safetyEnergy) - RETURN_MARGIN);
+        long usable = Math.max(0L, storedEnergy - Math.max(0L, safetyEnergy) - returnMargin);
         long projected = 0L;
         int items = 0;
         int excavation = 0;
@@ -42,11 +49,11 @@ public final class RobotBuilderBatchPlanner {
                 throw new IllegalArgumentException("null blueprint operation");
             }
             long movement = safeMultiply(manhattan(previous, operation.position()),
-                    APPROX_MOVEMENT_ENERGY_PER_BLOCK);
+                    movementPerBlock);
             long cost = safeAdd(Math.max(0L, operation.energyCost()), movement);
             int additionalItems = Math.max(0, operation.items());
             if (chosen > 0 && (safeAdd(projected, cost) > usable
-                    || (long) items + additionalItems > MAX_CARRIED_ITEMS)) break;
+                    || (long) items + additionalItems > maxItems)) break;
             // The native reservation already verifies that an individual task
             // fits in the robot. Do not produce an empty plan on low charge.
             projected = safeAdd(projected, cost);
@@ -66,7 +73,7 @@ public final class RobotBuilderBatchPlanner {
     }
 
     private static long safeMultiply(long a, long b) {
-        return a > Long.MAX_VALUE / b ? Long.MAX_VALUE : a * b;
+        return b == 0 ? 0 : a > Long.MAX_VALUE / b ? Long.MAX_VALUE : a * b;
     }
 
     private static long safeAdd(long a, long b) {

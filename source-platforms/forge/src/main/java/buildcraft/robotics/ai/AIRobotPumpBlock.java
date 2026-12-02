@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
@@ -52,7 +54,7 @@ public class AIRobotPumpBlock extends AIRobot {
             return;
         }
 
-        if (waited < 40) {
+        if (waited < BalanceConfig.robotInt("actions", "pump_delay_ticks", 40)) {
             waited++;
             return;
         }
@@ -172,7 +174,7 @@ public class AIRobotPumpBlock extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 5;
+        return BalanceConfig.robotCost("pump_mj_per_tick", 5);
     }
 
     @Override

@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 
 import javax.annotation.Nonnull;
@@ -65,7 +67,7 @@ public class TileChargingTable extends TileLaserTableBase implements MenuProvide
     @Override
     public long getTarget() {
         long requested = getEnergyRequested(invCharge.getStackInSlot(0));
-        return Math.min(requested, Integer.MAX_VALUE) * MjAmount.MICRO_MJ_PER_MJ;
+        return Math.min(requested, Integer.MAX_VALUE) * BalanceConfig.machineMj("buildcraftsilicon:charging_table", "energy_per_fe_mj", 1);
     }
 
     @Override
@@ -78,7 +80,7 @@ public class TileChargingTable extends TileLaserTableBase implements MenuProvide
         }
 
         ItemStack stack = invCharge.getStackInSlot(0);
-        if (stack.isEmpty() || power < MjAmount.MICRO_MJ_PER_MJ) {
+        if (stack.isEmpty() || power < BalanceConfig.machineMj("buildcraftsilicon:charging_table", "energy_per_fe_mj", 1)) {
             return;
         }
 
@@ -92,13 +94,14 @@ public class TileChargingTable extends TileLaserTableBase implements MenuProvide
         if (!energy.canReceive()) {
             return;
         }
-        int available = (int) Math.min(Integer.MAX_VALUE, power / MjAmount.MICRO_MJ_PER_MJ);
+        long costPerFe = BalanceConfig.machineMj("buildcraftsilicon:charging_table", "energy_per_fe_mj", 1);
+        int available = (int) Math.min(BalanceConfig.machineInt("buildcraftsilicon:charging_table", "max_charge_fe_per_tick", 2147483647), power / costPerFe);
         if (available <= 0) {
             return;
         }
         int accepted = energy.receiveEnergy(available, false);
         if (accepted > 0) {
-            power -= accepted * MjAmount.MICRO_MJ_PER_MJ;
+            power -= accepted * costPerFe;
             invCharge.setStackInSlot(0, stack);
             sendNetworkGuiUpdate(NET_GUI_DATA);
         }

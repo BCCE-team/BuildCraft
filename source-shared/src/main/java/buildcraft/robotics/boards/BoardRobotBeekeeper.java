@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.IStackFilter;
 import buildcraft.robotics.BCRoboticsBoards;
 import buildcraft.robotics.ai.AIRobotFetchAndEquipItemStack;
@@ -21,7 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Harvests full bee nests/hives only while smoke prevents bee aggression. */
 public final class BoardRobotBeekeeper extends BoardRobotGenericSearchBlock {
-    private static final int BOTTLE_BATCH = 16;
+    private static int bottleBatchBalance() { return BalanceConfig.robotInt("beekeeper", "bottle_batch_size", 16); }
     private static final IStackFilter BOTTLES = stack -> stack != null && stack.is(Items.GLASS_BOTTLE);
     private static final IStackFilter SHEARS = BoardRobotBeekeeper::isUsableShears;
     private boolean fetchingShears;
@@ -73,7 +75,7 @@ public final class BoardRobotBeekeeper extends BoardRobotGenericSearchBlock {
         }
         if (held.isEmpty()) {
             fetchingShears = false;
-            startDelegateAI(new AIRobotFetchAndEquipItemStack(robot, BOTTLES, BOTTLE_BATCH));
+            startDelegateAI(new AIRobotFetchAndEquipItemStack(robot, BOTTLES, bottleBatchBalance()));
         } else if (blockFound() != null) {
             startDelegateAI(new AIRobotHarvestBeehive(robot, blockFound()));
         } else {

@@ -6,6 +6,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 
 import java.util.List;
@@ -64,7 +66,7 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
         EnumPipePart.VALUES
     );
 
-    private final MjBattery battery = new MjBattery(1 * MjAmount.MICRO_MJ_PER_MJ);
+    private final MjBattery battery = new MjBattery(BalanceConfig.machineMj("buildcraftfactory:chute", "battery_capacity_mj", 1));
     private int progress = 0;
 
     public TileChute(BlockPos pos, BlockState state) {
@@ -78,8 +80,8 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
     }
 
     private void pickupItems(Direction currentSide) {
-        AABB aabb = BoundingBoxUtil.extrudeFace(getBlockPos(), currentSide, 0.25);
-        int count = PICKUP_MAX;
+        AABB aabb = BoundingBoxUtil.extrudeFace(getBlockPos(), currentSide, BalanceConfig.machine("buildcraftfactory:chute", "pickup_range_blocks", 0.25));
+        int count = BalanceConfig.machineInt("buildcraftfactory:chute", "pickup_items_per_cycle", 3);
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, aabb, EntitySelector.ENTITY_STILL_ALIVE)) {
             int moved = ItemTransactorHelper.move(new TransactorEntityItem(entity), inv, count);
             count -= moved;
@@ -110,7 +112,7 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
             if (inv.isEmpty()) break;
             var transactor = ItemTransactorHelper.getTransactor(
                 level.getBlockEntity(worldPosition.offset(side.getNormal())), side.getOpposite());
-            if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, 1) > 0) {
+            if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, BalanceConfig.machineInt("buildcraftfactory:chute", "output_items_per_destination", 1)) > 0) {
                 didWork = true;
             }
         }
@@ -122,7 +124,7 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
                 if (inv.isEmpty()) break entitySearch;
                 if (entity instanceof LivingEntity) continue;
                 var transactor = ItemTransactorHelper.getTransactor(entity, side.getOpposite());
-                if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, 1) > 0) {
+                if (transactor != NoSpaceTransactor.INSTANCE && ItemTransactorHelper.move(inv, transactor, BalanceConfig.machineInt("buildcraftfactory:chute", "output_items_per_destination", 1)) > 0) {
                     didWork = true;
                 }
             }
@@ -147,11 +149,11 @@ public class TileChute extends TileBC_Neptune implements IDebuggable, MenuProvid
         Direction currentSide = level.getBlockState(worldPosition).getValue(BlockBCBase_Neptune.BLOCK_FACING_6);
 
         int previousProgress = progress;
-        int target = 100000;
+        int target = (int) BalanceConfig.machineMj("buildcraftfactory:chute", "pickup_energy_mj", 0.1);
         if (currentSide == Direction.UP) {
-            progress += 1000; // can be free because of gravity
+            progress += (int) BalanceConfig.machineMj("buildcraftfactory:chute", "gravity_mj_per_tick", 0.001); // can be free because of gravity
         }
-        progress += battery.extractPower(0, target - progress);
+        progress += battery.extractPower(0, Math.max(0, target - progress));
 
         if (progress >= target) {
             progress = 0;

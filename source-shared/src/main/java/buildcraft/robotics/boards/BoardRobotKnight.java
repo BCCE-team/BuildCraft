@@ -1,5 +1,7 @@
 package buildcraft.robotics.boards;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 import buildcraft.lib.internal.core.IStackFilter;
@@ -21,7 +23,7 @@ import net.minecraft.world.item.SwordItem;
 
 /** Knight board that fetches a sword, then hunts hostile mobs and angry wolves in the work zone. */
 public class BoardRobotKnight extends RedstoneBoardRobot {
-    private static final float SEARCH_RANGE = 250.0F;
+    private static float searchRangeBalance() { return (float) (BalanceConfig.robot("knight", "search_range_blocks", 250.0)); }
 
     public BoardRobotKnight(EntityRobotBase robot) {
         super(robot);
@@ -44,7 +46,7 @@ public class BoardRobotKnight extends RedstoneBoardRobot {
         } else if (held.isDamageableItem() && held.getDamageValue() >= held.getMaxDamage()) {
             startDelegateAI(new AIRobotGotoStationAndUnload(robot));
         } else {
-            startDelegateAI(new AIRobotSearchEntity(robot, BoardRobotKnight::isHostileTarget, SEARCH_RANGE, robot.getZoneToWork()));
+            startDelegateAI(new AIRobotSearchEntity(robot, BoardRobotKnight::isHostileTarget, searchRangeBalance(), robot.getZoneToWork()));
         }
     }
 

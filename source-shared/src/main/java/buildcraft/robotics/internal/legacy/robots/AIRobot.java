@@ -75,7 +75,7 @@ public class AIRobot {
     }
 
     public int getEnergyCost() {
-        return 1;
+        return BalanceConfig.robotCost("logic_mj_per_tick", 1);
     }
 
     public boolean canLoadFromNBT() {
@@ -137,8 +137,7 @@ public class AIRobot {
                 int cost = getEnergyCost();
                 if (cost > 0) {
                     String key = robot.getBoard() == null ? "empty" : robot.getBoard().getNBTHandler().getID();
-                    double multiplier = BalanceConfig.robot(key, "energy_cost_multiplier", 1.0);
-                    long energy = Math.max(1L, Math.min(Integer.MAX_VALUE, Math.round(cost * multiplier)));
+                    long energy = BalanceConfig.scaledRobotCost(key, cost);
                     robot.getBattery().extractPower(energy);
                 }
                 update();

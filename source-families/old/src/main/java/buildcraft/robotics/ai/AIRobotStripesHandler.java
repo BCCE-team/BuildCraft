@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.BlockIndex;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
@@ -30,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Applies the transport Stripes item handlers from a robot-held item to the reserved target block. */
 public class AIRobotStripesHandler extends AIRobot implements StripesOutput {
-    private static final int USE_DELAY_TICKS = 12;
+    private static int useDelayTicksBalance() { return BalanceConfig.robotInt("actions", "stripes_delay_ticks", 12); }
 
     private BlockIndex useToBlock;
     private int useCycles;
@@ -69,7 +71,7 @@ public class AIRobotStripesHandler extends AIRobot implements StripesOutput {
             return;
         }
 
-        if (useCycles++ <= USE_DELAY_TICKS) {
+        if (useCycles++ <= useDelayTicksBalance()) {
             return;
         }
 
@@ -177,7 +179,7 @@ public class AIRobotStripesHandler extends AIRobot implements StripesOutput {
 
     @Override
     public int getEnergyCost() {
-        return 15;
+        return BalanceConfig.robotCost("stripes_mj_per_tick", 15);
     }
 
     @Override

@@ -25,7 +25,7 @@ class RobotCreativeTabIconTests(unittest.TestCase):
                 self.assertIn('RobotCreativeTabIcon.modelValue(stack)', registration)
                 self.assertIn('RobotBatteryVisuals.powerModel(stack)', registration)
                 helper = generated(target, HELPER)
-                self.assertIn('EntityRobotBase.MAX_ENERGY', helper)
+                self.assertIn('BalanceConfig.robotCapacity()', helper)
                 self.assertIn('return BCRoboticsBoards.getRobotModelValue(stack);', helper)
                 self.assertIn('tag.contains(ICON_KEY)', helper)
                 self.assertIn('filter(value -> value > 0.0F)', helper)
@@ -78,6 +78,7 @@ class RobotCreativeTabIconTests(unittest.TestCase):
                             public static CompoundTag getCustomData(ItemStack stack) { return stack.tag==null ? new CompoundTag() : stack.tag; }
                             public static void setCustomData(ItemStack stack, CompoundTag tag) { stack.tag=tag; }
                         }''',
+                    'buildcraft/lib/balance/BalanceConfig.java': 'package buildcraft.lib.balance; public class BalanceConfig { public static int robotCapacity(){return 10000;} }',
                     'buildcraft/robotics/internal/legacy/robots/EntityRobotBase.java': '''package buildcraft.robotics.internal.legacy.robots;
                         public class EntityRobotBase { public static final int MAX_ENERGY=10000; }''',
                     'buildcraft/robotics/BCRoboticsBoards.java': '''package buildcraft.robotics;

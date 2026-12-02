@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.item.ItemTransferResult;
 import buildcraft.api.v2.request.RequestProvider;
@@ -12,6 +14,9 @@ import net.minecraft.world.item.ItemStack;
 
 /** Delivers the robot inventory into the station that made a request. */
 public class AIRobotDeliverRequested extends AIRobot {
+    @Override
+    public int getEnergyCost() { return BalanceConfig.robotCost("deliver_mj_per_tick", 1); }
+
     private StackRequest requested;
     private boolean delivered;
 

@@ -6,6 +6,8 @@
 
 package buildcraft.silicon.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.recipe.RecipeBlacklist;
 import buildcraft.lib.recipe.ProgrammingRecipeAccess;
 import buildcraft.api.v2.recipe.ProgrammingRecipeDefinition;
@@ -212,7 +214,7 @@ public class TileProgrammingTable_Neptune extends TileLaserTableBase implements 
         int absolute = selectedPage * OPTION_COUNT + selectedOption;
         if (absolute < 0 || absolute >= optionDefinitions.size()) return 0;
         // The selected *recipe variant*, not a guessed board-key winner, owns the energy cost.
-        return canPutOutput(programmed) ? optionDefinitions.get(absolute).requiredMicroJoules() : 0L;
+        return canPutOutput(programmed) ? BalanceConfig.scaleEnergy("buildcraftsilicon:programming_table", "energy_cost_multiplier", optionDefinitions.get(absolute).requiredMicroJoules()) : 0L;
     }
 
     @Override

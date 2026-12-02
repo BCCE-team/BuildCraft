@@ -27,11 +27,17 @@ public final class MachineDefinitionLookup {
     }
 
     public static long maxInputMicroMj(ResourceLocation id, long fallback) {
-        return property(id, BuiltInMachineProperties.MAX_MJ_INPUT_PER_TICK, MjAmount.ofMicro(fallback)).microMj();
+        long base = property(id, BuiltInMachineProperties.MAX_MJ_INPUT_PER_TICK, MjAmount.ofMicro(fallback)).microMj();
+        if (fallback <= 0 || base <= 0) return base;
+        double configured = BalanceConfig.machine(id.toString(), "max_work_mj_per_tick", fallback / 1_000_000.0);
+        return Math.max(1L, Math.round(base * (configured / (fallback / 1_000_000.0))));
     }
 
     public static long capacityMicroMj(ResourceLocation id, long fallback) {
-        return property(id, BuiltInMachineProperties.MJ_CAPACITY, MjAmount.ofMicro(fallback)).microMj();
+        long base = property(id, BuiltInMachineProperties.MJ_CAPACITY, MjAmount.ofMicro(fallback)).microMj();
+        if (fallback <= 0 || base <= 0) return base;
+        double configured = BalanceConfig.machine(id.toString(), "battery_capacity_mj", fallback / 1_000_000.0);
+        return Math.max(1L, Math.round(base * (configured / (fallback / 1_000_000.0))));
     }
 
     public static double workSpeedMultiplier(ResourceLocation id) {

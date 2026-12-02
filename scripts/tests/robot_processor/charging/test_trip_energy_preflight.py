@@ -135,6 +135,14 @@ def world_stubs():
     stubs['buildcraft/lib/balance/BalanceConfig.java']='''package buildcraft.lib.balance;
     public final class BalanceConfig {
       public static double speed=1,cost=1;
+      public static int robotCapacity(){return 100000;}
+      public static int robotSafetyEnergy(){return 20000;}
+      public static double robotMovementSpeed(String board){return .15*speed;}
+      public static int robotMovementCost(String board){return (int)Math.round(3*cost);}
+      public static int robotBreakCost(String board){return (int)Math.round(8*cost);}
+      public static int robotReturnReserve(){return 2000;}
+      public static int robotInt(String section,String key,int fallback){return fallback;}
+      public static double robotRangeSquared(String section,String key,double fallback){return fallback*fallback;}
       public static double robot(String id,String prop,double value){
        if(prop.equals("movement_speed_multiplier"))return speed;
        if(prop.equals("energy_cost_multiplier"))return cost;

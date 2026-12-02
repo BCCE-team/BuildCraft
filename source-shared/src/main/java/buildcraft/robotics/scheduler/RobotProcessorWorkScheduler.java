@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.lang.ref.WeakReference;
@@ -244,7 +246,7 @@ public final class RobotProcessorWorkScheduler {
     public String robotWaitReason(EntityRobotBase robot) {
         if (robot == null || robot.isRemoved()) return "Robot chunk unloaded";
         if (robot.getBoard() == null) return "No programmed board";
-        if (robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY) return "Low energy; needs charging";
+        if (robot.getEnergy() < BalanceConfig.robotSafetyEnergy()) return "Low energy; needs charging";
         if (robot.getBoard() instanceof BoardRobotBuilder) {
             String missing = builderSources.materialWaitDescription(robot.getRobotId());
             if (missing != null) return "Materials unavailable: " + missing;
@@ -644,7 +646,7 @@ public final class RobotProcessorWorkScheduler {
         for (EntityRobotBase worker : allQueuedWorkers) {
             int missing = Math.max(0, panel.getMaxExecutionQueue() - executionQueues.size(worker.getRobotId()));
             queueDeficit = Math.min(128, queueDeficit + missing);
-            if (missing > 0 && worker.getEnergy() >= EntityRobotBase.SAFETY_ENERGY) waitingRobots++;
+            if (missing > 0 && worker.getEnergy() >= BalanceConfig.robotSafetyEnergy()) waitingRobots++;
         }
         // Nonqueued Lumberjack/Farmer-style consumers also have demand:
         // their work is returned as hints rather than an execution queue.
@@ -929,7 +931,7 @@ public final class RobotProcessorWorkScheduler {
     }
 
     public static boolean ready(EntityRobotBase robot) {
-        if (robot == null || robot.isRemoved() || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+        if (robot == null || robot.isRemoved() || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || robot.getBoard() == null) return false;
         AIRobot ai = robot.getActiveAI();
         if (ai == null || !ai.isWithinWorkChain(robot.getBoard())) return false;
@@ -959,7 +961,7 @@ public final class RobotProcessorWorkScheduler {
      * search run after wake-up, not inside this method.
      */
     public static boolean hasAvailableWorkForSleepingRobot(EntityRobotBase robot) {
-        if (robot == null || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+        if (robot == null || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || !(robot.getBoard() instanceof ProcessorCandidateBoard board)
                 || !isQueuedWorker(robot)) return false;
         // Do not wake a robot held asleep by an unrelated Gate/API command.
@@ -1183,7 +1185,7 @@ public final class RobotProcessorWorkScheduler {
 
     /** Do not probe (reserve!) construction tasks just to wake a sleeping robot. */
     public static boolean hasAvailableBuilderSource(EntityRobotBase robot) {
-        if (robot == null || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+        if (robot == null || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || !(robot.getBoard() instanceof BoardRobotBuilder)) return false;
         AIRobot ai = robot.getActiveAI();
         if (ai == null || !ai.isWithinWorkChain(robot.getBoard())) return false;
@@ -1264,7 +1266,7 @@ public final class RobotProcessorWorkScheduler {
 
     private void energyRejected(EntityRobotBase robot, BlockPos target,
                                 RobotWorkEnergyBudget.Estimate estimate, long now) {
-        if (!estimate.chargerKnown() || estimate.required() > RobotWorkEnergyBudget.MAX_BATTERY_ENERGY) return;
+        if (!estimate.chargerKnown() || estimate.required() > BalanceConfig.robotCapacity()) return;
         long id = robot.getRobotId();
         EnergyPressure old = energyPressure.get(id);
         long required = old != null && old.untilTick() > now

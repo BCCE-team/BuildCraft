@@ -49,6 +49,7 @@ public class RenderRobot extends EntityRenderer<EntityRobot, RenderRobot.RobotRe
         state.texture = robot.getTexture();
         state.asleep = robot.isAsleepForRendering();
         state.energy = robot.getEnergyForRendering();
+        state.energyCapacity = robot.getEnergyCapacityForRendering();
     }
 
     public void submit(RobotRenderState state, PoseStack poseStack, SubmitNodeCollector collector,
@@ -72,7 +73,7 @@ public class RenderRobot extends EntityRenderer<EntityRobot, RenderRobot.RobotRe
         );
 
         if (!state.asleep && state.energy > 0) {
-            float storagePercent = Math.max(0.0F, Math.min(1.0F, state.energy / (float) EntityRobot.MAX_ENERGY));
+            float storagePercent = Math.max(0.0F, Math.min(1.0F, state.energy / (float) state.energyCapacity));
             collector.submitCustomGeometry(
                 poseStack,
                 RenderCompat.entityTranslucent(OVERLAY_RED),
@@ -149,5 +150,6 @@ public class RenderRobot extends EntityRenderer<EntityRobot, RenderRobot.RobotRe
         float yaw;
         boolean asleep;
         int energy;
+        public int energyCapacity = 100_000;
     }
 }

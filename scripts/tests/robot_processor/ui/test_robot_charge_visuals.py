@@ -54,7 +54,9 @@ class RobotChargeVisualTests(unittest.TestCase):
                     'package net.minecraft.world.item; public record ItemStack(int energy) {}',
                 'buildcraft/robotics/item/ItemRobot.java':
                     'package buildcraft.robotics.item; import net.minecraft.world.item.ItemStack; '
-                    'public final class ItemRobot { public static int getEnergy(ItemStack s) { return s.energy(); } }',
+                    'public final class ItemRobot { public static int getEnergy(ItemStack s) { return s.energy(); } public static int getEnergyCapacity(ItemStack s) { return 100000; } }',
+                'buildcraft/lib/balance/BalanceConfig.java':
+                    'package buildcraft.lib.balance; public final class BalanceConfig { public static int robotCapacity() { return 100000; } }',
                 'buildcraft/robotics/internal/legacy/robots/EntityRobotBase.java':
                     'package buildcraft.robotics.internal.legacy.robots; public abstract class EntityRobotBase '
                     '{ public static final int MAX_ENERGY = 100000; }',
@@ -74,6 +76,7 @@ class RobotChargeVisualTests(unittest.TestCase):
                             check(RobotBatteryVisuals.sideTint(new ItemStack(200000)) == 0xffffffff);
                             check(RobotBatteryVisuals.itemColor(new ItemStack(0), 1) == 0xffffffff);
                             check(RobotBatteryVisuals.energyFromPercent(50) == 50000);
+                            check(RobotBatteryVisuals.brightness(100000, 200000) == 128);
                             check(RobotBatteryVisuals.energyFromPercent(100) == 100000);
                             check(RobotBatteryVisuals.energyFromPercent(-5) == 0);
                             int previous = 0;

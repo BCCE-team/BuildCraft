@@ -417,7 +417,7 @@ public final class BlockUtil {
     public static long computeBlockBreakPower(Level world, BlockPos pos) {
         BlockState state = world.getBlockState(pos);
         float hardness = state.getDestroySpeed(world, pos);
-        long a =  (long) Math.floor(16 * MjAmount.MICRO_MJ_PER_MJ * ((hardness + 1) * 2) * BCCoreConfig.miningMultiplier);
+        long a =  (long) Math.floor(buildcraft.lib.balance.BalanceConfig.machineMj("mining", "base_energy_mj_per_hardness", 32) * (hardness + 1) * BCCoreConfig.miningMultiplier);
         return a;
     }
 

@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
@@ -18,7 +20,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 public class AIRobotUnload extends AIRobot {
-    private static final int UNLOAD_DELAY_TICKS = 10;
+    private static int unloadDelayTicksBalance() { return BalanceConfig.robotInt("actions", "unload_items_delay_ticks", 10); }
     private int waitedCycles;
     private boolean requireAcceptAction;
 
@@ -34,7 +36,7 @@ public class AIRobotUnload extends AIRobot {
     @Override
     public void update() {
         waitedCycles++;
-        if (waitedCycles > UNLOAD_DELAY_TICKS) {
+        if (waitedCycles > unloadDelayTicksBalance()) {
             if (unload(robot, robot.getDockingStation(), true, requireAcceptAction)) {
                 waitedCycles = 0;
             } else {
@@ -201,6 +203,6 @@ public class AIRobotUnload extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 10;
+        return BalanceConfig.robotCost("unload_items_mj_per_tick", 10);
     }
 }

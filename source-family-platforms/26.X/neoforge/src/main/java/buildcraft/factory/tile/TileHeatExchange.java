@@ -1,6 +1,8 @@
 //? source if >=26.3
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.fluid.FluidDropRuntime;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
@@ -680,8 +682,8 @@ markCheckNeighbours();
         private TileHeatExchange tile;
 
         ExchangeSection(TileHeatExchange tile) {
-            tankInput = new Tank("input", 2 * FluidType.BUCKET_VOLUME, tile);
-            tankOutput = new Tank("output", 2 * FluidType.BUCKET_VOLUME, tile);
+            tankInput = new Tank("input", BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "tank_capacity_mb", 2000), tile);
+            tankOutput = new Tank("output", BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "tank_capacity_mb", 2000), tile);
             tankOutput.setCanFill(false);
             tankManager = new TankManager(tankOutput, tankInput);
             smoothedTankInput = createFluidSmoother(tankInput, NET_ID_TANK_IN);
@@ -791,7 +793,7 @@ markCheckNeighbours();
             super(tile, nbt);
             inputCoolantAmountCharge = NbtCompat.getInt(nbt, "coolantCharge");
             inputHeatantAmountCharge = NbtCompat.getInt(nbt, "heatantCharge");
-            progress = Math.max(0, Math.min(120, NbtCompat.getInt(nbt, "progress")));
+            progress = Math.max(0, Math.min(BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "warmup_ticks", 120), NbtCompat.getInt(nbt, "progress")));
             progressLast = progress;
             int ordinal = NbtCompat.getInt(nbt, "progressState");
             EnumProgressState[] states = EnumProgressState.values();
@@ -840,7 +842,7 @@ markCheckNeighbours();
         }
 
         public double getProgress(float partialTicks) {
-            return MathUtil.interp(partialTicks, progressLast, progress) / 120.0;
+            return MathUtil.interp(partialTicks, progressLast, progress) / (double) BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "warmup_ticks", 120);
         }
 
         private boolean isHeatant(FluidStack fluid) {
@@ -903,7 +905,7 @@ markCheckNeighbours();
                 }
                 case PREPARING:
                 case RUNNING: {
-                    int lag = 120;
+                    int lag = BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "warmup_ticks", 120);
                     progress++;
                     if (progress >= lag) {
                         progress = lag;
@@ -943,7 +945,12 @@ markCheckNeighbours();
                 return;
             }
 
-            int maxAmount = FLUID_MULT[middleCount - 1];
+            int maxAmount = switch (middleCount) {
+                case 1 -> BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "throughput_1_sections_mb_per_tick", 5);
+                case 2 -> BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "throughput_2_sections_mb_per_tick", 10);
+                case 3 -> BalanceConfig.machineInt("buildcraftfactory:heat_exchanger", "throughput_3_sections_mb_per_tick", 20);
+                default -> 0;
+            };
             ExchangeAmounts amounts = findExchangeAmounts(
                 c_recipe, c_in, c_out, c_diff,
                 h_recipe, h_in, h_out, h_diff,

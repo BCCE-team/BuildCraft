@@ -15,6 +15,7 @@ import buildcraft.lib.internal.mj.MjBattery;
 import buildcraft.lib.mj.MjRedstoneBatteryReceiver;
 import buildcraft.lib.internal.mj.MjCapabilityHelper;
 import buildcraft.robotics.scheduler.RobotProcessorPower;
+import buildcraft.lib.balance.BalanceConfig;
 import buildcraft.lib.chunkload.ChunkLoaderManager;
 import buildcraft.lib.chunkload.IChunkLoadingTile;
 import net.minecraft.server.level.ServerLevel;
@@ -71,7 +72,7 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
     public static final int MAX_LINK_NAME_LENGTH = 32;
     public static final int MAX_LINKED_ROBOTS = RobotProcessorPower.MAX_ROBOTS;
     public static final long ENERGY_CAPACITY = RobotProcessorPower.CAPACITY;
-    private final MjBattery processorBattery = new MjBattery(ENERGY_CAPACITY);
+    private final MjBattery processorBattery = new MjBattery(BalanceConfig.machineMj("buildcraftrobotics:robot_processor", "battery_capacity_mj", 5000));
     private long lastStoredEnergy, requestedPower, consumedPower;
     private boolean schedulerRunning;
     private boolean diskMounted;
@@ -99,8 +100,8 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
         return getDiskLayout().contains(worldPosition, pos.getX(), pos.getZ()) && linksInThisDimension();
     }
     public boolean isOperational() {
-        if (!hasMountedDisk() || isPhysicsOperationPaused()) return false;
-        long required = Math.max(RobotProcessorPower.BASE_PER_TICK, requestedPower);
+        if (!BalanceConfig.robotPanelEnabled() || !hasMountedDisk() || isPhysicsOperationPaused()) return false;
+        long required = Math.max(baseWorkPower(), requestedPower);
         return consumedPower > 0 || getStoredEnergy() >= required;
     }
     private String currentDimension() {
@@ -268,12 +269,16 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
 
 
     public long getStoredEnergy() { return processorBattery.getStored(); }
+    public long getEnergyCapacity() { return processorBattery.getCapacity(); }
+    private static long baseWorkPower() { return BalanceConfig.machineMj("buildcraftrobotics:robot_processor", "base_mj_per_tick", 8); }
+    private static long perRobotWorkPower() { return BalanceConfig.machineMj("buildcraftrobotics:robot_processor", "per_robot_mj_per_tick", 2); }
+    public long getMaxRequestedPower() { return RobotProcessorPower.requiredPerTick(MAX_LINKED_ROBOTS, baseWorkPower(), perRobotWorkPower()); }
     public long getRequestedPower() { return requestedPower; }
     public long getConsumedPower() { return consumedPower; }
 
     private void restoreEnergy(long stored) {
         processorBattery.extractAll();
-        processorBattery.insert(MjAmount.ofMicro(Math.max(0L, Math.min(ENERGY_CAPACITY, stored))),
+        processorBattery.insert(MjAmount.ofMicro(Math.max(0L, Math.min(processorBattery.getCapacity(), stored))),
                 OperationMode.EXECUTE);
         lastStoredEnergy = processorBattery.getStored();
     }
@@ -963,12 +968,12 @@ public class TileRobotProcessor extends TileZonePlanner implements IChunkLoading
         super.update();
         if (!(level instanceof ServerLevel server)) return;
         reconcileControllerLinks(false);
-        if (!hasMountedDisk() || isPhysicsOperationPaused()) {
+        if (!BalanceConfig.robotPanelEnabled() || !hasMountedDisk() || isPhysicsOperationPaused()) {
             requestedPower = 0;
             stopScheduling();
         } else {
             // Do not execute scheduler work without enough MJ for the full tick.
-            requestedPower = RobotProcessorPower.requiredPerTick(loadedLinkedRobotCount());
+            requestedPower = RobotProcessorPower.requiredPerTick(loadedLinkedRobotCount(), baseWorkPower(), perRobotWorkPower());
             if (requestedPower > 0 && processorBattery.extractPower(requestedPower)) {
                 consumedPower = requestedPower;
                 schedulerRunning = true;

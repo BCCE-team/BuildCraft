@@ -6,6 +6,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.compat.minecraft.persistence.BCValueOutput;
 import buildcraft.lib.compat.minecraft.persistence.BCValueInput;
 import buildcraft.api.v2.energy.MjAmount;
@@ -51,12 +53,12 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
 
     /** A redstone engine generates <code> 1 * {@link MjAmount#MICRO_MJ_PER_MJ}</code> per tick. This makes it a lot slower without one
      * powering it. */
-    private static final long POWER_GEN_PASSIVE = MjAmount.MICRO_MJ_PER_MJ / 5;
+    private static long passivePower() { return BalanceConfig.machineMj("buildcraftfactory:auto_workbench", "passive_mj_per_tick", 0.2); }
 
     /** It takes 10 seconds to craft an item. */
-    private static final long POWER_REQUIRED = POWER_GEN_PASSIVE * 20 * 10;
+    private static long requiredPower() { return BalanceConfig.machineMj("buildcraftfactory:auto_workbench", "craft_energy_mj", 40); }
 
-    private static final long POWER_LOST = POWER_GEN_PASSIVE * 10;
+    private static long idlePowerLoss() { return BalanceConfig.machineMj("buildcraftfactory:auto_workbench", "idle_loss_mj_per_tick", 2); }
     private static final int POWER_SAVE_INTERVAL = 20;
 
     private static final Identifier ADVANCEMENT_AUTOCRAFT = Identifier.parse("buildcraftfactory:lazy_crafting");
@@ -115,7 +117,7 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
     protected void readData(BCValueInput bcData) {
         CompoundTag nbt = bcData.tag();
         super.readData(bcData);
-        powerStored = Math.max(0, Math.min(POWER_REQUIRED, bcData.readLong("powerStored")));
+        powerStored = Math.max(0, Math.min(requiredPower(), bcData.readLong("powerStored")));
         powerStoredLast = powerStored;
         persistedPowerStored = powerStored;
         crafting.readSelection(nbt);
@@ -129,7 +131,7 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
         boolean completedCraft = false;
         long oldPowerStored = powerStored;
         if (crafting.canCraft()) {
-            if (powerStored >= POWER_REQUIRED) {
+            if (powerStored >= requiredPower()) {
                 if (crafting.craft()) {
                     completedCraft = true;
                     // This is used for #hasWork(), to ensure that it doesn't return
@@ -138,10 +140,10 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
                     AdvancementUtil.unlockAdvancement(GameProfileCompat.id(getOwner()), ADVANCEMENT_AUTOCRAFT);
                 }
             } else {
-                powerStored += POWER_GEN_PASSIVE;
+                powerStored += passivePower();
             }
-        } else if (powerStored >= POWER_LOST) {
-            powerStored -= POWER_LOST;
+        } else if (powerStored >= idlePowerLoss()) {
+            powerStored -= idlePowerLoss();
         } else {
             powerStored = 0;
         }
@@ -202,7 +204,7 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
     }
 
     public double getProgress(float partialTicks) {
-        return MathUtil.interp(partialTicks, powerStoredLast, powerStored) / POWER_REQUIRED;
+        return MathUtil.interp(partialTicks, powerStoredLast, powerStored) / requiredPower();
     }
 
     public WorkbenchCrafting getWorkbenchCrafting() {
@@ -305,7 +307,7 @@ public abstract class TileAutoWorkbenchBase extends TileBC_Neptune
     }
 
     public long getPowerRequested() {
-        return POWER_REQUIRED - powerStored;
+        return requiredPower() - powerStored;
     }
 
     public long receivePower(long microJoules, FluidAction simulate) {

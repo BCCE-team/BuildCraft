@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.lang.ref.WeakReference;
@@ -44,7 +46,6 @@ public final class RobotPickupScheduler {
     private static final int SCAN_INTERVAL = 20;
     private static final int MAX_CANDIDATES = 512;
     private static final long CLAIM_TTL = 100L;
-    private static final double MAX_RANGE_SQR = 250.0D * 250.0D;
 
     public record PickupTarget(ItemEntity entity, long leaseToken) { }
 
@@ -166,7 +167,7 @@ public final class RobotPickupScheduler {
 
     private boolean eligibleFor(EntityRobotBase robot, ItemEntity item) {
         if (item == null || !item.isAlive() || item.getItem().isEmpty()
-                || item.distanceToSqr(robot) >= MAX_RANGE_SQR
+                || item.distanceToSqr(robot) >= BalanceConfig.robotRangeSquared("picker", "search_range_blocks", 250.0)
                 || !panel.allowsWorkPosition(item.blockPosition())
                 || robot.isKnownUnreachable(item)) return false;
         IZone zone = robot.getZoneToWork();
@@ -228,7 +229,7 @@ public final class RobotPickupScheduler {
     }
 
     public static boolean ready(EntityRobotBase robot) {
-        if (robot == null || robot.isRemoved() || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY
+        if (robot == null || robot.isRemoved() || robot.getEnergy() < BalanceConfig.robotSafetyEnergy()
                 || !(robot.getBoard() instanceof BoardRobotPicker) || robot.getLinkedStation() == null) return false;
         AIRobot ai = robot.getActiveAI();
         if (ai == null || !ai.isWithinWorkChain(robot.getBoard())) return false;

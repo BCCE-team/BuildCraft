@@ -75,7 +75,7 @@ class QuarryPumpParity(unittest.TestCase):
                 self.assertIn('if (getHost() != null) return null;', source)
                 self.assertIn('!host.hasWork() && sameOwner(host)', source)
                 self.assertIn('host.onPumpWantsPower();', source)
-                self.assertIn('progress += drawPower(target - progress);', source)
+                self.assertIn('progress += drawPower(BalanceConfig.limitWorkPower("buildcraftfactory:pump", target - progress));', source)
                 self.assertIn('if (host != null) host.onBlockingFluidDrained();', source)
                 self.assertIn('boolean hosted = host != null;', source)
                 self.assertIn('if (hosted != wasHosted)', source)

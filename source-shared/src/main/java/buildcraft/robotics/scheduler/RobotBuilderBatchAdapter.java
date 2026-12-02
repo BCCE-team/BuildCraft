@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,9 +40,13 @@ public final class RobotBuilderBatchAdapter {
                     new RobotBuilderBatchPlanner.Point(at.getX(), at.getY(), at.getZ()),
                     task.energyCost(), items, task.breakTask()));
         }
-        RobotBuilderBatchPlanner.Plan plan = RobotBuilderBatchPlanner.choose(costs,
+        RobotBuilderBatchPlanner.Plan plan = RobotBuilderBatchPlanner.chooseTuned(costs,
                 new RobotBuilderBatchPlanner.Point(origin.getX(), origin.getY(), origin.getZ()),
-                queueSlots, robot.getEnergy(), EntityRobotBase.SAFETY_ENERGY);
+                queueSlots, robot.getEnergy(), BalanceConfig.robotSafetyEnergy(),
+                (long) Math.ceil(BalanceConfig.robotMovementCost("builder") * 1.5D
+                        / BalanceConfig.robotMovementSpeed("builder")),
+                BalanceConfig.robotReturnReserve(),
+                BalanceConfig.robotInt("builder", "max_carried_items", 128));
         int keep = plan.operations();
         for (int i = reserved.size() - 1; i >= keep; --i) {
             source.releaseRobotBuildTask(robot, reserved.get(i));

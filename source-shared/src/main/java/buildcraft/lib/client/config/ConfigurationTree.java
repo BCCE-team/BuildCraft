@@ -9,6 +9,11 @@ final class ConfigurationTree {
     }
     private static final Comparator<List<String>> ORDER = (a,b) -> {
         for (int i=0; i<Math.min(a.size(), b.size()); i++) {
+            // The common robot settings precede all action/profession categories.
+            if (i == 1 && a.get(0).equals("Robots") && b.get(0).equals("Robots")) {
+                int priority = Boolean.compare(!a.get(i).equals("General"), !b.get(i).equals("General"));
+                if (priority != 0) return priority;
+            }
             int c=a.get(i).compareTo(b.get(i)); if(c!=0) return c;
         }
         return Integer.compare(a.size(),b.size());

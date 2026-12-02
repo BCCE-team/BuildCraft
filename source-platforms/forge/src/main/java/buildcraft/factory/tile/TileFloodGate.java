@@ -6,6 +6,8 @@
 
 package buildcraft.factory.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.OperationMode;
 import buildcraft.api.v2.permission.WorldOperationKind;
 import java.io.IOException;
@@ -74,9 +76,12 @@ public class TileFloodGate extends TileBC_Neptune implements IDebuggable {
     private static final int MAX_FILL_TARGETS = 4096;
     private static final int MAX_SEARCHED_POSITIONS = 65_536;
     private static final int SEARCH_BUDGET_PER_TICK = 1024;
-    private static final int MAX_SEARCH_DISTANCE_SQR = 64 * 64;
+    private static int maxSearchDistanceSqr() {
+        int range = BalanceConfig.machineInt("buildcraftfactory:flood_gate", "max_distance_blocks", 64);
+        return range * range;
+    }
 
-    private final Tank tank = new Tank("tank", 2 * FluidType.BUCKET_VOLUME, this);
+    private final Tank tank = new Tank("tank", BalanceConfig.machineInt("buildcraftfactory:flood_gate", "tank_capacity_mb", 2000), this);
     public final Set<Direction> openSides = EnumSet.copyOf(BlockFloodGate.CONNECTED_MAP.keySet());
     public final Deque<BlockPos> queue = new ArrayDeque<>();
     /** Child -> parent links for reconstructing a route without copying the complete route for every BFS node. */
@@ -151,7 +156,7 @@ public class TileFloodGate extends TileBC_Neptune implements IDebuggable {
             && searchedPositions < MAX_SEARCHED_POSITIONS && queue.size() < MAX_FILL_TARGETS) {
             BlockPos toCheck = searchFrontier.removeFirst();
             searchedPositions++;
-            if (!level.hasChunkAt(toCheck) || toCheck.distSqr(worldPosition) > MAX_SEARCH_DISTANCE_SQR || !canSearch(toCheck)) {
+            if (!level.hasChunkAt(toCheck) || toCheck.distSqr(worldPosition) > maxSearchDistanceSqr() || !canSearch(toCheck)) {
                 continue;
             }
 
@@ -162,7 +167,7 @@ public class TileFloodGate extends TileBC_Neptune implements IDebuggable {
 
             for (Vec3i side : searchDirections) {
                 BlockPos next = toCheck.offset(side);
-                if (!level.hasChunkAt(next) || next.distSqr(worldPosition) > MAX_SEARCH_DISTANCE_SQR || !checked.add(next)) {
+                if (!level.hasChunkAt(next) || next.distSqr(worldPosition) > maxSearchDistanceSqr() || !checked.add(next)) {
                     continue;
                 }
                 parents.put(next, toCheck);
@@ -247,7 +252,7 @@ public class TileFloodGate extends TileBC_Neptune implements IDebuggable {
 
         tick++;
         continueQueueBuild();
-        if (tick % 16 == 0) {
+        if (tick % BalanceConfig.machineInt("buildcraftfactory:flood_gate", "fill_interval_ticks", 16) == 0) {
             if (!tank.isEmpty() && !queue.isEmpty()) {
                 FluidStack fluid = tank.drain(FluidType.BUCKET_VOLUME, FluidAction.SIMULATE);
                 if (fluid != null && fluid.getAmount() >= FluidType.BUCKET_VOLUME) {

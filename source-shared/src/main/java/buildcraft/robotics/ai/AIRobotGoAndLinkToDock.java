@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.robotics.internal.RobotWorldAccess;
 
 import buildcraft.lib.internal.core.BlockIndex;
@@ -146,7 +148,7 @@ public class AIRobotGoAndLinkToDock extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return waitingToRetry || holdingAtStation ? 0 : 1;
+        return waitingToRetry || holdingAtStation ? 0 : BalanceConfig.robotCost("station_command_mj_per_tick", 1);
     }
 
     @Override

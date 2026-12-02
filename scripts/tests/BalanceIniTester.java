@@ -79,10 +79,10 @@ public class BalanceIniTester {
         expect(!machine.contains("use_config") && !robot.contains("use_config") && machine.contains("; user comment") && machine.contains("tank_capacity_mb = 24000"), "Remove switches; preserve assignments");
         expect(robot.contains("movement_speed_multiplier = 3.250") && robot.contains("energy_cost_multiplier = INVALID"), "Retain existing valid and invalid assignments");
         expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "energy_cost_multiplier", 7) == 1, "Invalid individual value uses default");
-        expect(!machine.contains("abbcbd") && !robot.contains("abbcbd") && !machine.contains("[obsolete]") && !robot.contains("[robot.obsolete]") && !machine.contains("distiller"), "Remove unknown and unused keys and sections");
+        expect(!machine.contains("abbcbd") && !robot.contains("abbcbd") && !machine.contains("[obsolete]") && !robot.contains("[robot.obsolete]") && !machine.contains("work_speed_multiplier = 9") && machine.contains("[machine.buildcraftfactory:distiller]"), "Remove unknown and unused keys and sections");
         expect(machine.contains("schema_version = 1") && robot.contains("schema_version = 1"), "Add metadata");
         expect(machine.contains("max_distance_blocks = 64") && machine.contains("[machine.buildcraftbuilders:quarry]") && robot.contains("[robot.carrier]"), "Generate missing keys and sections");
-        expect(machine.lines().filter(line -> line.startsWith("max_distance_blocks =")).count() == 2, "Repeated sections cannot duplicate keys");
+        expect(machine.lines().filter(line -> line.startsWith("max_distance_blocks =")).count() == 3, "Repeated sections cannot duplicate keys");
         for (FileKind kind : FileKind.values()) {
             long active = BalanceIni.runtimeParameters().stream().filter(p -> p.file() == kind).count();
             long assignments = read(canonical.resolve(kind.name)).lines().filter(line -> !line.strip().startsWith(";") && !line.strip().startsWith("#") && line.contains("=")).count();

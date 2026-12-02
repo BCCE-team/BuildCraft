@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
@@ -16,7 +18,7 @@ import buildcraft.lib.fluid.FabricFluidProperties;
 import buildcraft.transport.internal.pipe.FluidAction;
 
 public class AIRobotLoadFluids extends AIRobot {
-    private static final int FLUID_LOAD_DELAY_TICKS = 10;
+    private static int fluidLoadDelayTicksBalance() { return BalanceConfig.robotInt("actions", "load_fluids_delay_ticks", 10); }
     private IFluidFilter filter;
     private int waitedCycles;
 
@@ -39,7 +41,7 @@ public class AIRobotLoadFluids extends AIRobot {
         }
 
         waitedCycles++;
-        if (waitedCycles > FLUID_LOAD_DELAY_TICKS) {
+        if (waitedCycles > fluidLoadDelayTicksBalance()) {
             int loaded = load(robot, robot.getDockingStation(), filter, true);
             if (loaded <= 0) {
                 terminate();
@@ -62,7 +64,7 @@ public class AIRobotLoadFluids extends AIRobot {
             return 0;
         }
 
-        FluidStack drainable = handler.drain(1000, true);
+        FluidStack drainable = handler.drain(BalanceConfig.robotInt("actions", "fluid_load_mb_per_cycle", 1000), true);
         if (drainable.isEmpty() || !filter.matches(drainable)) {
             return 0;
         }
@@ -112,6 +114,6 @@ public class AIRobotLoadFluids extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 8;
+        return BalanceConfig.robotCost("load_fluids_mj_per_tick", 8);
     }
 }

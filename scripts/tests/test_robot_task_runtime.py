@@ -195,7 +195,7 @@ import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot;
 import net.minecraft.world.level.Level;
 public class EntityRobotBase {
  public static final int SAFETY_ENERGY=2000,SHUTDOWN_ENERGY=500,MAX_ENERGY=1000000;
- public static final class Battery{public long extracted;public boolean extractPower(long power){extracted+=power;return true;}}
+ public static final class Battery{public long getCapacity(){return buildcraft.lib.balance.BalanceConfig.robotCapacity();} public long extracted;public boolean extractPower(long power){extracted+=power;return true;}}
  private final Battery battery=new Battery();private final Level level=new net.minecraft.server.level.ServerLevel();
  private AIRobot main;private final long id;
  public EntityRobotBase(long id){this.id=id;}
@@ -331,7 +331,7 @@ public class RobotTaskFixture {
   ok(buildcraft.lib.balance.BalanceConfig.robot("picker", "energy_cost_multiplier", 1.0) == 1.0,
    "built-in robot balance used with no legacy configuration");
   var configuration = buildcraft.lib.internal.config.ConfigurationRegistry.INSTANCE;
-  ok(configuration.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/robot/")).count() == 40,
+  ok(configuration.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/robot/")).count() == buildcraft.lib.balance.BalanceIni.runtimeParameters().stream().filter(p -> p.file() == buildcraft.lib.balance.BalanceIni.FileKind.ROBOTS).count(),
    "robot balance is visible through the ordinary configuration registry");
   configuration.persistDefaults();
   RobotManager.registerAIRobot(AIRobotMain.class,"main");

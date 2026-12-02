@@ -6,6 +6,8 @@
  */
 package buildcraft.builders.tile;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 
 import java.io.IOException;
@@ -119,7 +121,7 @@ public class TileBuilder extends TileBC_Neptune implements IDebuggable, ITileFor
         itemManager.addInvHandler("resources", 27, EnumAccess.BOTH, EnumPipePart.VALUES);
     public final ItemProvider invRequire = new ItemProvider(this::getDisplay, 24);
 
-    private final MjBattery battery = new MjBattery(16000 * MjAmount.MICRO_MJ_PER_MJ);
+    private final MjBattery battery = new MjBattery(BalanceConfig.machineMj("buildcraftbuilders:builder", "battery_capacity_mj", 16000));
 
     /** Stores the real path - just a few block positions. */
     public List<BlockPos> path = null;
@@ -207,7 +209,7 @@ public class TileBuilder extends TileBC_Neptune implements IDebuggable, ITileFor
     	super(BCBuildersBlocks.BUILDER_TILE_BC8.get(), pos, state);
     	Tank[] tanks = new Tank[4];
         for (int i = 0; i < 4; i++) {
-            tanks[i] = new Tank(("tank" + (i+1)), FluidType.BUCKET_VOLUME * 8, this) {
+            tanks[i] = new Tank(("tank" + (i+1)), BalanceConfig.machineInt("buildcraftbuilders:builder", "fluid_tank_capacity_mb", 8000), this) {
                 @Override
                 protected void onContentsChanged() {
                     super.onContentsChanged();

@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.lib.internal.core.IStackFilter;
 import buildcraft.robotics.internal.legacy.robots.AIRobot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
@@ -15,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 
 public class AIRobotLoad extends AIRobot {
     public static final int ANY_QUANTITY = -1;
-    private static final int LOAD_DELAY_TICKS = 10;
+    private static int loadDelayTicksBalance() { return BalanceConfig.robotInt("actions", "load_items_delay_ticks", 10); }
 
     private IStackFilter filter;
     private int quantity;
@@ -50,7 +52,7 @@ public class AIRobotLoad extends AIRobot {
         }
 
         waitedCycles++;
-        if (waitedCycles > LOAD_DELAY_TICKS) {
+        if (waitedCycles > loadDelayTicksBalance()) {
             if (builderMaterialToken > 0 && (robot.getDockingStation() != builderMaterialSource
                     || !buildcraft.robotics.scheduler.RobotBuilderMaterialScheduler.owns(
                             robot, builderMaterialSource, builderMaterialToken))) {
@@ -299,6 +301,6 @@ public class AIRobotLoad extends AIRobot {
 
     @Override
     public int getEnergyCost() {
-        return 8;
+        return BalanceConfig.robotCost("load_items_mj_per_tick", 8);
     }
 }

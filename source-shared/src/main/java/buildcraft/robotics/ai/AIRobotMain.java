@@ -15,16 +15,14 @@ import net.minecraft.core.Direction;
 
 /** Main robotics AI loop matching BuildCraft 7.1.x behavior. */
 public class AIRobotMain extends AIRobot {
-    private static final double MOVE_SPEED_PER_TICK = 0.15D;
-    private static final int MOVE_ENERGY_PER_TICK = 3;
-    private static final int RETURN_FIXED_RESERVE = 2_000;
+    private static double moveSpeedPerTickBalance() { return BalanceConfig.robot("general", "movement_blocks_per_tick", 0.15); }
 
     private AIRobot overridingAI;
     private int rechargeCooldown;
     /** Cache a short-lived estimate. Registry station iteration is not free when
      * dozens of robots tick on the same server; never search all docks per tick. */
     private int chargeRouteRefreshTicks;
-    private int chargedReturnThreshold = EntityRobotBase.SAFETY_ENERGY;
+    private int chargedReturnThreshold = BalanceConfig.robotSafetyEnergy();
 
     public AIRobotMain(EntityRobotBase robot) {
         super(robot);
@@ -59,7 +57,7 @@ public class AIRobotMain extends AIRobot {
                         || ai instanceof AIRobotGotoSleep || ai instanceof AIRobotSearchAndGotoBlock
                         || ai instanceof AIRobotSearchNearestBlock)
                 && RobotProcessorWorkScheduler.shouldRechargeBeforeWork(robot);
-        boolean needsRecharge = energy < EntityRobotBase.SAFETY_ENERGY
+        boolean needsRecharge = energy < BalanceConfig.robotSafetyEnergy()
                 || energy <= getNearestChargerReturnThreshold() || workRecharge;
 
         if (ai instanceof AIRobotGotoSleep || ai instanceof AIRobotSleep) {
@@ -109,13 +107,12 @@ public class AIRobotMain extends AIRobot {
                 + Math.abs(robot.getZ() - targetZ);
 
         String key = robot.getBoard() == null ? "empty" : robot.getBoard().getNBTHandler().getID();
-        double speed = MOVE_SPEED_PER_TICK * BalanceConfig.robot(key, "movement_speed_multiplier", 1);
+        double speed = moveSpeedPerTickBalance() * BalanceConfig.robot(key, "movement_speed_multiplier", 1);
         long movementTicks = (long) Math.ceil(pathBlocks / speed);
-        long estimatedMovement = Math.round(movementTicks * MOVE_ENERGY_PER_TICK
-            * BalanceConfig.robot(key, "energy_cost_multiplier", 1));
-        long withMargin = estimatedMovement + estimatedMovement / 2L + RETURN_FIXED_RESERVE;
-        long threshold = Math.max(EntityRobotBase.SAFETY_ENERGY, withMargin);
-        return (int) Math.min(EntityRobotBase.MAX_ENERGY - 1L, threshold);
+        long estimatedMovement = movementTicks * BalanceConfig.robotMovementCost(key);
+        long withMargin = estimatedMovement + estimatedMovement / 2L + 100L * BalanceConfig.robotInt("general", "return_reserve_mj", 20);
+        long threshold = Math.max(BalanceConfig.robotSafetyEnergy(), withMargin);
+        return (int) Math.min(robot.getBattery().getCapacity() - 1L, threshold);
     }
 
     /**
@@ -159,7 +156,7 @@ public class AIRobotMain extends AIRobot {
         // the station AI will wait without spending its emergency energy.
         int estimate = freeThreshold != Integer.MAX_VALUE ? freeThreshold : occupiedThreshold;
         chargedReturnThreshold = estimate == Integer.MAX_VALUE
-                ? EntityRobotBase.SAFETY_ENERGY : estimate;
+                ? BalanceConfig.robotSafetyEnergy() : estimate;
         return chargedReturnThreshold;
     }
 
@@ -175,7 +172,7 @@ public class AIRobotMain extends AIRobot {
     @Override
     public void delegateAIEnded(AIRobot ai) {
         if (ai instanceof AIRobotRecharge && !ai.success()) {
-            rechargeCooldown = 120;
+            rechargeCooldown = BalanceConfig.robotInt("general", "recharge_retry_ticks", 120);
         }
         if (ai == overridingAI) {
             overridingAI = null;

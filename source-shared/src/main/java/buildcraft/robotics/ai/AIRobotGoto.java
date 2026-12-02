@@ -6,7 +6,7 @@ import net.minecraft.world.phys.Vec3;
 import buildcraft.lib.balance.BalanceConfig;
 
 public abstract class AIRobotGoto extends AIRobot {
-    private static final double ROBOT_MOVE_SPEED = 0.15D;
+    private static double robotMoveSpeedBalance() { return BalanceConfig.robot("general", "movement_blocks_per_tick", 0.15); }
     protected double nextX, nextY, nextZ;
     protected double dirX, dirY, dirZ;
 
@@ -30,12 +30,12 @@ public abstract class AIRobotGoto extends AIRobot {
             dirX = dirY = dirZ = 0;
         }
         String key = robot.getBoard() == null ? "empty" : robot.getBoard().getNBTHandler().getID();
-        double speed = ROBOT_MOVE_SPEED * BalanceConfig.robot(key, "movement_speed_multiplier", 1.0);
+        double speed = robotMoveSpeedBalance() * BalanceConfig.robot(key, "movement_speed_multiplier", 1.0);
         robot.setDeltaMovement(new Vec3(dirX * speed, dirY * speed, dirZ * speed));
     }
 
     @Override
     public int getEnergyCost() {
-        return 3;
+        return BalanceConfig.robotCost("movement_mj_per_tick", 3);
     }
 }

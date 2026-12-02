@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import java.util.HashSet;
 import java.util.Set;
 
@@ -86,7 +88,7 @@ public class AIRobotSearchAndGotoStation extends AIRobot {
     @Override
     public int getEnergyCost() {
         // Queueing for a station must not drain the robot's emergency energy reserve.
-        return waitingForStation ? 0 : 1;
+        return waitingForStation ? 0 : BalanceConfig.robotCost("station_search_mj_per_tick", 1);
     }
 
     @Override

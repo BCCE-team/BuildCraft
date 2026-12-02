@@ -1,5 +1,7 @@
 package buildcraft.robotics.ai;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.util.ArrayList;
@@ -113,7 +115,7 @@ public class AIRobotSearchStation extends AIRobot {
         long tick = robotLevel(robot) == null ? 0L : robotLevel(robot).getGameTime();
         if (queue != null) {
             int urgency = robot.getEnergy() <= EntityRobotBase.SHUTDOWN_ENERGY ? 2
-                    : robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY ? 1 : 0;
+                    : robot.getEnergy() < BalanceConfig.robotSafetyEnergy() ? 1 : 0;
             queue.register(robot.getRobotId(), urgency, tick, identities);
         }
 

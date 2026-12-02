@@ -6,6 +6,8 @@
 
 package buildcraft.builders.snapshot;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import buildcraft.api.v2.energy.MjAmount;
 
 import buildcraft.builders.tile.TileFiller;
@@ -26,17 +28,20 @@ public class FillerTemplateBuilder extends TemplateBuilder {
     }
 
     @Override
+    protected String balanceMachineId() { return "buildcraftbuilders:filler"; }
+
+    @Override
     protected int getChecksPerTick() {
-        return FILLER_CHECKS_PER_TICK;
+        return BalanceConfig.machineInt("buildcraftbuilders:filler", "checks_per_tick", 128);
     }
 
     @Override
     protected int getFastChecksPerTick() {
-        return FILLER_FAST_CHECKS_PER_TICK;
+        return BalanceConfig.machineInt("buildcraftbuilders:filler", "initial_checks_per_tick", 256);
     }
 
     @Override
     protected long getMaxPowerPerTick() {
-        return FILLER_MAX_POWER_PER_TICK;
+        return BalanceConfig.machineMj("buildcraftbuilders:filler", "max_work_mj_per_tick", 512);
     }
 }

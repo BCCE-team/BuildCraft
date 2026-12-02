@@ -1,5 +1,7 @@
 package buildcraft.robotics.scheduler;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.robotics.internal.RobotWorldAccess.robotLevel;
 
 import java.lang.ref.WeakReference;
@@ -136,7 +138,7 @@ public final class RobotLogisticsScheduler {
     private static boolean ready(EntityRobotBase robot) {
         if (robot == null || robot.isRemoved() || role(robot) == null
                 || robot.getRobotId() <= 0L || robot.getLinkedStation() == null
-                || robot.getEnergy() < EntityRobotBase.SAFETY_ENERGY || hasCargo(robot)) return false;
+                || robot.getEnergy() < BalanceConfig.robotSafetyEnergy() || hasCargo(robot)) return false;
         if (robot.getBoard() instanceof BoardRobotDelivery delivery && delivery.hasCurrentRequest()) return false;
         AIRobot active = robot.getActiveAI();
         return active != null && active.isWithinWorkChain(robot.getBoard());

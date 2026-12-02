@@ -1,5 +1,7 @@
 package buildcraft.compat.rei;
 
+import buildcraft.lib.balance.BalanceConfig;
+
 import static buildcraft.compat.rei.ReiPlatformAdapter.fluids;
 
 import buildcraft.api.v2.BuildCraftApi;
@@ -374,7 +376,7 @@ public class BuildCraftReiPlugin implements REIClientPlugin {
                     .map(entry -> entry.value()).orElse(null);
             }
             if (recipe instanceof RobotIntegrationRecipe robotRecipe) for (var board : BCRoboticsBoards.robotEntries()) {
-                var output = ItemRobot.createRobotStack(board, EntityRobotBase.SAFETY_ENERGY);
+                var output = ItemRobot.createRobotStack(board, BalanceConfig.robotSafetyEnergy());
                 result.add(new MachineDisplay(INTEGRATION, List.of(EntryIngredients.of(BCRoboticsItems.ROBOT.get()),
                     EntryIngredients.of(ItemRedstoneBoard.createStack(board))), List.of(EntryIngredients.of(output)),
                     energy(robotRecipe.requiredMicroJoules(output))));
