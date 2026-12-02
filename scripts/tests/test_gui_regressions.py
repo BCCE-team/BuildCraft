@@ -22,6 +22,10 @@ import unittest
 from gui_render_fixture import STUBS, PROBE
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from source_config import target_ids
+from source_lookup import read_materialized_java
+
 PREFIX = 'buildcraft/'
 COLOURS = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split()
 
@@ -252,10 +256,7 @@ class FillerGui26_1_2Regressions(unittest.TestCase):
 class TankGuiPackedDataRegressions(unittest.TestCase):
     """The tank's custom 32-bit network packet must match TankComponent's 16-bit GUI slots."""
 
-    TARGETS = (
-        '1.19.2-forge', '1.20.1-forge', '1.21.1-neoforge', '1.21.11-neoforge',
-        '26.1.2-neoforge', '26.2-neoforge', '26.3-neoforge',
-    )
+    TARGETS = tuple(target_ids())
     MENU = 'src/main/java/buildcraft/factory/container/ContainerTank.java'
     SCREEN = 'src/main/java/buildcraft/factory/gui/GuiTank.java'
     PACKED = 'src/main/java/buildcraft/lib/gui/TankContainerData.java'
@@ -272,36 +273,36 @@ class TankGuiPackedDataRegressions(unittest.TestCase):
                 self.assertIsNotNone(menu)
                 self.assertIsNotNone(screen)
                 self.assertIsNotNone(packed)
-                menu_source = menu.read_text(encoding='utf-8')
-                screen_source = screen.read_text(encoding='utf-8')
+                menu_source = read_materialized_java(target, self.MENU)
+                screen_source = read_materialized_java(target, self.SCREEN)
                 self.assertIn('return TankContainerData.LEN;', menu_source)
                 self.assertIn('case 1, 3 -> syncedFluidAmount;', menu_source)
                 self.assertIn('case 4 -> syncedCapacity;', menu_source)
                 self.assertIn('case 5, 6 -> -1;', menu_source)
                 self.assertRegex(screen_source, r'176,\s*0,\s*8\s*// capacity: fifth 32-bit field')
                 self.assertIn('getPacked(data, offset + 2)',
-                              layout.resolve_effective_source(selection, props,
-                                  'src/main/java/buildcraft/lib/gui/component/TankComponent.java')
-                                  .read_text(encoding='utf-8'))
+                              read_materialized_java(target,
+                                  'src/main/java/buildcraft/lib/gui/component/TankComponent.java'))
 
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required for live Java slot probes')
     def test_real_java_gui_slot_mirror_roundtrips_zero_and_32bit_values(self):
         """Compile the actual nested menu data view and TankContainerData.getPacked, not a Python copy."""
-        layout = load_layout()
-        props = layout.load_properties()
-        menus = {}
+        # Ownership/path counts change during source consolidation. Group only by
+        # the materialized code actually executed, never by the raw source path.
+        implementations = {}
         for target in self.TARGETS:
-            selection = layout.target_layout(target, props)
-            menu = layout.resolve_effective_source(selection, props, self.MENU)
-            packed = layout.resolve_effective_source(selection, props, self.PACKED)
-            menus[(str(menu), str(packed))] = target
-        self.assertEqual(4, len(menus), 'Unexpected new tank-menu/packed-reader combination; audit its GUI slots')
-        for (menu_path, packed_path), target in menus.items():
-            with self.subTest(implementation=target):
-                inner = java_method(Path(menu_path).read_text(encoding='utf-8'),
-                                    'private final class SyncedTankData implements ContainerData')
-                reader = java_method(Path(packed_path).read_text(encoding='utf-8'),
-                                     'public static int getPacked(ContainerData data, int lowWordIndex)')
+            with self.subTest(target=target):
+                menu = read_materialized_java(target, self.MENU)
+                packed = read_materialized_java(target, self.PACKED)
+                inner = java_method(menu, 'private final class SyncedTankData implements ContainerData')
+                reader = java_method(packed, 'public static int getPacked(ContainerData data, int lowWordIndex)')
+                update = java_method(menu, 'private void updateLocalState(int fluidId, int amount, int capacity)')
+                length = re.search(r'public static final int LEN\s*=\s*[^;]+;', packed)
+                self.assertIsNotNone(length, 'Packed data length declaration is missing')
+                implementations.setdefault((inner, reader, update, length.group()), []).append(target)
+        self.assertEqual(set(self.TARGETS), {target for targets in implementations.values() for target in targets})
+        for (inner, reader, update, length), targets in implementations.items():
+            with self.subTest(targets=', '.join(targets)):
                 probe = r'''
 interface ContainerData {
     int get(int index);
@@ -309,7 +310,7 @@ interface ContainerData {
     int getCount();
 }
 final class TankContainerData {
-    static final int LEN = 14;
+    /* PACKED_LEN */
     /* READ_PACKED */
 }
 public final class ContainerTank {
@@ -318,11 +319,7 @@ public final class ContainerTank {
     private int syncedCapacity;
     /* GUI_DATA */
 
-    private void updateLocalState(int fluidId, int amount, int capacity) {
-        syncedFluidId = Math.max(0, fluidId);
-        syncedFluidAmount = Math.max(0, amount);
-        syncedCapacity = Math.max(0, capacity);
-    }
+    /* UPDATE_STATE */
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
@@ -337,7 +334,12 @@ public final class ContainerTank {
         check(TankContainerData.getPacked(gui, 8) == capacity, "tank capacity");
         check(TankContainerData.getPacked(gui, 10) == -1, "no fabricated server cache entry");
         check(TankContainerData.getPacked(gui, 12) == -1, "no fabricated render cache entry");
-        gui.set(2, 12345); // GUI must not override packet-authoritative state
+        check(gui.get(-1) == 0 && gui.get(14) == 0, "out-of-range slots");
+        for (int i = 0; i < gui.getCount(); i++) {
+            int before = gui.get(i);
+            gui.set(i, 12345); // GUI must not override packet-authoritative state
+            check(gui.get(i) == before, "read-only GUI slot " + i);
+        }
         check(TankContainerData.getPacked(gui, 2) == amount, "read-only GUI state");
     }
     public static void main(String[] args) {
@@ -347,11 +349,18 @@ public final class ContainerTank {
         tank.checkLayout(3, 16000, 16000);    // exactly full tank
         tank.checkLayout(77, 65539, 125000);  // values crossing signed 16-bit boundaries
         tank.checkLayout(171, 200000, 1000000); // large multiblock capacity
+        tank.checkLayout(65535, Integer.MAX_VALUE - 1, Integer.MAX_VALUE); // full positive int range
         tank.checkLayout(0, 0, 16000);        // drain/reopen must not retain previous content
-        System.out.println("Tank GUI packed data: 6 state transitions PASS");
+        tank.updateLocalState(-1, -2, -3);
+        ContainerData gui = tank.new SyncedTankData();
+        check(TankContainerData.getPacked(gui, 0) == 0, "negative ID clamped");
+        check(TankContainerData.getPacked(gui, 2) == 0, "negative amount clamped");
+        check(TankContainerData.getPacked(gui, 8) == 0, "negative capacity clamped");
+        System.out.println("Tank GUI packed data: 7 state transitions and negative-state clamp PASS");
     }
 }
-'''.replace('/* READ_PACKED */', reader).replace('/* GUI_DATA */', inner)
+'''.replace('/* READ_PACKED */', reader).replace('/* GUI_DATA */', inner)\
+                    .replace('/* PACKED_LEN */', length).replace('/* UPDATE_STATE */', update)
                 with tempfile.TemporaryDirectory(prefix='bc-tank-gui-slot-probe-') as tmp:
                     path = Path(tmp) / 'ContainerTank.java'
                     path.write_text(probe, encoding='utf-8')
@@ -361,15 +370,14 @@ public final class ContainerTank {
                     executed = subprocess.run(['java', '-ea', '-cp', tmp, 'ContainerTank'],
                                               cwd=tmp, capture_output=True, text=True, timeout=15)
                     self.assertEqual(0, executed.returncode, executed.stdout + executed.stderr)
-                    self.assertIn('6 state transitions PASS', executed.stdout)
+                    self.assertIn('7 state transitions and negative-state clamp PASS', executed.stdout)
+        print(f'Tank GUI packed data: {len(implementations)} materialized implementations, '
+              f'{len(self.TARGETS)} targets PASS')
 
 class ElectronicLibraryScrollingRegressions(unittest.TestCase):
     # The viewport must scroll by snapshot keys, not by names or old row positions.
 
-    TARGETS = (
-        '1.19.2-forge', '1.20.1-forge', '1.21.1-neoforge', '1.21.11-neoforge',
-        '26.1.2-neoforge', '26.2-neoforge', '26.3-neoforge',
-    )
+    TARGETS = tuple(target_ids())
     SCREEN = 'src/main/java/buildcraft/builders/gui/GuiElectronicLibrary.java'
     VIEWPORT = 'src/main/java/buildcraft/builders/gui/ElectronicLibraryViewport.java'
 
@@ -383,7 +391,7 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                 helper = layout.resolve_effective_source(selection, props, self.VIEWPORT)
                 self.assertIsNotNone(path)
                 self.assertIsNotNone(helper)
-                source = path.read_text(encoding='utf-8')
+                source = clean_java(read_materialized_java(target, self.SCREEN))
                 self.assertIn('viewport.firstIndex(entries)', source)
                 self.assertIn('viewport.entryAtRow(entries, row)', source)
                 self.assertIn('iterateSnapshots(entries,', source)
@@ -392,7 +400,13 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                 self.assertIn('draggingScrollbar = true;', source)
                 self.assertIn('container.sendSelectedToServer(key);', source)
                 self.assertIn('fitSnapshotName(text, titleWidth)', source)
-                self.assertIn('allEntries.contains(container.tile.selected)', source)
+                self.assertIn('allEntries.contains(container.getSelectedBlueprint())', source)
+                self.assertIn('key.equals(container.getSelectedBlueprint())', source)
+                self.assertNotIn('container.tile.selected', source)
+                self.assertIn('entries.get(first + row)', java_method(source, 'private void iterateSnapshots('))
+                click = java_method(source, 'public boolean mouseClicked(')
+                self.assertIn('Snapshot.Key key = viewport.entryAtRow(entries, row);', click)
+                self.assertIn('container.sendSelectedToServer(key);', click)
                 self.assertNotIn('Math.min(list.size(), MAX_VISIBLE_SNAPSHOTS)', source)
                 self.assertNotIn('rect.contains(mainGui.mouse)', source)
                 self.assertEqual(1, source.count('private void drawScrollbar('))
@@ -406,7 +420,7 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                 selection = layout.target_layout(target, props)
                 path = layout.resolve_effective_source(selection, props, self.SCREEN)
                 self.assertIsNotNone(path)
-                source = path.read_text(encoding='utf-8')
+                source = clean_java(read_materialized_java(target, self.SCREEN))
                 self.assertIn('private static final int SNAPSHOT_ROW_HEIGHT = 20;', source)
                 self.assertIn('new GuiRectangle(7, 15, 155, 14)', source)
                 self.assertIn('private static final int ROW_TITLE_OFFSET = 22;', source)
@@ -423,7 +437,15 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                 self.assertIn('new GuiRectangle(rect.x, rect.y + SNAPSHOT_ROW_HEIGHT - 1,', source)
                 self.assertIn('List<Snapshot.Key> entries = filteredSnapshots(GlobalSavedDataSnapshots.getClientSnapshotList());', source)
                 self.assertIn('List<Snapshot.Key> entries = filteredSnapshots(allEntries);', source)
-                self.assertIn('if (container.tile.selected != null && !allEntries.contains(container.tile.selected))', source)
+                # A filter may hide the selected key, but only removing it from the
+                # unfiltered library may clear the per-menu selection.
+                self.assertRegex(source, r'if\s*\(container\.getSelectedBlueprint\(\) != null && '
+                                 r'!allEntries\.contains\(container\.getSelectedBlueprint\(\)\)\)'
+                                 r'\s*\{\s*container\.sendSelectedToServer\(null\);\s*\}')
+                self.assertNotIn('!entries.contains(container.getSelectedBlueprint())', source)
+                self.assertNotIn('container.tile.selected', source)
+                self.assertNotIn('sendSelectedToServer(', java_method(source, 'private List<Snapshot.Key> filteredSnapshots('))
+                self.assertIn('entries.contains(container.getSelectedBlueprint())', source)
                 self.assertIn('scrollFromMouse(filteredSnapshots(GlobalSavedDataSnapshots.getClientSnapshotList()), mouseY)', source)
                 self.assertIn('viewport.scrollBy(filteredSnapshots(GlobalSavedDataSnapshots.getClientSnapshotList())', source)
 
@@ -491,7 +513,7 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                 self.assertLess(item_source.index('"item.buildcraftbuilders.snapshot.hash"'),
                     item_source.index('if (flag.isAdvanced())'))
                 self.assertIn('renderLibraryEntryTooltip(', screen)
-                if target in ('1.19.2-forge', '1.20.1-forge'):
+                if target.startswith(('1.19.', '1.20.')):
                     self.assertIn('LegacyBlueprintGuiRenderer.render(', screen)
                 else:
                     self.assertIn('BlueprintRenderer.renderSnapshot(', screen)
@@ -512,7 +534,7 @@ class ElectronicLibraryScrollingRegressions(unittest.TestCase):
                     self.assertIsNotNone(compat)
                     adapter = compat.read_text(encoding='utf-8')
                     self.assertIn('public static void components(', adapter)
-                    if target == '1.21.11-neoforge':
+                    if target.startswith('1.21.11-'):
                         self.assertIn('graphics.setComponentTooltipForNextFrame(', adapter)
                     else:
                         self.assertIn('graphics.renderComponentTooltip(', adapter)

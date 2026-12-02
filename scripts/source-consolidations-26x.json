@@ -63,7 +63,6 @@
     "buildcraft/lib/misc/MessageUtil.java",
     "buildcraft/lib/misc/RenderUtil.java",
     "buildcraft/lib/misc/VolumeUtil.java",
-    "buildcraft/lib/misc/WrenchUtil.java",
     "buildcraft/lib/nbt/NbtSquishMap.java",
     "buildcraft/lib/nbt/NbtSquishMapReader.java",
     "buildcraft/lib/net/MessageGuideRecipeDisplays.java",

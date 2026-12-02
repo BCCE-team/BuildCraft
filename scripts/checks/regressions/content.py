@@ -10,6 +10,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from source_lookup import resolve_source_path
 sys.path.insert(0, str(ROOT / "scripts"))
 from source_layout import effective_source_files, load_properties, target_layout
+from source_config import target_ids
 
 errors = []
 
@@ -340,6 +341,7 @@ expected_assembly_layers = {
     "source-families/1.21.X": 85,
     "source-family-platforms/1.21.X/neoforge": 2,
     "source-family-platforms/26.X/fabric": 26,
+    "source-family-platforms/old/fabric": 24,  # Native legacy Fabric gate recipes.
 }
 if assembly_counts_by_layer != expected_assembly_layers:
     errors.append(
@@ -347,6 +349,45 @@ if assembly_counts_by_layer != expected_assembly_layers:
         f"(expected {expected_assembly_layers}, got {assembly_counts_by_layer}; "
         f"total {assembly_json_count})"
     )
+
+# Physical source budgets alone cannot detect a missing effective recipe or a
+# loader-specific override with a different price. Keep the 1.19.2 gameplay
+# inventory as the reference and validate every configured target's active IDs.
+props = load_properties()
+assembly_by_target = {}
+for target in target_ids(props):
+    layout = target_layout(target, props)
+    selected = {}
+    for logical, path in effective_source_files(layout, props).items():
+        parts = Path(logical).parts
+        if (len(parts) < 7 or parts[:4] != ("src", "main", "resources", "data")
+                or parts[5] not in {"recipe", "recipes"} or path.suffix != ".json"):
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"{target}: invalid effective recipe {logical}: {exc}")
+            continue
+        if not isinstance(data, dict) or data.get("type") != "buildcraftsilicon:assembly":
+            continue
+        recipe_id = parts[4] + ":" + "/".join(parts[6:])[:-5]
+        if recipe_id in selected:
+            errors.append(f"{target}: duplicate effective Assembly recipe {recipe_id}")
+        selected[recipe_id] = data.get("MJ")
+        expected_mj = expected_assembly_cost_mj(path)
+        if expected_mj is None or data.get("MJ") != expected_mj * 1_000_000:
+            errors.append(f"{target}: invalid Assembly price for {recipe_id}: {data.get('MJ')!r}")
+    assembly_by_target[target] = selected
+reference = assembly_by_target.get("1.19.2-forge", {})
+if len(reference) != 85:
+    errors.append(f"1.19.2-forge: expected 85 effective Assembly recipes, got {len(reference)}")
+for target, selected in assembly_by_target.items():
+    missing = sorted(reference.keys() - selected.keys())
+    extra = sorted(selected.keys() - reference.keys())
+    changed = sorted(key for key in reference.keys() & selected.keys() if reference[key] != selected[key])
+    if missing or extra or changed:
+        errors.append(f"{target}: effective Assembly recipe drift: missing={missing}, extra={extra}, price={changed}")
+
 
 for family in ("old", "1.21.X"):
     require(
@@ -381,3 +422,4 @@ print(" - Programming Table selection packets use an allocated container message
 print(" - NeoForge config-owning modules expose the native generated config screen")
 print(" - 1.21.1/1.21.11 gate ingredients and clear-lens recipes use uncoloured glass")
 print(" - BC8 assembly JSON/provider prices and BC7 robotics laser-energy balances are preserved")
+print(f" - {len(reference)} effective Assembly recipes and prices match across {len(assembly_by_target)} targets")

@@ -5,9 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 import json
 import sys
+import re
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 from source_lookup import resolve_source_path
+from source_config import load_properties, target_ids, target_layout
+from source_layout import resolve_effective_source, materialize_source_file
+from java_fixture_support import extract_java_member
 errors: list[str] = []
 
 
@@ -30,18 +35,34 @@ def require(path: str, *needles: str) -> None:
             fail(f"{path}: missing {needle!r}")
 
 
-def require_fe_engine_headroom(path: str) -> None:
+def require_text(label: str, data: str, *needles: str) -> None:
+    for needle in needles:
+        if needle not in data:
+            fail(f"{label}: missing {needle!r}")
+
+
+def require_order(label: str, data: str, *tokens: str) -> None:
+    offset = 0
+    for token in tokens:
+        index = data.find(token, offset)
+        if index < 0:
+            fail(f"{label}: missing or out of order: {token!r}")
+            return
+        offset = index + len(token)
+
+
+def member(label: str, data: str, signature: str) -> str:
+    try:
+        return extract_java_member(data, signature)
+    except (ValueError, AssertionError) as exc:
+        fail(f"{label}: missing or invalid method {signature!r}: {exc}")
+        return ""
+
+
+def require_fe_engine_headroom(label: str, data: str) -> None:
     """Check that FE is consumed only for MJ that fits in the engine buffer."""
-    data = text(path)
-    start = data.find("protected void burn()")
-    end = data.find("\n    }", start) if start >= 0 else -1
-    if start < 0 or end < 0:
-        fail(f"{path}: FE Engine burn() method missing")
-        return
-    burn = data[start:end]
-    # Check execution order, not the obsolete post-generation overflow guard.
-    # This allows filling the MJ buffer exactly without wasting accepted FE.
-    ordered = (
+    burn = member(label, data, "protected void burn()")
+    require_order(label + " burn()", burn,
         "if (ratio <= 0) return;",
         "long freeMj = Math.max(0L, getMaxPower() - power);",
         "int consumedFe = (int) Math.min(Math.min((long) currentFe, getFeConsumptionRate()), freeMj / ratio);",
@@ -49,14 +70,91 @@ def require_fe_engine_headroom(path: str) -> None:
         "long generatedMj = consumedFe * ratio;",
         "addPower(generatedMj);",
         "currentFe -= consumedFe;",
+        "markChunkDirty();",
     )
-    offset = 0
-    for token in ordered:
-        index = burn.find(token, offset)
-        if index < 0:
-            fail(f"{path}: FE Engine headroom guard missing or out of order: {token!r}")
-            return
-        offset = index + len(token)
+
+
+def validate_converters() -> None:
+    # Resolve the production owner, including downports and Fabric-native sources.
+    # Rates are shared; FE output is derived from the configured conversion ratio.
+    props = load_properties()
+    names = {
+        "engine": "buildcraft/energy/tile/TileEngineFE.java",
+        "dynamo": "buildcraft/energy/tile/TileDynamoMJ.java",
+        "upgrades": "buildcraft/energy/tile/ConverterUpgradeInventory.java",
+        "base": "buildcraft/lib/engine/TileEngineBase_BC8.java",
+    }
+    with tempfile.TemporaryDirectory(prefix="bcce-fe-compat-") as temporary:
+        for target in target_ids(props):
+            layout = target_layout(target, props)
+            sources = {}
+            for key, name in names.items():
+                logical = "src/main/java/" + name
+                source = resolve_effective_source(layout, props, logical)
+                if source is None:
+                    fail(f"{target}: missing effective {logical}")
+                    continue
+                dest = Path(temporary) / target / logical
+                materialize_source_file(layout, props, logical, source, dest)
+                sources[key] = dest.read_text(encoding="utf-8")
+            if len(sources) != len(names):
+                continue
+            engine, dynamo, upgrades, base = (sources[key] for key in names)
+            require_text(target + " shared upgrades", upgrades,
+                "UPGRADE_SLOTS = 4", "BASE_RATE = 4L * MjAmount.MICRO_MJ_PER_MJ",
+                "setLimitedInsertor(1)", "long rate = BASE_RATE;", "return rate;")
+            for key, data, chain in (("engine", engine, 4), ("dynamo", dynamo, 3)):
+                label = f"{target} {names[key]}"
+                require_text(label, data,
+                    "MAX_FE = 10_000", "extends TileEngineBase_BC8",
+                    f"getMaxChainLength() {{ return {chain}; }}",
+                    "case BLUE -> 0.04", "case GREEN -> 0.05",
+                    "case YELLOW -> 0.06", "case RED -> 0.07", "instanceof IItemPipe",
+                    "new ConverterUpgradeInventory", "EnumAccess.NONE)")
+                require_text(label + " getMjPerTick", member(label, data, "public static long getMjPerTick("),
+                    "return ConverterUpgradeInventory.maxMicroMjPerTick(upgrades, FE_UPGRADES);")
+                if "EnumAccess.NONE, EnumPipePart.VALUES" in data:
+                    fail(f"{label}: private upgrade inventory must not expose sides")
+                if "net.minecraft.client." in data or "buildcraft.core.client." in data:
+                    fail(f"{label}: converter leaks client-only classes onto dedicated server")
+            label = target + " FE Engine"
+            require_text(label, engine,
+                "side -> side != currentDirection ? feStorage : null",
+                "return side != currentDirection ? Optional.of(api2FeInputPort) : Optional.empty();")
+            require_text(label + " consumption", member(label, engine, "public static int getFeConsumptionRate("),
+                "conversion().microMjPerFe()", "getMjPerTick(upgrades) / ratio")
+            require_text(label + " extraction", member(label, engine, "public long maxPowerExtracted()"),
+                "return getMjPerTick();")
+            require_fe_engine_headroom(label, engine)
+            # The override is legitimate: it resets the output ledger, not the energy buffer.
+            update = member(label, engine, "protected void engineUpdate()")
+            body = update[update.find("{") + 1:update.rfind("}")]
+            body = re.sub(r"/\*.*?\*/|//[^\n]*", "", body, flags=re.DOTALL)
+            if re.sub(r"\s+", "", body) != "super.engineUpdate();currentOutput=0;":
+                fail(f"{label}: engineUpdate() must only delegate and reset output; conversion belongs in burn()")
+            tick = member(target + " engine base", base, "public void update()")
+            require_order(target + " engine tick", tick, "engineUpdate();", "sendPower();", "burn();")
+            if tick.count("burn();") != 1 or tick.rfind("sendPower();") > tick.find("burn();"):
+                fail(f"{target}: engine send phase must precede the single burn() call")
+            label = target + " MJ Dynamo"
+            require_text(label, dynamo,
+                "MAX_MJ = 1_000L * MjAmount.MICRO_MJ_PER_MJ", "EngineVisualType.MJ_DYNAMO",
+                "getFeReceiver", "side == currentDirection ? feStorage : null",
+                "return side == currentDirection ? Optional.of(api2FeOutputPort) : Optional.empty();",
+                "markEnergyStateDirtyIfChanged", "persistedFeState", "persistedMjState")
+            require_text(label + " generation", member(label, dynamo, "public static int getFeGenerationRate("),
+                "conversion().microMjPerFe()", "getMjPerTick(upgrades) / ratio")
+            require_text(label + " extraction", member(label, dynamo, "public long maxPowerExtracted()"),
+                "return getFeGenerationRate();")
+            burn = member(label, dynamo, "protected void burn()")
+            limit = burn
+            if "convertibleFe(ratio)" in burn:
+                limit = member(label, dynamo, "private int convertibleFe(long ratio)")
+            require_text(label + " headroom", limit, "getFeGenerationRate()", "stored / ratio", "MAX_FE - currentFe")
+            require_order(label + " burn()", burn, "Math.multiplyExact((long) maxFe, ratio)",
+                "mjBattery.extractPower(cost)", "currentFe += maxFe;", "markEnergyStateDirty();")
+            if "convertedInput" in dynamo:
+                fail(f"{label}: dedicated converter must not accept auto-converted FE input")
 
 
 def require_file(path: str) -> None:
@@ -200,66 +298,8 @@ for path in (
 ):
     require(path, "FE_LIMIT", "trigger_fe_limiter_m256", "trigger_fe_limiter_m0")
 
-# Converter block entities and original numeric characteristics.
-for loader in ("forge", "neoforge"):
-    engine = f"source-platforms/{loader}/src/main/java/buildcraft/energy/tile/TileEngineFE.java"
-    dynamo = f"source-platforms/{loader}/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java"
-    require(
-        engine,
-        "MAX_FE = 10_000",
-        "MjAmount.MICRO_MJ_PER_MJ * 4",
-        "getMaxChainLength() { return 4; }",
-        "protected void burn()",
-        "case BLUE -> 0.04",
-        "case GREEN -> 0.05",
-        "case YELLOW -> 0.06",
-        "case RED -> 0.07",
-        "instanceof IItemPipe",
-    )
-    if "EnumAccess.NONE, EnumPipePart.VALUES" in text(engine):
-        fail(f"{engine}: private upgrade inventory must not expose sides when EnumAccess.NONE is used")
-    if "EnumAccess.NONE, EnumPipePart.VALUES" in text(dynamo):
-        fail(f"{dynamo}: private upgrade inventory must not expose sides when EnumAccess.NONE is used")
-    if "protected void engineUpdate()" in text(engine):
-        fail(f"{engine}: FE -> MJ conversion must happen in burn(), after the engine send phase, like BC8")
-    require(
-        dynamo,
-        "extends TileEngineBase_BC8",
-        "MAX_FE = 10_000",
-        "MAX_MJ = 1_000L * MjAmount.MICRO_MJ_PER_MJ",
-        "4L * MjAmount.MICRO_MJ_PER_MJ",
-        "getMaxChainLength() { return 3; }",
-        "MAX_FE / 10",
-        "EngineVisualType.MJ_DYNAMO",
-        "getFeReceiver",
-        "case BLUE -> 0.04",
-        "case GREEN -> 0.05",
-        "case YELLOW -> 0.06",
-        "case RED -> 0.07",
-        "instanceof IItemPipe",
-    )
-    if "convertedInput" in text(dynamo):
-        fail(f"{dynamo}: MJ Dynamo must not accept auto-converted FE input; BC8 powerMode excludes dedicated converters")
-
-# Dedicated converters are strictly sided: FE Engine consumes FE on non-output faces and emits MJ through
-# currentDirection, while MJ Dynamo consumes MJ on non-output faces and exposes FE only on currentDirection.
-for path in (
-    "source-platforms/forge/src/main/java/buildcraft/energy/tile/TileEngineFE.java",
-    "source-families/1.21.X/src/main/java/buildcraft/energy/tile/TileEngineFE.java",
-    "source-downports/1.21.X/1.21.1/family/src/main/java/buildcraft/energy/tile/TileEngineFE.java",
-):
-    require(
-        path,
-        "side -> side != currentDirection ? feStorage : null",
-        "return side != currentDirection ? Optional.of(api2FeInputPort) : Optional.empty();",
-    )
-    require_fe_engine_headroom(path)
-for path in (
-    "source-platforms/forge/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
-    "source-platforms/neoforge/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
-    "source-family-platforms/1.21.X/neoforge/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
-):
-    require(path, "side == currentDirection ? feStorage : null")
+# Converter block entities: effective rates, tick order, sided access and persistence.
+validate_converters()
 
 # Dynamo renderer/model parity and non-full collision shape.
 require("source-shared/src/main/java/buildcraft/energy/block/BlockDynamoMJ.java", "hasDynamicShape", "getEngineShape")
@@ -362,20 +402,6 @@ for path in (
 ):
     require(path, "localizeFeFlow(engine.getCurrentOutput())", "localizeMj(engine.getMjStored())", "localizeHeat(engine.getHeat())")
 
-# Energy buffers must remain persistent even when a tick only changes the converter-specific FE/MJ state.
-for loader in ("forge", "neoforge"):
-    require(
-        f"source-platforms/{loader}/src/main/java/buildcraft/energy/tile/TileEngineFE.java",
-        "currentFe -= consumedFe;",
-        "markChunkDirty();",
-    )
-    require(
-        f"source-platforms/{loader}/src/main/java/buildcraft/energy/tile/TileDynamoMJ.java",
-        "markEnergyStateDirtyIfChanged",
-        "persistedFeState",
-        "persistedMjState",
-    )
-
 # Kinesis pipes keep their classic BC8 power textures; FE pipes use the old RF visual family.
 for stem in ("wood", "cobblestone", "stone", "sandstone", "quartz", "gold"):
     power_name = f"{stem}_power" + ("_clear" if stem == "wood" else "") + ".png"
@@ -448,7 +474,7 @@ if errors:
     sys.exit(1)
 
 print("FE compatibility validation OK")
-print(" - BC8 MJ <-> FE converters present")
+print(" - BC8 MJ <-> FE converter contracts validated on every configured target")
 print(" - nine FE pipe types + original rates present")
 print(" - original converter and pipe conversion recipes present")
 print(" - gate/trigger FE integration present")

@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from source_config import load_properties, target_layout
-from source_layout import _materialize_text_file, resolve_effective_source
+from source_config import load_properties, target_ids, target_layout
+from source_layout import _materialize_text_file, materialize_source_file, resolve_effective_source
 
 
 class NeoForgeCompilerCompatibility(unittest.TestCase):
@@ -326,39 +326,67 @@ class NeoForgeCompilerCompatibility(unittest.TestCase):
                 self.assertNotIn("BCTextFormat", source)
 
     def test_121_metadata_preprocesses_to_valid_toml(self):
-        # All targets must materialize valid TOML without an optional
+        # All NeoForge targets must materialize valid TOML without an optional
         # Create dependency: Create is no longer part of the build.
-        metadata = ROOT / "source-platforms/neoforge/src/main/resources/META-INF/neoforge.mods.toml"
         props = load_properties()
-        for target in ("1.21.1-neoforge", "1.21.11-neoforge", "26.1.2-neoforge",
-                       "26.2-neoforge", "26.3-neoforge"):
+        targets = [target for target in target_ids(props) if target.endswith("-neoforge")]
+        self.assertTrue(targets)
+        shard_config = "buildcraft.shard-drops.mixins.json"
+        fishing_config = "buildcraft.robot-fishing.mixins.json"
+        jade_config = "buildcraft.jade.mixins.json"
+        for target in targets:
             with self.subTest(target=target):
                 layout = target_layout(target, props)
-                materialized = Path(self.tmp.name) / target / "META-INF/neoforge.mods.toml"
-                _materialize_text_file(
-                    metadata, materialized,
-                    logical_relative="src/main/resources/META-INF/neoforge.mods.toml",
-                    minecraft=props[f"target.{target}.deps.minecraft"],
-                    family=layout.family, platform=layout.platform, preprocess=True,
-                )
-                text = materialized.read_text(encoding="utf-8")
-                parsed = tomllib.loads(text)
+
+                def effective_text(relative):
+                    source = resolve_effective_source(layout, props, relative)
+                    self.assertIsNotNone(source, f"{target}: missing {relative}")
+                    destination = Path(self.tmp.name) / target / relative
+                    materialize_source_file(layout, props, relative, source, destination)
+                    return destination.read_text(encoding="utf-8")
+
+                parsed = tomllib.loads(effective_text("src/main/resources/META-INF/neoforge.mods.toml"))
                 self.assertIn("buildcraftrobotics", [m["modId"] for m in parsed["mods"]])
                 create_deps = [d for d in parsed["dependencies"]["buildcraftcompat"]
                                if d["modId"] == "create"]
                 self.assertEqual(create_deps, [])
-                # Robot hook protection is unconditional on every NeoForge
-                # target; the optional Jade integration starts at 1.21.11.
+                # Fishing protection and shard drop/pickup are core mechanics,
+                # not optional integrations. Jade starts at 1.21.11.
                 entries = parsed.get("mixins", [])
                 mixins = {entry["config"]: entry for entry in entries}
-                expected = {"buildcraft.robot-fishing.mixins.json"}
-                if target != "1.21.1-neoforge":
-                    expected.add("buildcraft.jade.mixins.json")
+                expected = {fishing_config, shard_config}
+                minecraft = tuple(map(int, props[f"target.{target}.deps.minecraft"].split(".")))
+                jade_enabled = minecraft >= (1, 21, 11)
+                if jade_enabled:
+                    expected.add(jade_config)
                 self.assertEqual(set(mixins), expected)
                 self.assertEqual(len(entries), len(expected))
-                self.assertNotIn("requiredMods", mixins["buildcraft.robot-fishing.mixins.json"])
-                if target != "1.21.1-neoforge":
-                    self.assertEqual(mixins["buildcraft.jade.mixins.json"]["requiredMods"], ["jade"])
+                for name in (fishing_config, shard_config):
+                    self.assertNotIn("requiredMods", mixins[name])
+                if jade_enabled:
+                    self.assertEqual(mixins[jade_config]["requiredMods"], ["jade"])
+
+                # Resolve the selected JSON and Java sources, not merely the
+                # TOML names: missing mixins otherwise fail only at game startup.
+                for name in sorted(expected):
+                    config = json.loads(effective_text("src/main/resources/" + name))
+                    if name in (fishing_config, shard_config):
+                        self.assertIs(config["required"], True)
+                        self.assertEqual(config["injectors"]["defaultRequire"], 1)
+                    if name == shard_config:
+                        required_classes = {
+                            "BlockShardDropsMixin", "ContainersShardDropsMixin",
+                            "HopperShardPickupMixin", "PlayerInventoryShardPickupMixin",
+                            "SimpleContainerShardPickupMixin", "MobShardPickupMixin",
+                            "ItemEntityShardPickupMixin",
+                        }
+                        self.assertEqual(set(config["mixins"]), required_classes)
+                        self.assertEqual(len(config["mixins"]), len(required_classes))
+                    for side in ("mixins", "client", "server"):
+                        for mixin in config.get(side, []):
+                            qualified = config["package"] + "." + mixin
+                            code = effective_text("src/main/java/" + qualified.replace(".", "/") + ".java")
+                            self.assertIn("@Mixin", code, f"{target}: {qualified}")
 
     def test_moddev_gametest_metadata_is_staged_and_cleaned(self):
         # The 26.1.2 ModDev resources/main root can be empty. The GameTest

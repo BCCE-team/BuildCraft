@@ -13,6 +13,7 @@ import unittest
 
 from scripts.tests.shared_source_fixture import read_materialized_java
 from source_config import load_properties, target_ids
+from java_fixture_support import extract_java_member, run_java_probe
 
 PRODUCTION = (
     'buildcraft/builders/snapshot/SnapshotFileOperations.java',
@@ -265,6 +266,98 @@ public class RobotAcquisitionProbe {
 }
 
 class SharedSchematicAndRobotOperations(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
+    def test_legacy_fabric_written_single_schematic_stack_limit(self):
+        target = '1.20.1-fabric'
+        schematic = read_materialized_java(target, 'src/main/java/buildcraft/builders/item/ItemSchematicSingle.java')
+        mixin = read_materialized_java(target, 'src/main/java/buildcraft/fabric/mixin/LegacyItemStackLimitMixin.java')
+        probe = r'''import java.util.*;
+@interface Nonnull {}
+class Tag { static final int TAG_COMPOUND = 10; }
+class CompoundTag {
+    final Map<String,Integer> tags = new HashMap<>();
+    boolean contains(String key, int type) { return Objects.equals(tags.get(key), type); }
+    void remove(String key) { tags.remove(key); }
+    boolean isEmpty() { return tags.isEmpty(); }
+}
+class Item {}
+class ItemSnapshot extends Item { int getMaxStackSize(ItemStack stack) { return stack.damage == 0 ? 16 : 1; } }
+class ItemMapLocation extends Item { int getMaxStackSize(ItemStack stack) { return stack.damage == 0 ? 16 : 1; } }
+class ItemRedstoneBoard extends Item { int getMaxStackSize(ItemStack stack) { return 1; } }
+class ItemSchematicSingle extends Item {
+    /* CONSTANTS */
+    /* SCHEMATIC_METHODS */
+}
+class CallbackInfoReturnable<T> {
+    T value;
+    CallbackInfoReturnable(T value) { this.value = value; }
+    T getReturnValue() { return value; }
+    void setReturnValue(T value) { this.value = value; }
+}
+// After Mixin weaving, the injected method executes on the ItemStack itself.
+class ItemStack {
+    final Item item;
+    int damage;
+    CompoundTag tag;
+    ItemStack(Item item) { this.item = item; }
+    Item getItem() { return item; }
+    int getDamageValue() { return damage; }
+    void setDamageValue(int damage) { this.damage = damage; }
+    CompoundTag getTag() { return tag; }
+    void setTag(CompoundTag tag) { this.tag = tag; }
+    /* MIXIN_METHOD */
+    int effectiveLimit(int vanilla) {
+        var callback = new CallbackInfoReturnable<Integer>(vanilla);
+        bcce$limitWrittenItems(callback);
+        return callback.getReturnValue();
+    }
+}
+public class LegacySchematicStackLimitProbe {
+    static int assertions;
+    static void check(boolean ok, String label) {
+        assertions++;
+        if (!ok) throw new AssertionError(label);
+    }
+    public static void main(String[] args) {
+        var stack = new ItemStack(new ItemSchematicSingle());
+        check(stack.effectiveLimit(16) == 16, "blank item");
+        check(stack.effectiveLimit(8) == 8, "do not raise a lower limit");
+        stack.damage = ItemSchematicSingle.DAMAGE_USED;
+        check(stack.effectiveLimit(16) == 1, "legacy damage-only schematic");
+        stack.damage = ItemSchematicSingle.DAMAGE_CLEAN;
+        stack.tag = new CompoundTag();
+        stack.tag.tags.put(ItemSchematicSingle.NBT_KEY, Tag.TAG_COMPOUND);
+        check(stack.effectiveLimit(16) == 1, "payload-only schematic");
+        stack.tag.tags.put("unrelated", 1);
+        ItemSchematicSingle.clear(stack);
+        check(stack.effectiveLimit(16) == 16 && stack.tag.tags.containsKey("unrelated"), "clear restores capacity and preserves other NBT");
+        stack.tag.tags.put(ItemSchematicSingle.NBT_KEY, 1);
+        check(stack.effectiveLimit(16) == 16, "wrong payload type is not a recorded schematic");
+        stack.tag.tags.clear();
+        stack.tag.tags.put(ItemSchematicSingle.NBT_KEY, Tag.TAG_COMPOUND);
+        stack.damage = ItemSchematicSingle.DAMAGE_USED;
+        ItemSchematicSingle.clear(stack);
+        check(stack.tag == null && stack.effectiveLimit(16) == 16, "clear removes empty tag and resets damage");
+        for (Item item : List.of(new ItemSnapshot(), new ItemMapLocation())) {
+            var other = new ItemStack(item);
+            check(other.effectiveLimit(16) == 16, "other blank item");
+            other.damage = 1;
+            check(other.effectiveLimit(16) == 1, "other recorded item");
+        }
+        check(new ItemStack(new ItemRedstoneBoard()).effectiveLimit(16) == 1, "board limit unchanged");
+        check(new ItemStack(new Item()).effectiveLimit(64) == 64, "unrelated item unchanged");
+        System.out.println("Legacy Fabric schematic stack limit: " + assertions + " assertions PASS");
+    }
+}
+'''
+        constants = '\n'.join(re.findall(r'public static final (?:int|String) (?:DAMAGE_CLEAN|DAMAGE_USED|NBT_KEY)\s*=\s*[^;]+;', schematic))
+        self.assertEqual(3, constants.count(';'))
+        methods = '\n'.join(extract_java_member(schematic, signature) for signature in (
+            'public static boolean isUsed(', 'private static boolean hasSchematicData(', 'public static void clear('))
+        probe = probe.replace('/* CONSTANTS */', constants).replace('/* SCHEMATIC_METHODS */', methods)
+        probe = probe.replace('/* MIXIN_METHOD */', extract_java_member(mixin, 'private void bcce$limitWrittenItems('))
+        self.assertIn('13 assertions PASS', run_java_probe({'LegacySchematicStackLimitProbe.java': probe}, 'LegacySchematicStackLimitProbe'))
+
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
     def test_snapshot_schematic_and_robot_operations(self):
         for target in target_ids(load_properties()):

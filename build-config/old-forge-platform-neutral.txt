@@ -1,0 +1,3 @@
+# Forge 1.20.1 patches Block.dropResources with an extra boolean parameter.
+# The Mixin targets that native signature without importing Forge classes.
+source-family-platforms/old/forge/src/main/java/buildcraft/lib/mixin/BlockShardDropsMixin.java

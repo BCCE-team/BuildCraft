@@ -229,6 +229,9 @@ jobs:
       - name: Validate FE Engine and MJ Dynamo parity
         run: python scripts/validate-fe-mj-engine-parity.py
 
+      - name: Test converter upgrade output and energy conservation
+        run: python -m unittest discover -s scripts/tests -p test_converter_upgrade_output.py -v
+
       - name: Validate JEI crafting layout parity
         run: python scripts/validate-jei-crafting-layouts.py
 

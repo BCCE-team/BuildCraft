@@ -6,6 +6,7 @@ so source-family overlays and target-specific preprocessing remain covered.
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -15,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from source_config import load_properties, target_layout
-from source_layout import resolve_effective_source, _materialize_text_file
+from source_config import load_properties, target_ids, target_layout
+from source_layout import resolve_effective_source, materialize_source_file, _materialize_text_file
 
 TARGETS = (
     "1.19.2-forge", "1.20.1-forge", "1.21.1-neoforge",
@@ -82,6 +83,38 @@ class LegacyForgeCompilerCompatibilityTests(unittest.TestCase):
                 self.assertIn("helper.absolutePos(relativePos)", text)
                 self.assertIn("return tag.getInt(key);", text)
                 self.assertNotIn("net.minecraftforge", text)
+
+    def test_ground_shard_mixin_selects_forge_native_drop_signature(self):
+        relative = "src/main/java/buildcraft/lib/mixin/BlockShardDropsMixin.java"
+        config_relative = "src/main/resources/buildcraft.shard-drops.mixins.json"
+        shared = ROOT / "source-shared" / relative
+        forge_native = ROOT / "source-family-platforms/old/forge" / relative
+        self.assertFalse((ROOT / "source-platforms/forge" / relative).exists())
+        props = load_properties()
+        for target in target_ids(props):
+            with self.subTest(target=target):
+                layout = target_layout(target, props)
+                source = resolve_effective_source(layout, props, relative)
+                native = target == "1.20.1-forge"
+                self.assertEqual(source, forge_native if native else shared)
+                dest = Path(self.temp.name) / target / relative
+                materialize_source_file(layout, props, relative, source, dest)
+                text = dest.read_text(encoding="utf-8")
+                self.assertNotIn("//? source", text)
+                self.assertEqual(text.count("@Redirect("), 2 if native else 1)
+                self.assertEqual('Lnet/minecraft/world/item/ItemStack;Z)V' in text, native)
+                self.assertEqual('Lnet/minecraft/world/item/ItemStack;)V' in text, not native)
+                self.assertEqual(text.count("GroundShardDrops.pack(drops, false).forEach(spawn)"),
+                                 2 if native else 1)
+                self.assertEqual("require = 1, remap = false" in text, native)
+                config_source = resolve_effective_source(layout, props, config_relative)
+                self.assertIsNotNone(config_source)
+                config_dest = Path(self.temp.name) / target / config_relative
+                materialize_source_file(layout, props, config_relative, config_source, config_dest)
+                config = json.loads(config_dest.read_text(encoding="utf-8"))
+                self.assertIn("BlockShardDropsMixin", config["mixins"])
+                if layout.platform == "forge":
+                    self.assertEqual(config.get("refmap"), "buildcraft.shard-drops.refmap.json")
 
     def test_1192_compatible_schematic_positions(self):
         source = self.source("1.19.2-forge", SOURCES[0])

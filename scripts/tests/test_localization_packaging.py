@@ -219,12 +219,37 @@ class ExternalLocalizationPackagingTest(unittest.TestCase):
         self.assertLess(release.index("run: sh ./gradlew --no-daemon buildAndCollect"), release.index("embed_localizations.py verify-jar"))
         self.assertLess(release.index("embed_localizations.py verify-jar"), release.index("scripts/verify-api-artifacts.py stage"))
         self.assertIn("verify-api-artifacts.py verify-all --directory release", release)
+        # Release builds now consume generated matrices, rather than a YAML
+        # copy of the target registry. Exercise the same CLI used by Actions.
         configured = next(line.split("=", 1)[1] for line in (ROOT / "build-config/targets.properties").read_text(encoding="utf-8").splitlines() if line.startswith("targets="))
+        metadata_job = release.split("\n  metadata:\n", 1)[1].split("\n  build:\n", 1)[0]
         build_job = release.split("\n  build:\n", 1)[1].split("\n  publish:\n", 1)[0]
-        built_targets = [target for line in build_job.splitlines() if line.strip().startswith("targets: '") for target in line.strip().split("'", 2)[1].split(",")]
-        self.assertEqual(configured.split(","), built_targets)
-        for generation in ("old", "1.21.X", "26.X"):
-            self.assertIn(f"name: bcce-release-{generation}", release)
+        self.assertIn("build_matrix: ${{ steps.targets.outputs.build_matrix }}", metadata_job)
+        self.assertIn("id: targets\n        run: python scripts/target_matrix.py github-outputs", metadata_job)
+        self.assertIn("needs: metadata", build_job)
+        self.assertIn("matrix: ${{ fromJSON(needs.metadata.outputs.build_matrix) }}", build_job)
+        self.assertIn("working-directory: builds/${{ matrix.generation }}", build_job)
+        self.assertIn("TARGETS: ${{ matrix.targets }}", build_job)
+        self.assertIn('for target in "${targets[@]}"; do', build_job)
+        self.assertIn('name: bcce-release-${{ matrix.generation }}', build_job)
+        self.assertIn('pattern: bcce-release-*', release)
+        matrix_output = self.root / "target-matrix.out"
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/target_matrix.py"),
+                                 "github-outputs", "--output", str(matrix_output)],
+                                cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        outputs = dict(line.split("=", 1) for line in matrix_output.read_text(encoding="utf-8").splitlines())
+        rows = json.loads(outputs["build_matrix"])["include"]
+        built_targets = [target for row in rows for target in row["targets"].split(",")]
+        self.assertEqual(Counter(configured.split(",")), Counter(built_targets))
+        generations = {row["generation"] for row in rows}
+        self.assertEqual(len(generations), len(rows), "Duplicate release artifact generation")
+        self.assertEqual(generations, {row["generation"] for row in json.loads(outputs["ci_matrix"])["include"]})
+        ci_targets = {row["target"]: (row["generation"], row["java"])
+                      for row in json.loads(outputs["ci_matrix"])["include"]}
+        for row in rows:
+            for target in row["targets"].split(","):
+                self.assertEqual(ci_targets[target], (row["generation"], row["java"]), target)
         self.assertIn("https://github.com/BCCE-team/Localizations.git", common)
         self.assertIn("https://github.com/BCCE-team/Localizations.git", (ROOT / "scripts/embed_localizations.py").read_text(encoding="utf-8"))
 

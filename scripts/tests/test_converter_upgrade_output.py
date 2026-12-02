@@ -12,7 +12,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'scripts/tests')]
 from source_config import load_properties, target_ids, target_layout
-from source_layout import resolve_effective_source, _materialize_text_file
+from source_layout import resolve_effective_source, materialize_source_file
+from target_matrix import load_targets
 from dynamo_rotation_fixture import extract_method
 from minecraft_compat_fixture import parse_sources
 
@@ -115,16 +116,17 @@ class ConverterOutput(unittest.TestCase):
                 if source is None:
                     raise AssertionError((target, logical))
                 dest = cls.path / target / name
-                downports = [p for p in (layout.family_downport_root, layout.family_platform_downport_root) if p]
-                _materialize_text_file(source, dest, logical_relative=logical,
-                    minecraft=cls.props[f'target.{target}.deps.minecraft'], family=layout.family,
-                    platform=layout.platform, preprocess=True,
-                    native_source=any(source.is_relative_to(p) for p in downports))
+                materialize_source_file(layout, cls.props, logical, source, dest)
                 result[name.rsplit('/',1)[1][:-5]] = dest.read_text(encoding='utf-8')
             cls.resolved[target] = result
 
     def test_all_targets_share_upgrade_inventory_and_rate(self):
-        self.assertEqual(len(self.targets), 12)
+        self.assertEqual(set(self.resolved), {target.id for target in load_targets()})
+        # The compatibility transform removes @Override from getSlotLimit on newer APIs.
+        self.assertEqual(len({code['ConverterUpgradeInventory'].replace(
+            '    @Override\n    public int getSlotLimit(', '    public int getSlotLimit(')
+            for code in self.resolved.values()}), 1,
+            'all targets must use the same materialized upgrade implementation')
         for target, code in self.resolved.items():
             with self.subTest(target=target):
                 for name in ('TileEngineFE', 'TileDynamoMJ'):
@@ -161,6 +163,8 @@ class ConverterOutput(unittest.TestCase):
         for target, code in self.resolved.items():
             engine=methods(code['TileEngineFE'],common+('public static int getFeConsumptionRate(IItemHandlerAdv upgrades)', 'public int getFeConsumptionRate()'))
             dynamo=methods(code['TileDynamoMJ'],common+('public static int getFeGenerationRate(IItemHandlerAdv upgrades)', 'public int getFeGenerationRate()', 'public long extractPower(long min, long max, boolean doExtract)', 'public int extractEnergy(int maxExtract, boolean simulate)', 'public long extract(long requested, OperationMode mode)'))
+            if 'convertibleFe(ratio)' in dynamo:
+                dynamo += '\n' + extract_method(code['TileDynamoMJ'], 'private int convertibleFe(long ratio)')
             base=extract_method(code['TileEngineBase_BC8'],'public long extractPower(long min, long max, boolean doExtract)')
             variants.setdefault((engine,dynamo,base),[]).append(target)
         java=HARNESS+'}\n'
@@ -207,6 +211,20 @@ final ConverterUpgradeInventory invUpgrades=new ConverterUpgradeInventory({cls}:
             e.currentFe=10000; e.power=1000*MJ; e.burn(); eq(e.currentFe,10000);
             d.currentFe=9999; d.mjBattery.energy=1000*MJ; d.burn(); eq(d.currentFe,10000); eq(d.mjBattery.energy,1000*MJ-ratio);
             d.burn(); eq(d.mjBattery.energy,1000*MJ-ratio);
+            // Less than one FE worth of MJ headroom must never consume any FE.
+            e.currentFe=10000; e.power=1000*MJ-ratio+1; e.burn();
+            eq(e.currentFe,10000); eq(e.power,1000*MJ-ratio+1);
+            // Exactly one FE fits; consume only that much, even if the configured rate is higher.
+            e.power=1000*MJ-ratio; e.burn(); eq(e.currentFe,9999); eq(e.power,1000*MJ);
+            // Insufficient MJ input must not produce a fractional FE.
+            d.currentFe=0; d.mjBattery.energy=ratio-1; d.burn();
+            eq(d.currentFe,0); eq(d.mjBattery.energy,ratio-1);
+            // Disabled converters must not create output or consume input in burn().
+            e.isRedstonePowered=false; d.isRedstonePowered=false;
+            e.currentFe=10000; e.power=0; d.currentFe=0; d.mjBattery.energy=1000*MJ;
+            e.burn(); d.burn(); eq(e.currentFe,10000); eq(e.power,0);
+            eq(d.currentFe,0); eq(d.mjBattery.energy,1000*MJ);
+            e.isRedstonePowered=true; d.isRedstonePowered=true;
         }}
         eq(Double.doubleToLongBits(e.getPistonSpeed()),Double.doubleToLongBits(.04));
         eq(Double.doubleToLongBits(d.getPistonSpeed()),Double.doubleToLongBits(.04));
@@ -225,8 +243,10 @@ final ConverterUpgradeInventory invUpgrades=new ConverterUpgradeInventory({cls}:
         java+='public static void main(String[] args) {'+''.join(calls)+'System.out.println(checks+" assertions PASS");}}'
         (src/'ConverterHarness.java').write_text(java)
         out=self.path/'classes'; out.mkdir()
-        subprocess.run(['javac','--release','17','-d',str(out),*map(str,src.rglob('*.java'))],check=True,capture_output=True,text=True)
-        result=subprocess.run(['java','-cp',str(out),'ConverterHarness'],check=True,capture_output=True,text=True)
+        compiled = subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',str(out),*map(str,src.rglob('*.java'))],capture_output=True,text=True)
+        self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+        result=subprocess.run(['java','-cp',str(out),'ConverterHarness'],capture_output=True,text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         print(f'{len(variants)} resolved method combinations: {result.stdout.strip()}')
         self.assertIn('assertions PASS',result.stdout)
 

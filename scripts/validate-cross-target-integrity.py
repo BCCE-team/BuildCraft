@@ -17,6 +17,8 @@ from pathlib import Path
 
 from source_layout import ROOT, load_properties, materialize_target, preprocess_text, resolve_effective_source, target_ids, target_layout
 from source_preprocessor import strip_source_condition
+from source_lookup import read_materialized_java
+from java_fixture_support import extract_java_member
 from target_matrix import load_targets, ci_matrix, compatibility_matrix
 
 
@@ -254,27 +256,61 @@ def validate_stack_parity(props: dict[str, str]) -> None:
                 )
 
         minecraft = props[f"target.{target}.deps.minecraft"]
+        schematic_item = read_materialized_java(target, "src/main/java/buildcraft/builders/item/ItemSchematicSingle.java")
+        inventory = read_materialized_java(target, "src/main/java/buildcraft/builders/item/SingleSchematicInventory.java")
+        write = extract_java_member(inventory, "private static void writeSchematic(")
+        record = extract_java_member(inventory, "static InteractionResult recordSingleSchematic(")
+        clear = extract_java_member(schematic_item, "public static void clear(")
+        for token in ("import static buildcraft.builders.item.SingleSchematicInventory.recordSingleSchematic;",
+                      "return recordSingleSchematic(stack, player, schematicBlock);"):
+            if token not in schematic_item:
+                fail(f"{target}: single schematic item bypasses shared recording: {token}")
+        for token in ("writeSchematic(stack, schematicBlock)", "writeSchematic(recorded, schematicBlock)"):
+            if token not in record:
+                fail(f"{target}: single schematic recording lost {token}")
+        for token in ("stack.setDamageValue(DAMAGE_USED)", "stack.setCount(1)"):
+            if token not in write:
+                fail(f"{target}: written schematic lost {token}")
+        if "stack.setDamageValue(DAMAGE_CLEAN)" not in clear or "remove(NBT_KEY)" not in clear:
+            fail(f"{target}: cleared schematic must remove stored data and reset damage")
         if mc_at_least(minecraft, (1, 21, 0)):
             map_type = effective_java(target, "buildcraft/core/item/MapLocationType.java", props)
             snapshot = effective_java(target, "buildcraft/builders/item/ItemSnapshot.java", props)
-            schematic_item = effective_java(target, "buildcraft/builders/item/ItemSchematicSingle.java", props)
             if "DataComponents.MAX_STACK_SIZE, this == CLEAN ? 16 : 1" not in map_type:
                 fail(f"{target}: map_location state transitions must enforce clean=16 and recorded=1")
             if "stack.set(DataComponents.MAX_STACK_SIZE, 1);" not in snapshot:
                 fail(f"{target}: used blueprint/template snapshots must enforce stack size 1")
-            if schematic_item.count("stack.set(DataComponents.MAX_STACK_SIZE, 1);") < 1:
-                fail(f"{target}: used schematic_single must enforce stack size 1")
-            if "stack.set(DataComponents.MAX_STACK_SIZE, 16);" not in schematic_item:
+            if "stack.set(DataComponents.MAX_STACK_SIZE, 1);" not in write:
+                fail(f"{target}: shared single schematic writer must enforce stack size 1")
+            if "stack.set(DataComponents.MAX_STACK_SIZE, 16);" not in clear:
                 fail(f"{target}: cleared schematic_single must restore stack size 16")
         else:
             map_item = effective_java(target, "buildcraft/core/item/ItemMapLocation.java", props)
             snapshot = effective_java(target, "buildcraft/builders/item/ItemSnapshot.java", props)
-            schematic_item = effective_java(target, "buildcraft/builders/item/ItemSchematicSingle.java", props)
             if "MapLocationType.getFromStack(stack) == MapLocationType.CLEAN ? 16 : 1" not in map_item:
                 fail(f"{target}: map_location dynamic stack size must be clean=16 and recorded=1")
             if "EnumItemSnapshotType.getFromStack(stack).used ? 1 : 16" not in snapshot:
                 fail(f"{target}: blueprint/template dynamic stack size must be clean=16 and used=1")
-            if "isUsed(stack) ? 1 : 16" not in schematic_item:
+            if target.endswith("-fabric"):
+                # Fabric 1.20.1 lacks Forge's per-stack Item hook. Check the
+                # effective common Mixin registration and the actual adapter.
+                mixin = read_materialized_java(target, "src/main/java/buildcraft/fabric/mixin/LegacyItemStackLimitMixin.java")
+                for token in ('@Mixin(ItemStack.class)', '@Inject(method = "getMaxStackSize", at = @At("RETURN"), cancellable = true)',
+                              'stack.getItem() instanceof ItemSchematicSingle',
+                              'Math.min(cir.getReturnValue(), ItemSchematicSingle.isUsed(stack) ? 1 : 16)',
+                              'snapshot.getMaxStackSize(stack)', 'map.getMaxStackSize(stack)'):
+                    if token not in mixin:
+                        fail(f"{target}: legacy Fabric stack limit adapter lost {token}")
+                resources = resource_map(target, props)
+                mod = json.loads(resources["fabric.mod.json"].read_text(encoding="utf-8"))
+                config_name = "buildcraft.fabric263.mixins.json"
+                if config_name not in mod.get("mixins", []):
+                    fail(f"{target}: legacy Fabric stack limit Mixin config not registered")
+                config = json.loads(resources[config_name].read_text(encoding="utf-8"))
+                if (config.get("package") != "buildcraft.fabric.mixin" or not config.get("required")
+                        or "LegacyItemStackLimitMixin" not in config.get("mixins", [])):
+                    fail(f"{target}: legacy Fabric stack limit Mixin must be required on both sides")
+            elif "isUsed(stack) ? 1 : 16" not in schematic_item:
                 fail(f"{target}: schematic_single dynamic stack size must be blank=16 and used=1")
 
 
@@ -778,6 +814,7 @@ def validate_ci_wiring(props: dict[str, str]) -> None:
 
     for token in (
         "python scripts/validate-fe-compat.py",
+        "python -m unittest discover -s scripts/tests -p test_converter_upgrade_output.py -v",
         "python scripts/validate-cross-target-integrity.py",
         "python scripts/validate-api2-runtime-completeness.py",
         # Executable API2 addon contracts are release gates; source-token
@@ -918,16 +955,37 @@ def validate_ci_wiring(props: dict[str, str]) -> None:
         for token in (
             'source "${script_dir}/ci-smoke-common.sh"',
             'java_version="$(read_target_property java.version)"',
-            'java_home="$(select_java_home "$java_version")"',
             "terminate_smoke_process_group",
         ):
             if token not in script:
                 fail(f"{name} smoke script lost shared helper usage {token!r}")
 
+    # Client and compatibility userdev run via Gradle, whose daemon toolchain
+    # can differ from the selected Minecraft toolchain (e.g. Java 25 vs 21).
+    # Installed dedicated servers still launch directly using the game JDK.
+    for token in (
+        'select_java_home "$java_version" >/dev/null',
+        'java_home="$(select_gradle_java_home "$build_root")"',
+        'export JAVA_HOME="$java_home"',
+    ):
+        if token not in client:
+            fail(f"client smoke script lost separate game/Gradle JDK selection {token!r}")
+    for token in (
+        'java_home="$(select_java_home "$java_version")"',
+        'java_bin="${java_home}/bin/java"',
+        'gradle_java_home="$(select_gradle_java_home "$build_root")"',
+        'export JAVA_HOME="$gradle_java_home"',
+    ):
+        if token not in server:
+            fail(f"server smoke script lost separate game/Gradle JDK selection {token!r}")
+
     for token in (
         "read_property_file() {",
         "read_target_property() {",
         "select_java_home() {",
+        "select_gradle_java_home() {",
+        'major="$(read_property_file "${build_root}/gradle/gradle-daemon-jvm.properties" toolchainVersion)"',
+        'select_java_home "$major"',
         "terminate_smoke_process_group() {",
         # The version gate must recognize both bare Forge/NeoForge startup
         # banners and target-qualified Fabric banners without prefix matches.

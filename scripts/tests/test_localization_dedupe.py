@@ -79,9 +79,18 @@ class LocalizationDeduplicationTests(unittest.TestCase):
         for tip in lookups.values():
             self.assertIn(tip, self.language)
         pipe_files = maintained_source_files('ItemPipeHolder.java')
-        self.assertEqual(len(pipe_files), 4)
+        self.assertTrue(pipe_files, 'Missing maintained pipe tooltip consumers')
         for p in pipe_files:
-            self.assertIn('PipeTooltipKeys.canonical("tip." + unlocalizedName)', p.read_text(encoding='utf-8'))
+            self.assertIn('PipeTooltipKeys.canonical("tip." + unlocalizedName)', p.read_text(encoding='utf-8'), p)
+        # Ownership may be split or consolidated; every configured target must
+        # still call the canonical lookup in its materialized tooltip method.
+        for target in target_ids():
+            with self.subTest(target=target):
+                holder = read_materialized_java(target, 'src/main/java/buildcraft/transport/item/ItemPipeHolder.java')
+                self.assertIn('PipeTooltipKeys.canonical("tip." + unlocalizedName)', holder)
+                self.assertIn('Component.translatable(tipName)', holder)
+                self.assertEqual(lookups, dict(re.findall(r'case "([^"]+)" -> "([^"]+)";',
+                    read_materialized_java(target, 'src/main/java/buildcraft/transport/item/PipeTooltipKeys.java'))))
 
     def test_fluid_block_uses_registered_fluid_type_translation(self):
         # Since 1.21.11, BlockBehaviour.getDescriptionId() is final. Bind the
