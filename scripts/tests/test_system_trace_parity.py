@@ -1,6 +1,8 @@
 """Real-game trace collector: input isolation, strict schema and all-target comparison."""
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -36,6 +38,45 @@ class SystemTraceParityTests(unittest.TestCase):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{target}.trace.json").write_text(json.dumps({"schema": 1, "target": target,
             "scenarios": scenarios or self.samples}), encoding="utf-8")
+
+    def test_real_emitter_survives_every_logging_profile(self):
+        if not (shutil.which("javac") and shutil.which("java")):
+            self.skipTest("Java toolchain is not available")
+        from test_logging_profiles import java_fixture, SOURCES
+        with tempfile.TemporaryDirectory(prefix="bcce-system-trace-") as tmp:
+            d = Path(tmp)
+            sources = java_fixture(d / "fixture")
+            sources += [SOURCES / name for name in (
+                "BCLogProfile.java", "BCProfileLogger.java", "BCLog.java", "BCDebugging.java")]
+            sources.append(ROOT / "source-shared/src/gametest/java/buildcraft/gametest/SystemTrace.java")
+            probe = d / "TraceProbe.java"
+            probe.write_text('''import buildcraft.gametest.SystemTrace;
+import buildcraft.lib.internal.debug.BCLog;
+import org.apache.logging.log4j.LogManager;
+public class TraceProbe {
+    public static void main(String[] args) {
+        BCLog.logger.info("ordinary-info");
+        SystemTrace.emit("fixture", "z", "9", "a", "1");
+        for (String event : LogManager.EVENTS) System.out.println(event);
+    }
+}
+''', encoding="utf-8")
+            classes = d / "classes"
+            classes.mkdir()
+            result = subprocess.run(["javac", "--release", "17", "-encoding", "UTF-8",
+                "-d", str(classes), *map(str, sources), str(probe)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for profile in ("default", "debug", "hard-debugging", "verbose"):
+                with self.subTest(profile=profile):
+                    run = subprocess.run(["java", f"-Dbuildcraft.log.profile={profile}",
+                        "-cp", str(classes), "TraceProbe"], capture_output=True, text=True, timeout=20)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    lines = run.stdout.splitlines()
+                    emitted = [line for line in lines if trace.TRACE_PREFIX in line]
+                    self.assertEqual(emitted, ["INFO:BCCE_SYSTEM_TRACE|fixture|a=1|z=9|[]"])
+                    self.assertEqual(any("ordinary-info" in line for line in lines),
+                                     profile in ("hard-debugging", "verbose"))
 
     def test_extracts_each_live_world_observation(self):
         text = "\n".join(["GameTest started", *[self.line(k, v) for k, v in self.samples.items()]])

@@ -29,6 +29,7 @@ public final class SystemTrace {
         for (Map.Entry<String, String> field : values.entrySet()) {
             output.append('|').append(field.getKey()).append('=').append(field.getValue());
         }
-        BCLog.logger.info("{}", output);
+        // Semantic CI observations are required even when routine INFO is disabled.
+        BCLog.explicitEvent(output.toString());
     }
 }

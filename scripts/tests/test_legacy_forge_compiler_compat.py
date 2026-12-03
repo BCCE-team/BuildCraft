@@ -131,6 +131,76 @@ class LegacyForgeCompilerCompatibilityTests(unittest.TestCase):
                 self.assertIn("PipeParticleSprites.at(level, pos, x, y, z)", source)
                 self.assertNotIn("BlockPos.containing(", source)
 
+    def test_forge_oil_final_spread_boundary_protects_water(self):
+        from java_fixture_support import extract_java_member, run_java_probe
+        from source_lookup import read_materialized_java
+        for target in TARGETS[:2]:
+            with self.subTest(target=target):
+                source = read_materialized_java(target, "src/main/java/buildcraft/lib/fluid/BCFluid.java")
+                self.assertIn("import net.minecraft.world.level.LevelAccessor;", source)
+                methods = "\n".join(extract_java_member(source, signature) for signature in (
+                    "private static boolean isWater(FluidState state)",
+                    "protected void spreadTo(LevelAccessor level,"))
+                # Invoke the actual final-placement override directly, bypassing
+                # canSpreadTo just as the native fluid path may do.
+                fixture = '''public class OilPlacementProbe {
+    enum Direction { DOWN }
+    static class BlockPos {}
+    static class BlockState {}
+    static class Fluid {}
+    static class Fluids {
+        static final Fluid WATER = new Fluid(), FLOWING_WATER = new Fluid(), EMPTY = new Fluid();
+    }
+    static class FluidTags { static final Object WATER = new Object(); }
+    record FluidState(Fluid type, boolean waterTag) {
+        Fluid getType() { return type; }
+        boolean is(Object tag) { return tag == FluidTags.WATER && waterTag; }
+    }
+    static class LevelAccessor {
+        FluidState actual;
+        boolean withinLimit = true;
+        int placements;
+        FluidState getFluidState(BlockPos pos) { return actual; }
+    }
+    static class NativeFluid {
+        protected void spreadTo(LevelAccessor level, BlockPos pos, BlockState state,
+                                Direction direction, FluidState incoming) {
+            level.placements++;
+            level.actual = incoming;
+        }
+    }
+    static class BCFluid extends NativeFluid {
+        boolean isWithinSourceSpreadLimit(LevelAccessor level, BlockPos pos) { return level.withinLimit; }
+        @Override public String toString() { return "oil"; }
+''' + methods + '''
+    }
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    public static void main(String[] args) {
+        BCFluid oil = new BCFluid();
+        FluidState incoming = new FluidState(new Fluid(), false);
+        LevelAccessor level = new LevelAccessor();
+        for (FluidState water : new FluidState[] {
+                new FluidState(Fluids.WATER, false), new FluidState(Fluids.FLOWING_WATER, false),
+                new FluidState(new Fluid(), true)}) {
+            level.actual = water;
+            oil.spreadTo(level, new BlockPos(), new BlockState(), Direction.DOWN, incoming);
+            check(level.actual == water && level.placements == 0);
+        }
+        FluidState empty = new FluidState(Fluids.EMPTY, false);
+        level.actual = empty;
+        level.withinLimit = false;
+        oil.spreadTo(level, new BlockPos(), new BlockState(), Direction.DOWN, incoming);
+        check(level.actual == empty && level.placements == 0);
+        level.withinLimit = true;
+        oil.spreadTo(level, new BlockPos(), new BlockState(), Direction.DOWN, incoming);
+        check(level.actual == incoming && level.placements == 1);
+        System.out.println("Oil placement boundary PASS");
+    }
+}
+'''
+                self.assertIn("Oil placement boundary PASS", run_java_probe(
+                    {"OilPlacementProbe.java": fixture}, "OilPlacementProbe"))
+
     def test_1192_compatible_schematic_positions(self):
         source = self.source("1.19.2-forge", SOURCES[0])
         self.assertNotIn("BlockPos.containing(getPos())", source)

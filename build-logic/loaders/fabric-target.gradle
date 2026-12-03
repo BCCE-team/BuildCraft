@@ -357,13 +357,11 @@ if (remapping) {
     }
 }
 
-// CI and local runners share the exact same task names across all loaders.
-tasks.register('runGameTestServer') {
-    group = 'verification'
-    description = 'Run real Fabric API server GameTests (alias of Loom runGameTest)'
-    dependsOn tasks.named('runGameTest')
-    if (legacyFabric) {
-        tasks.named('runGameTest').configure {
+// Configure the actual Loom task independently of the alias. Gradle forbids
+// mutating a different task provider inside a task registration action.
+if (legacyFabric) {
+    tasks.withType(JavaExec).configureEach {
+        if (name == 'runGameTest') {
             doFirst {
                 def runDirectory = new File(repositoryRoot, "run-gametest/${targetName}")
                 runDirectory.mkdirs()
@@ -371,6 +369,13 @@ tasks.register('runGameTestServer') {
             }
         }
     }
+}
+
+// CI and local runners share the exact same task names across all loaders.
+tasks.register('runGameTestServer') {
+    group = 'verification'
+    description = 'Run real Fabric API server GameTests (alias of Loom runGameTest)'
+    dependsOn tasks.named('runGameTest')
 }
 tasks.named('check') {
     dependsOn tasks.named('compileApiV2Java')

@@ -65,7 +65,11 @@ public final class SystemRobotFarmWarehouseGameTests {
             rig.plant(helper, robot);
             rig.harvest(helper, robot, expected);
         });
-        rig.suck(helper, 25, 275);
+        // Each power pulse may collect only one entity. Start immediately after
+        // the tick-8 harvest, before random vanilla drop velocity can carry a
+        // second stack behind the pipe. Keep the existing periodic pulses too.
+        rig.suck(helper, 9, 24, 1);
+        rig.suck(helper, 25, 275, 14);
         helper.runAfterDelay(585, () -> {
             rig.assertDelivered(helper, expected);
             require(helper, rig.outputWheat() > 0, "harvest did not deliver any real wheat item");
@@ -102,7 +106,11 @@ public final class SystemRobotFarmWarehouseGameTests {
             rig.plant(helper, authorized);
             rig.harvest(helper, authorized, expected);
         });
-        rig.suck(helper, 25, 275);
+        // Each power pulse may collect only one entity. Start immediately after
+        // the tick-8 harvest, before random vanilla drop velocity can carry a
+        // second stack behind the pipe. Keep the existing periodic pulses too.
+        rig.suck(helper, 9, 24, 1);
+        rig.suck(helper, 25, 275, 14);
         helper.runAfterDelay(595, () -> {
             rig.assertDelivered(helper, expected);
             require(helper, blocked.getItemBySlot(EquipmentSlot.MAINHAND).getDamageValue() == 0,
@@ -191,8 +199,8 @@ public final class SystemRobotFarmWarehouseGameTests {
             expected[1] = groundDrops(helper, Items.WHEAT_SEEDS);
             require(helper, expected[0] > 0, "mature harvest did not spawn any world wheat drops");
         }
-        void suck(GameTestHelper helper, int begin, int end) {
-            for (int tick = begin; tick <= end; tick += 14) {
+        void suck(GameTestHelper helper, int begin, int end, int interval) {
+            for (int tick = begin; tick <= end; tick += interval) {
                 helper.runAfterDelay(tick, () -> {
                     require(helper, obsidian.getPipe().isConnected(Direction.EAST)
                         && transit.getPipe().isConnected(Direction.EAST),

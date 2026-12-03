@@ -224,12 +224,28 @@ public abstract class BCFluid extends ForgeFlowingFluid {
 		}
 	}
 
+	private static boolean isWater(FluidState state) {
+		Fluid fluid = state.getType();
+		return fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER || state.is(FluidTags.WATER);
+	}
+
+	@Override
+	protected void spreadTo(LevelAccessor level, BlockPos pos, BlockState state, Direction direction,
+			FluidState fluidState) {
+		// Vanilla/loader spread implementations can bypass the canSpreadTo override.
+		// Check the actual destination at the final placement boundary as on Fabric.
+		if (isWater(level.getFluidState(pos)) || !isWithinSourceSpreadLimit(level, pos)) {
+			return;
+		}
+		super.spreadTo(level, pos, state, direction, fluidState);
+	}
+
 	@Override
 	protected boolean canBeReplacedWith(FluidState state, BlockGetter level, BlockPos pos, Fluid fluidIn,
 			Direction direction) {
 		// Preserve BuildCraft fluid cells against incompatible water replacement while respecting density rules.
 		// stable in oceans and only allow a genuinely denser, non-water fluid to displace them from above.
-		if (fluidIn == Fluids.EMPTY || fluidIn.defaultFluidState().is(FluidTags.WATER)) {
+		if (fluidIn == Fluids.EMPTY || isWater(fluidIn.defaultFluidState())) {
 			return false;
 		}
 		return direction == Direction.DOWN
@@ -244,7 +260,7 @@ public abstract class BCFluid extends ForgeFlowingFluid {
 		}
 		return super.canSpreadTo(p_75978_, p_75979_, p_75980_, p_75981_, p_75982_, p_75983_, fluidState, p_75985_)
 				// Oil generation and flowing oil must preserve existing water sources instead of replacing them.
-				&& !fluidState.is(FluidTags.WATER)
+				&& !isWater(fluidState)
 				&& (fluidState.isEmpty() || fluidState.getFluidType().getDensity() < this.getFluidType().getDensity());
 	}
 

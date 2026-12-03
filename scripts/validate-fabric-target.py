@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 from source_layout import (ROOT, _materialize_text_file, effective_source_files, load_properties,
-                           materialize_source_file, materialize_target, target_ids, target_layout)
+                           materialize_source_file, materialize_target, resolve_effective_source, target_ids, target_layout)
 from transforms.gametest import transform_gametest_source
 from target_matrix import load_targets, ci_matrix
 from transforms.java_symbols import OPAQUE
@@ -333,7 +333,31 @@ def validate(target: str = "26.3-fabric") -> None:
     print(f"PASS: {TARGET} is wired to Stonecutter, Loom, GameTests, installed server CI, IT16 and publication")
 
 
+def validate_mixin_ownership(target: str) -> None:
+    """The production mod and the separately loaded GameTest mod cannot share a mixin config name."""
+    props = load_properties()
+    layout = target_layout(target, props)
+    with tempfile.TemporaryDirectory(prefix=f"buildcraft-{target}-mixin-metadata-") as tmp:
+        names = {}
+        for source_set in ("main", "gametest"):
+            relative = f"src/{source_set}/resources/fabric.mod.json"
+            source = resolve_effective_source(layout, props, relative)
+            require(source is not None, f"{target}: missing {relative}")
+            destination = Path(tmp) / relative
+            materialize_source_file(layout, props, relative, source, destination)
+            metadata = json.loads(destination.read_text(encoding="utf-8"))
+            configs = [entry if isinstance(entry, str) else entry["config"]
+                       for entry in metadata.get("mixins", [])]
+            require(len(configs) == len(set(configs)), f"{target}: duplicate mixin config in {relative}")
+            names[source_set] = set(configs)
+        require("buildcraft.shard-drops.mixins.json" in names["main"],
+                f"{target}: production shard-drop mixins are not registered")
+        shared = names["main"] & names["gametest"]
+        require(not shared, f"{target}: non-unique production/GameTest mixin configs: {sorted(shared)}")
+
+
 def validate_matrix_wiring(target: str) -> None:
+    validate_mixin_ownership(target)
     require(target in {row["target"] for row in ci_matrix(load_targets())["include"]},
             f"{target}: missing canonical CI matrix entry")
     contains(".github/workflows/ci.yml", "fromJSON(needs.validate.outputs.ci_matrix)",
@@ -354,6 +378,17 @@ def validate_old_fabric(target: str) -> None:
     contains("builds/old/build.fabric.gradle", "fabric-loom", "loaders/fabric-target.gradle")
     contains("build-logic/loaders/fabric-target.gradle", "officialMojangMappings()", "remapJar")
     validate_matrix_wiring(target)
+    loader_script = (ROOT / "build-logic/loaders/fabric-target.gradle").read_text(encoding="utf-8")
+    # The alias must be a dependency only. Configuring another task inside
+    # its registration causes Gradle's IllegalMutationException on 1.20.1.
+    alias = re.search(r"tasks\.register\('runGameTestServer'\) \{\n(.*?)\n\}", loader_script, re.DOTALL)
+    require(alias is not None, "Missing Fabric GameTest alias")
+    require("dependsOn tasks.named('runGameTest')" in alias.group(1)
+            and ".configure" not in alias.group(1) and "doFirst" not in alias.group(1),
+            "Fabric GameTest alias must not configure the Loom task")
+    require("if (name == 'runGameTest')" in loader_script[:alias.start()]
+            and "'eula.txt'" in loader_script[:alias.start()],
+            "Legacy Fabric GameTest EULA must be prepared before the alias")
     lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8"))
     require(lock["targets"][target]["generation"] == "old", "Invalid old Fabric world-join generation")
     # Compare against Forge on the same Minecraft version, not the modern
