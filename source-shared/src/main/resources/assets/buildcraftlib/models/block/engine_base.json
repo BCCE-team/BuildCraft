@@ -1,5 +1,6 @@
  {
     "textures": {
+        "particle": "#back",
         "chamber":"buildcraftlib:blocks/engine/chamber_base",
         "back":"buildcraftcore:blocks/engine/wood/back",
         "side":"buildcraftcore:blocks/engine/wood/side",

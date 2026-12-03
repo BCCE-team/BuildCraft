@@ -2946,6 +2946,11 @@
     {
       "type": "minecraft:single",
       "resource": "buildcraftrobotics:entities/robot_beekeeper"
+    },
+    {
+      "type": "minecraft:directory",
+      "source": "pipe_particles",
+      "prefix": "pipe_particles/"
     }
   ]
 }

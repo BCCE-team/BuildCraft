@@ -138,13 +138,7 @@ public final class ModelPipeNative2612 implements DynamicBlockStateModel {
         translucent.addAll(translucentBody);
         translucent.addAll(translucentPlugs);
 
-        TextureAtlasSprite particle = firstSprite(cutout);
-        if (particle == null) {
-            particle = firstSprite(translucent);
-        }
-        if (particle == null) {
-            particle = fallbackParticle();
-        }
+        TextureAtlasSprite particle = PipeParticleSprites.body(tile);
 
         BlockStateModelPart cutoutPart = cutout.isEmpty()
             ? null
@@ -396,11 +390,6 @@ public final class ModelPipeNative2612 implements DynamicBlockStateModel {
         return Math.max(0, Math.min(255, value));
     }
 
-    @Nullable
-    private static TextureAtlasSprite firstSprite(List<BakedQuad> quads) {
-        return quads.isEmpty() ? null : quads.get(0).materialInfo().sprite();
-    }
-
     private static PipeRenderData modelData(BlockAndTintGetter level, BlockPos pos) {
         if (level == null || pos == null) {
             return null;
@@ -451,24 +440,7 @@ public final class ModelPipeNative2612 implements DynamicBlockStateModel {
     }
 
     private static TextureAtlasSprite fallbackParticle() {
-        // TerrainParticle dereferences the block-state model particle sprite in its constructor,
-        // before BuildCraft gets a chance to replace it with the pipe-specific sprite.
-        // Returning null here therefore crashes immediately when a pipe is broken.
-        var modelManager = Minecraft.getInstance().getModelManager();
-        if (modelManager != null) {
-            var missingModel = modelManager.getBlockStateModelSet().missingModel();
-            if (missingModel != null) {
-                Material.Baked material = missingModel.particleMaterial();
-                if (material != null && material.sprite() != null) {
-                    return material.sprite();
-                }
-            }
-        }
-        TextureAtlasSprite sprite = SpriteUtil.missingSprite();
-        if (sprite == null) {
-            throw new IllegalStateException("Minecraft returned a null fallback particle sprite for the pipe holder");
-        }
-        return sprite;
+        return PipeParticleSprites.fallback();
     }
 
     /**

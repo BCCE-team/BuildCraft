@@ -12,6 +12,9 @@
     "MobShardPickupMixin",
     "ItemEntityShardPickupMixin"
   ],
+  "client": [
+    "PipeTerrainParticleMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   },

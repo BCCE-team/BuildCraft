@@ -1,6 +1,6 @@
 {
 	"render_type": "minecraft:cutout_mipped",
   	"textures": {
-		"particle": "buildcrafttransport:pipes/cobblestone_fluid"
+		"particle": "buildcrafttransport:pipe_particles/cobblestone_item"
  	}
 }

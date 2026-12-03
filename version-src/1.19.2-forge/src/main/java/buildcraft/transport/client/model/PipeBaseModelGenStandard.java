@@ -57,6 +57,11 @@ public enum PipeBaseModelGenStandard implements IPipeBaseModelGen {
                 ResourceLocation name = def.textures[i];
                 TextureAtlasSprite sprite = sprites.get(name);
                 event.addSprite(name);
+                ResourceLocation dust = PipeParticleSprites.dustId(name);
+                if (dust != null && Minecraft.getInstance().getResourceManager().getResource(
+                        new ResourceLocation(dust.getNamespace(), "textures/" + dust.getPath() + ".png")).isPresent()) {
+                    event.addSprite(dust);
+                }
                 BCLog.d("Loading text : " + def.identifier + " " + name);
 /*                    sprite = map.getSprite(name);
                     if (sprite == null) {

@@ -7,28 +7,28 @@
       "model": "buildcraftcore:block/engine_redstone"
     },
     "type=stone,waterlogged=false": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_stone"
     },
     "type=stone,waterlogged=true": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_stone"
     },
     "type=iron,waterlogged=false": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_iron"
     },
     "type=iron,waterlogged=true": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_iron"
     },
     "type=creative,waterlogged=false": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftcore:block/engine_creative"
     },
     "type=creative,waterlogged=true": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftcore:block/engine_creative"
     },
     "type=fe,waterlogged=false": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_fe"
     },
     "type=fe,waterlogged=true": {
-      "model": "buildcraftcore:block/engine_redstone"
+      "model": "buildcraftenergy:block/engine_fe"
     }
   }
 }

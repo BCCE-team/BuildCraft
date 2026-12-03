@@ -11,11 +11,6 @@ import java.util.List;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import buildcraft.lib.internal.debug.BCLog;
-import buildcraft.lib.misc.SpriteUtil;
-import buildcraft.transport.block.BlockPipeHolder;
-import buildcraft.transport.internal.pipe.PipeDefinition;
-import buildcraft.transport.internal.pipe.PipeFaceTex;
 import buildcraft.transport.client.model.PipeModelCacheAll.PipeAllCutoutKey;
 import buildcraft.transport.client.model.PipeModelCacheAll.PipeAllTranslucentKey;
 import buildcraft.transport.client.model.PipeModelCacheBase.PipeBaseCutoutKey;
@@ -24,7 +19,6 @@ import buildcraft.transport.pipe.Pipe;
 import buildcraft.transport.tile.TilePipeHolder;
 import com.google.common.collect.ImmutableList;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
@@ -32,7 +26,6 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -46,7 +39,6 @@ public enum ModelPipe implements net.minecraft.client.resources.model.BakedModel
     protected static final ConcurrentHashMap<ResourceLocation, TextureAtlasSprite> particleIcon = new ConcurrentHashMap<>();
 
     public static void clearTextureCache() {
-        particleIcon.clear();
 
     }
 
@@ -107,31 +99,11 @@ public enum ModelPipe implements net.minecraft.client.resources.model.BakedModel
 
     @Override
     public TextureAtlasSprite getParticleIcon() {
-        return SpriteUtil.missingSprite();
+        return PipeParticleSprites.fallback();
     }
 
-    /**
-     * @see BlockPipeHolder#addDestroyEffects(BlockState, Level, BlockPos, ParticleEngine)
-     */
     public TextureAtlasSprite getParticleIcon(TilePipeHolder tile) {
-        if (tile == null || tile.getPipe() == Pipe.EMPTY || tile.getPipe().definition.textures.length == 0) {
-            return SpriteUtil.missingSprite();
-        }
-        ResourceLocation identifier = getParticleTexture(tile.getPipe().definition);
-        if (identifier == null) return SpriteUtil.missingSprite();
-        return particleIcon.computeIfAbsent(identifier, a -> {
-            TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(a);
-            if (sprite == SpriteUtil.missingSprite()) BCLog.logger.error("ModelPipe:empty sprite for " + a);
-            return sprite;
-        });
-    }
-
-    private static ResourceLocation getParticleTexture(PipeDefinition definition) {
-        if (definition == null || definition.textures.length == 0) return null;
-        PipeFaceTex center = definition.itemModelCenter;
-        int index = center == null || center.getCount() == 0 ? 0 : center.getTexture(0);
-        if (index < 0 || index >= definition.textures.length) index = 0;
-        return definition.textures[index];
+        return PipeParticleSprites.body(tile);
     }
 
     @Override public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random) {

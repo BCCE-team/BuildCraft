@@ -9,7 +9,8 @@ import buildcraft.transport.internal.EnumWirePart;
 import buildcraft.transport.internal.pipe.PipeDefinition;
 import buildcraft.transport.internal.pluggable.PipePluggable;
 import buildcraft.transport.internal.pluggable.PluggableModelKey;
-import buildcraft.lib.client.sprite.SingleSpriteSet;
+import buildcraft.transport.client.model.PipeParticleSprites;
+import buildcraft.transport.client.model.PipeParticleSpriteAccess;
 import buildcraft.lib.misc.SpriteUtil;
 import buildcraft.transport.client.model.PipeModelCacheBase;
 import buildcraft.transport.client.model.PipeModelCachePluggable;
@@ -58,11 +59,7 @@ final class BlockPipeHolderClientExtensions implements IClientBlockExtensions {
                 return null;
             }
             aabb = p == 0 ? BlockPipeHolder.BOX_CENTER : BlockPipeHolder.BOX_FACES[p - 1];
-            PipeDefinition def = pipeHolder.getPipe().definition;
-            TextureAtlasSprite[] sprites = PipeModelCacheBase.generator.getItemSprites(def);
-            sprite = sprites == null || sprites.length == 0 || sprites[0] == null
-                ? SpriteUtil.missingSprite()
-                : sprites[0];
+            sprite = PipeParticleSprites.body(pipeHolder);
         } else if (6 + 1 <= p && p < 6 + 6 + 1) {
             PipePluggable plug = pipeHolder.getPluggable(Direction.values()[p - 6 - 1]);
             if (plug == null) {
@@ -111,16 +108,7 @@ final class BlockPipeHolderClientExtensions implements IClientBlockExtensions {
         if (aabb == null) {
             throw new IllegalStateException("Null aabb for index " + p + " (and sprite " + sprite + ")");
         }
-        if (sprite == null) {
-            // Cross-version NeoForge fallback. 1.21.11 exposes ModelManager#getMissingBlockStateModel(),
-            // but 1.21.1 does not. SpriteUtil resolves the missing sprite directly from the block atlas
-            // and is valid for both modern targets.
-            sprite = SpriteUtil.missingSprite();
-        }
-        if (sprite == null) {
-            return null;
-        }
-        return new HitSpriteInfo(aabb, sprite);
+        return new HitSpriteInfo(aabb, PipeParticleSprites.usable(sprite) ? sprite : PipeParticleSprites.body(pipeHolder));
     }
 
     @Override
@@ -169,8 +157,7 @@ final class BlockPipeHolderClientExtensions implements IClientBlockExtensions {
             z += pos.getZ();
 
             TerrainParticle particle = new TerrainParticle((ClientLevel) world, x, y, z, 0, 0, 0, state, pos);
-            SingleSpriteSet spriteSet = new SingleSpriteSet(info.sprite);
-            particle.pickSprite(spriteSet);
+            ((PipeParticleSpriteAccess) particle).bcce$setPipeSprite(info.sprite);
             particle.setPower(0.2f);
             particle.scale(0.6f);
             manager.add(particle);
@@ -207,15 +194,14 @@ final class BlockPipeHolderClientExtensions implements IClientBlockExtensions {
 
                         double d4 = ((double)x + 0.5D) / (double)countX;
                         double d5 = ((double)y + 0.5D) / (double)countY;
-                        double d6 = ((double)z + 0.5D) / (double)countX;
+                        double d6 = ((double)z + 0.5D) / (double)countZ;
 
                         double _x = pos.getX() + info.aabb.min(Axis.X) + (x + 0.5) * sizeX / countX;
                         double _y = pos.getY() + info.aabb.min(Axis.Y) + (y + 0.5) * sizeY / countY;
                         double _z = pos.getZ() + info.aabb.min(Axis.Z) + (z + 0.5) * sizeZ / countZ;
 
                         TerrainParticle particle = new TerrainParticle((ClientLevel) world, _x, _y, _z, d4 - 0.5, d5 - 0.5, d6 - 0.5, state, pos);
-                        SingleSpriteSet spriteSet = new SingleSpriteSet(info.sprite);
-                        particle.pickSprite(spriteSet);
+                        ((PipeParticleSpriteAccess) particle).bcce$setPipeSprite(info.sprite);
                         manager.add(particle);
                     }
                 }
