@@ -7,7 +7,10 @@ from scripts.source_preprocessor import preprocess_text
 
 ROOT=Path(__file__).resolve().parents[4]
 
-STUBS={
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
+STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
  'buildcraft/lib/internal/core/IStackFilter.java': '''package buildcraft.lib.internal.core;
 public interface IStackFilter {boolean matches(net.minecraft.world.item.ItemStack stack);}''',
  'buildcraft/api/v2/OperationMode.java': '''package buildcraft.api.v2;

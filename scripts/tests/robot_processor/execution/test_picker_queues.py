@@ -45,7 +45,10 @@ public class PickupQueueContract {
 }
 '''
 
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
 STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
  'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
  public record BlockPos(int x,int y,int z) {
   public int getX(){return x;}public int getY(){return y;}public int getZ(){return z;}
@@ -254,4 +257,4 @@ class PickupExecutionQueueTests(unittest.TestCase):
             self.assertIn('RobotPickupScheduler.permitsTarget(robot, target)', source)
             self.assertIn('if (RobotPickupScheduler.hasController(robot))', source)
             self.assertIn('boolean moved = remaining.getCount() < stack.getCount()', source)
-            self.assertIn('return target == null && RobotPickupScheduler.hasController(robot) ? 0 : 15', source)
+            self.assertIn('return target == null && RobotPickupScheduler.hasController(robot) ? 0 : BalanceConfig.robotCost("pickup_mj_per_tick", 15)', source)

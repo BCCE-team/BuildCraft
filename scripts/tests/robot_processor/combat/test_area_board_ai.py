@@ -8,7 +8,10 @@ import unittest
 from scripts.source_preprocessor import preprocess_text
 
 ROOT=Path(__file__).resolve().parents[4]
-STUBS={
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
+STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
 'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x,int y,int z){
  public int getX(){return x;}public int getY(){return y;}public int getZ(){return z;}

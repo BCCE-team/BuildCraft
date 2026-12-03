@@ -44,12 +44,26 @@ class PipeParticles(unittest.TestCase):
                 self.assertIn('pipe_particles/', helper)
                 self.assertIn('holder(level, pos.below())', helper)
                 self.assertIn('level.hasChunkAt(pos)', helper)
-                self.assertIn('PipeParticleSprites.at(level,', mixin)
+                self.assertIn('PipeParticleSprites.at(level, pos, x, y, z)', mixin)
+                self.assertIn('if (pos == null) pos = floorPos(x, y, z);', helper)
+                self.assertIn('BlockPos foot = floorPos(x, y - 0.05, z);', helper)
+                self.assertNotIn('BlockPos.containing(', helper + mixin)
                 self.assertIn('setSprite(texture)', mixin)
                 self.assertEqual('layer = SingleQuadParticle.Layer.bySprite(texture)' in mixin, target.startswith('26.'))
                 config = json.loads(resolve_target_source(target, 'src/main/resources/buildcraft.shard-drops.mixins.json').read_text())
                 self.assertIn('PipeTerrainParticleMixin', config['client'])
                 self.assertNotIn('PipeTerrainParticleMixin', config['mixins'])
+                loader_mixin = 'PipeTerrainParticleLoaderMixin'
+                self.assertEqual(loader_mixin in config['client'], not target.endswith('-fabric'))
+                self.assertNotIn(loader_mixin, config['mixins'])
+                self.assertNotIn('method = "updateSprite"', mixin)
+                if not target.endswith('-fabric'):
+                    hook = read_materialized_java(target, MIXIN.replace('PipeTerrainParticleMixin', loader_mixin))
+                    self.assertIn('method = "updateSprite"', hook)
+                    self.assertIn('require = 0, remap = false', hook)
+                    self.assertIn('PipeParticleSpriteAccess) (Object) this).bcce$setPipeSprite', hook)
+                    self.assertIn('PipeParticleSprites.at(level, pos, x, y, z)', hook)
+                    self.assertNotIn('BlockPos.containing(', hook)
                 if target == '1.19.2-forge':
                     stitch = read_materialized_java(target, 'src/main/java/buildcraft/transport/client/model/PipeBaseModelGenStandard.java')
                     self.assertIn('event.addSprite(dust)', stitch)
@@ -109,16 +123,13 @@ class PipeParticles(unittest.TestCase):
     def test_material_resolver(self):
         # Compile the actual selected helper with recording doubles. The Minecraft
         # runtime and loader-specific mixin application still require a game test.
-        helper = read_materialized_java('1.20.1-forge', HELPER)
-        helper = '\n'.join(line for line in helper.splitlines() if not line.startswith(('package ', 'import ')))
-        helper = helper.replace('public final class PipeParticleSprites', 'static final class PipeParticleSprites')
         source = '''import java.util.*;
 import java.util.function.Function;
 public class Probe {
     enum Direction { NORTH(0,0,-1), SOUTH(0,0,1), WEST(-1,0,0), EAST(1,0,0), UP(0,1,0), DOWN(0,-1,0);
         final int x,y,z; Direction(int x,int y,int z){this.x=x;this.y=y;this.z=z;}}
+    static class Mth {static int floor(double value){return (int)Math.floor(value);}}
     record BlockPos(int x,int y,int z) {
-        static BlockPos containing(double x,double y,double z){return new BlockPos((int)Math.floor(x),(int)Math.floor(y),(int)Math.floor(z));}
         BlockPos below(){return new BlockPos(x,y-1,z);} BlockPos relative(Direction d){return new BlockPos(x+d.x,y+d.y,z+d.z);}
         int getX(){return x;} int getY(){return y;} int getZ(){return z;}}
     record ResourceLocation(String namespace,String path){String getNamespace(){return namespace;} String getPath(){return path;}}
@@ -128,7 +139,12 @@ public class Probe {
     static class BlockPipeHolder {}
     record BlockState(Object block){Object getBlock(){return block;}}
     static class Minecraft {static final Minecraft MC=new Minecraft(); static Minecraft getInstance(){return MC;}
-        Function<ResourceLocation,TextureAtlasSprite> getTextureAtlas(Object key){return id->id.path.contains("missing")?SpriteUtil.MISSING:new TextureAtlasSprite(id.namespace+":"+id.path);}
+        int generation; boolean missingDust; final List<ResourceLocation> lookups=new ArrayList<>();
+        Function<ResourceLocation,TextureAtlasSprite> getTextureAtlas(Object key){return id->{
+            lookups.add(id);
+            if(id.path.contains("missing") || missingDust && id.path.startsWith("pipe_particles/")) return SpriteUtil.MISSING;
+            return new TextureAtlasSprite(id.namespace+":"+id.path+(generation==0?"":"@"+generation));
+        };}
         Minecraft getBlockRenderer(){return this;} Minecraft getBlockModel(BlockState state){return this;} TextureAtlasSprite getParticleIcon(){return new TextureAtlasSprite("facade");}}
     record PipeFaceTex(int[] indices){int getCount(){return indices.length;} int getTexture(int i){return indices[i];}}
     static class PipeDefinition {ResourceLocation[] textures; PipeFaceTex itemModelCenter=new PipeFaceTex(new int[]{0});}
@@ -150,8 +166,28 @@ public class Probe {
         TilePipeHolder pipe=new TilePipeHolder(pos,"buildcrafttransport","pipes/gold_item"); level.tiles.put(pos,pipe);
         String gold="buildcrafttransport:pipe_particles/gold_item", cobble="buildcrafttransport:pipe_particles/cobblestone_item";
         eq(gold,PipeParticleSprites.body(pipe));
+        // The current behaviour material wins; item-model centre is a fallback.
+        pipe.pipe.definition.textures=new ResourceLocation[]{new ResourceLocation("buildcrafttransport","pipes/gold_item"),new ResourceLocation("buildcrafttransport","pipes/iron_item")};
+        pipe.pipe.behaviour.index=1;
+        Minecraft.MC.lookups.clear();
+        eq("buildcrafttransport:pipe_particles/iron_item",PipeParticleSprites.body(pipe));
+        if(Minecraft.MC.lookups.size()!=1)throw new AssertionError("active material should need only one atlas lookup");
         pipe.pipe.behaviour.index=999; eq(gold,PipeParticleSprites.body(pipe));
+        Minecraft.MC.missingDust=true;
+        eq("buildcrafttransport:pipes/gold_item",PipeParticleSprites.body(pipe));
+        Minecraft.MC.missingDust=false;
+        // A resource reload must never reuse a stale sprite from the previous atlas.
+        Minecraft.MC.generation=1;
+        eq(gold+"@1",PipeParticleSprites.body(pipe));
+        Minecraft.MC.generation=0;
         eq(gold,PipeParticleSprites.at(level,pos,.5,.75,.5));
+        eq(gold,PipeParticleSprites.at(level,null,.5,.75,.5));
+        // Negative coordinates must floor, not truncate towards zero.
+        ClientLevel negative=new ClientLevel(); BlockPos negativePos=new BlockPos(-2,-3,-4);
+        negative.tiles.put(negativePos,new TilePipeHolder(negativePos,"buildcrafttransport","pipes/gold_item"));
+        eq(gold,PipeParticleSprites.at(negative,null,-1.2,-2.3,-3.2));
+        // A non-null but unrelated source position must still use the foot fallback.
+        eq(gold,PipeParticleSprites.at(negative,new BlockPos(10,10,10),-1.2,-1.98,-3.2));
         eq(gold,PipeParticleSprites.at(level,new BlockPos(0,1,0),.5,1.05,.5));
         eq(gold,PipeParticleSprites.at(level,new BlockPos(1,0,0),1.01,.75,.5));
         pipe.plugs.put(Direction.UP,new PluggableFacade()); eq("facade",PipeParticleSprites.at(level,new BlockPos(0,1,0),.5,1.05,.5));
@@ -162,8 +198,13 @@ public class Probe {
         System.out.println("particle material checks OK");
     }
 }
-'''.replace('HELPER', helper)
-        self.assertIn('particle material checks OK', run_java_probe({'Probe.java': source}, 'Probe'))
+'''
+        for target in ('1.19.2-forge', '1.20.1-forge', '1.20.1-fabric'):
+            with self.subTest(target=target):
+                helper = read_materialized_java(target, HELPER)
+                helper = '\n'.join(line for line in helper.splitlines() if not line.startswith(('package ', 'import ')))
+                helper = helper.replace('public final class PipeParticleSprites', 'static final class PipeParticleSprites')
+                self.assertIn('particle material checks OK', run_java_probe({'Probe.java': source.replace('HELPER', helper)}, 'Probe'))
 
 if __name__ == '__main__':
     unittest.main()

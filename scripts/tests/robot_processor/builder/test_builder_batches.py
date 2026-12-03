@@ -170,7 +170,7 @@ class BuilderBatchRuntimeTests(unittest.TestCase):
     self.assertIn('RobotProcessorWorkScheduler.builderTaskFinished(robot, builderPos, task.pos()',text)
     self.assertIn('RobotProcessorWorkScheduler.builderBatchAborted(robot, builderPos)',text)
     self.assertIn('RobotProcessorWorkScheduler.builderMaterialStalled(robot, builderPos,',text)
-    self.assertLess(text.index('builder.reserveRobotBuildTasks(robot, MAX_CARRIED_ITEMS)'),
+    self.assertLess(text.index('builder.reserveRobotBuildTasks(robot, maxCarriedItemsBalance())'),
                     text.index('RobotBuilderBatchAdapter.retainNativePrefix'))
 
 if __name__=='__main__':unittest.main()

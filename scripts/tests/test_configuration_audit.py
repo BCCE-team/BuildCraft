@@ -167,7 +167,7 @@ class ConfigurationAuditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp); probe = work/'AuditProbe.java'; probe.write_text(PROBE, encoding='utf-8')
             sources = list((JAVA/'api/v2/config').glob('*.java'))
-            sources += [JAVA/p for p in ('lib/internal/config/ConfigurationRegistry.java', 'lib/platform/config/BCConfigSpec.java', 'lib/platform/config/ConfigBinding.java', 'lib/platform/config/LegacyToml.java', 'lib/balance/BalanceIni.java', 'lib/balance/BalanceConfig.java', 'builders/QuarryRateLimit.java')]
+            sources += [JAVA/p for p in ('lib/internal/config/ConfigurationRegistry.java', 'lib/platform/config/BCConfigSpec.java', 'lib/platform/config/ConfigBinding.java', 'lib/platform/config/LegacyToml.java', 'lib/balance/BalanceIni.java', 'lib/balance/EntityBalanceMode.java', 'lib/balance/BalanceConfig.java', 'builders/QuarryRateLimit.java')]
             subprocess.run(['javac','--release','17','-d',str(work),*map(str,sources),str(probe)],check=True,timeout=60)
             out = subprocess.run(['java','-cp',str(work),'AuditProbe'],cwd=work,check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('Configuration audit passed',out.stdout)

@@ -14,7 +14,10 @@ FILES=[
  'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotAreaActionQueue.java',
  'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotAreaActionScheduler.java',
 ]
-STUBS={
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
+STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
 'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x,int y,int z){
  public int getX(){return x;}public int getY(){return y;}public int getZ(){return z;}

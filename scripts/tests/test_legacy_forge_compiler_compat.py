@@ -116,6 +116,21 @@ class LegacyForgeCompilerCompatibilityTests(unittest.TestCase):
                 if layout.platform == "forge":
                     self.assertEqual(config.get("refmap"), "buildcraft.shard-drops.refmap.json")
 
+    def test_1192_terrain_particle_coordinates_use_compatible_blockpos(self):
+        from source_lookup import read_materialized_java
+        target = "1.19.2-forge"
+        base = "src/main/java/buildcraft/"
+        helper = read_materialized_java(target, base + "transport/client/model/PipeParticleSprites.java")
+        self.assertIn("new BlockPos(Mth.floor(x), Mth.floor(y), Mth.floor(z))", helper)
+        self.assertIn("if (pos == null) pos = floorPos(x, y, z);", helper)
+        self.assertIn("BlockPos foot = floorPos(x, y - 0.05, z);", helper)
+        self.assertNotIn("BlockPos.containing(", helper)
+        for name in ("PipeTerrainParticleMixin", "PipeTerrainParticleLoaderMixin"):
+            with self.subTest(mixin=name):
+                source = read_materialized_java(target, base + "lib/mixin/" + name + ".java")
+                self.assertIn("PipeParticleSprites.at(level, pos, x, y, z)", source)
+                self.assertNotIn("BlockPos.containing(", source)
+
     def test_1192_compatible_schematic_positions(self):
         source = self.source("1.19.2-forge", SOURCES[0])
         self.assertNotIn("BlockPos.containing(getPos())", source)

@@ -21,6 +21,10 @@ public final class CoreIntegrityGameTests {
     private CoreIntegrityGameTests() {
     }
 
+    public static void originalMiningHardnessAndPickaxeTags(GameTestHelper helper) {
+        BlockMiningGameTestSupport.verify(helper);
+    }
+
     public static void unavailableBlueprintElementsRoundTripLosslessly(GameTestHelper helper) throws Exception {
         CompoundTag raw = new CompoundTag();
         raw.putString("name", "missing_addon:custom_machine");

@@ -74,6 +74,7 @@ class ConfigurationRegistryTest(unittest.TestCase):
                 "lib/platform/config/ConfigBinding.java",
                 "lib/platform/config/LegacyToml.java",
                 "lib/balance/BalanceIni.java",
+                "lib/balance/EntityBalanceMode.java",
                 "lib/balance/BalanceConfig.java",
             )]
             subprocess.run(["javac", "--release", "17", "-d", str(work), *map(str, sources), str(probe)], check=True, timeout=60)

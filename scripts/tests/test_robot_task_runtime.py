@@ -23,6 +23,7 @@ JAVA = [
     # Compile the production balance layer, not an approximation: the classic
     # robot AI now consults BalanceConfig when calculating movement/energy.
     "buildcraft/lib/balance/BalanceIni.java",
+    "buildcraft/lib/balance/EntityBalanceMode.java",
     "buildcraft/lib/balance/BalanceConfig.java",
     # API 2.2 migrated effective balance to the BCCE configuration registry.
     *(f"buildcraft/api/v2/config/{n}.java" for n in (

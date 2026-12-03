@@ -34,7 +34,10 @@ SOURCES = [
     'source-shared/src/main/java/buildcraft/robotics/scheduler/ProcessorCandidateBoard.java',
 ]
 
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
 STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
 'buildcraft/robotics/RobotTrace.java': '''package buildcraft.robotics;
 import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
 public final class RobotTrace {
@@ -180,8 +183,6 @@ public class RobotManager {
  public interface Provider {IRobotRegistry getRegistry(Level level);}
  public static Provider registryProvider;
 }''',
-'buildcraft/lib/balance/BalanceConfig.java': '''package buildcraft.lib.balance;
-public final class BalanceConfig {public static double robot(String id,String prop,double fallback){return fallback;}}''',
 'buildcraft/robotics/statements/ActionStationForbidRobot.java': '''package buildcraft.robotics.statements;
 public class ActionStationForbidRobot {
  public static boolean isForbidden(buildcraft.robotics.internal.legacy.robots.DockingStation d,

@@ -26,9 +26,6 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 ?*/
 //?}
-//? if forge || neoforge {
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//?}
 
 /** Covers vanilla breaking, hit, running, falling and other terrain-particle producers on the client. */
 @Mixin(TerrainParticle.class)
@@ -55,19 +52,9 @@ abstract class PipeTerrainParticleMixin extends SingleQuadParticle implements Pi
     private void bcce$selectPipeSprite(ClientLevel level, double x, double y, double z, double vx, double vy, double vz,
             BlockState state, BlockPos pos, CallbackInfo ci) {
         if (state.getBlock() instanceof BlockPipeHolder) {
-            bcce$setPipeSprite(PipeParticleSprites.at(level, pos == null ? BlockPos.containing(x, y, z) : pos, x, y, z));
+            bcce$setPipeSprite(PipeParticleSprites.at(level, pos, x, y, z));
         }
     }
-
-    //? if forge || neoforge {
-    // Forge's provider can replace the sprite again after construction. Retain the contextual selection.
-    @Inject(method = "updateSprite", at = @At("RETURN"), require = 0, remap = false)
-    private void bcce$afterLoaderSpriteUpdate(BlockState state, BlockPos pos, CallbackInfoReturnable<?> ci) {
-        if (state.getBlock() instanceof BlockPipeHolder) {
-            bcce$setPipeSprite(PipeParticleSprites.at(level, pos == null ? BlockPos.containing(x, y, z) : pos, x, y, z));
-        }
-    }
-    //?}
 
     @Override
     public void bcce$setPipeSprite(TextureAtlasSprite texture) {

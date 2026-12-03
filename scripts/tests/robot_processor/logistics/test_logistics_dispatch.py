@@ -50,7 +50,10 @@ public class LogisticsQueueContract {
 }
 '''
 
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
 STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
 'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x, int y, int z) {
  public long asLong(){return ((long)x<<40)|((long)z<<20)|(long)y;}
@@ -159,9 +162,9 @@ public class RobotManager{public static Provider registryProvider;
 import net.minecraft.world.level.Level;import buildcraft.lib.internal.area.IZone;
 import buildcraft.robotics.boards.*;
 public class EntityRobotBase{
- public static final int SAFETY_ENERGY=2000;
+ public static final int SAFETY_ENERGY=20000;
  public long id;public Level level;public AIRobot board;public DockingStation home;public IRobotRegistry registry;
- public double x,y,z;public boolean cargo,removed;public int fluid,energy=10000;
+ public double x,y,z;public boolean cargo,removed;public int fluid,energy=50000;
  public EntityRobotBase(Level l,long id,AIRobot board,double x){this.level=l;this.id=id;this.board=board;this.x=x;this.y=65;this.z=0;}
  public Level level(){return level;}public boolean isRemoved(){return removed;}
  public long getRobotId(){return id;}public AIRobot getBoard(){return board;}public AIRobot getActiveAI(){return board;}
@@ -255,9 +258,12 @@ public class LogisticsDispatchRuntime {
   var c2=bot(world,reg,2,new BoardRobotCarrier(),3,home);
   var f1=bot(world,reg,3,new BoardRobotFluidCarrier(),12,home);
   var d1=bot(world,reg,4,new BoardRobotDelivery(),17,home);
-  panel.ids.addAll(List.of(1L,2L,3L,4L));
+  var low=bot(world,reg,5,new BoardRobotCarrier(),3,home);
+  low.energy=19999;
+  panel.ids.addAll(List.of(1L,2L,3L,4L,5L));
   RobotLogisticsScheduler scheduler=new RobotLogisticsScheduler(panel);
   world.time=1;scheduler.tick(world);
+  check(scheduler.queueCount(5)==0 && RobotLogisticsScheduler.acquire(low)==null,"undercharged carrier got work");
   check(scheduler.queueCount(1)>=1 && scheduler.queueCount(2)>=1,"carrier dispatch missing");
   check(scheduler.queueCount(3)>=1,"fluid source queue missing");
   check(scheduler.queueCount(4)==1,"delivery request not queued");

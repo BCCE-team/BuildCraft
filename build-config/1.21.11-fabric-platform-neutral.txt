@@ -36,6 +36,7 @@ source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/factory/gui/GuiTa
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/factory/tile/TileMiner.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/factory/tile/TilePump.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/BCLibItems.java
+source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/balance/EntityBalanceMode.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/block/BlockBCTile_Neptune.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/cache/NeighbourTileCache.java
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/lib/chunkload/IChunkLoadingTile.java

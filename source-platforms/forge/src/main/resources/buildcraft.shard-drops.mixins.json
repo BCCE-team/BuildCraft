@@ -14,7 +14,8 @@
     "ItemEntityShardPickupMixin"
   ],
   "client": [
-    "PipeTerrainParticleMixin"
+    "PipeTerrainParticleMixin",
+    "PipeTerrainParticleLoaderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -134,7 +135,29 @@ class TargetMatrixTests(unittest.TestCase):
             self.assertTrue(outputs['has_compatibility'])
             self.assertEqual(outputs['publication_matrix'], matrix.publication_matrix(self.targets, self.props))
 
-    def test_repository_has_no_stale_matrix_or_readme(self):
+    def test_repository_validation_does_not_depend_on_readme(self):
+        targets = matrix.load_targets()
+        props = read_properties(TARGETS_PROPERTIES)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'build-config').mkdir()
+            for filename in ('api-v2-abi-baseline.json', 'modpack-world-join-lock.json'):
+                relative = Path('build-config') / filename
+                (root / relative).write_bytes((ROOT / relative).read_bytes())
+            with patch.object(matrix, 'ROOT', root):
+                # Build and release validation must work without documentation.
+                matrix.check_repository(targets, props)
+                readme = root / 'README.md'
+                for text in (
+                    '# Manually maintained README\n',
+                    f'{matrix.README_START}\n| 26.4 | — | Planned | Planned |\n{matrix.README_END}\n',
+                ):
+                    with self.subTest(readme=text):
+                        readme.write_text(text, encoding='utf-8')
+                        matrix.check_repository(targets, props)
+                        self.assertEqual(readme.read_text(encoding='utf-8'), text)
+
+    def test_repository_has_no_stale_matrix(self):
         targets = matrix.load_targets()
         props = read_properties(TARGETS_PROPERTIES)
         matrix.check_repository(targets, props)

@@ -85,7 +85,7 @@ class TestRobotProcessorTextureAtlas(unittest.TestCase):
         self.assertIn('registerDefaultState(defaultBlockState().setValue(ACTIVE, false))', block)
         self.assertIn('super.createBlockStateDefinition(builder)', block)
         self.assertIn('builder.add(ACTIVE)', block)
-        self.assertIn('if (!hasMountedDisk() || isPhysicsOperationPaused()) return false;', tile)
+        self.assertIn('if (!BalanceConfig.robotPanelEnabled() || !hasMountedDisk() || isPhysicsOperationPaused()) return false;', tile)
         self.assertIn('return consumedPower > 0 || getStoredEnergy() >= required;', tile)
         update = tile.split('public void update() {', 1)[1].split('private void syncOperationalBlockState', 1)[0]
         self.assertIn('if (!(level instanceof ServerLevel server)) return;', update)

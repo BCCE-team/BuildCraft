@@ -134,11 +134,9 @@ public final class BalanceIni {
         p.add(integer(FileKind.MACHINES, "machine.buildcraftbuilders:filler", "progress_per_mj", 2, 1, 100));
         p.add(decimal(FileKind.MACHINES, "machine.buildcraftbuilders:filler", "placement_energy_mj_per_block", 10, 0.001, 100000));
         p.add(decimal(FileKind.MACHINES, "machine.buildcraftbuilders:filler", "breaking_energy_multiplier", 1, 0.01, 1000));
-        //? if old || mc_26_x || (fabric && >=1.21.11) {
-        p.add(decimal(FileKind.MACHINES, "machine.buildcraftbuilders:builder", "entity_action_energy_mj", 4, 0.001, 100000));
-        //? } else {
-        /*p.add(decimal(FileKind.MACHINES, "machine.buildcraftbuilders:builder", "entity_required_buffer_fraction", 1, 0, 1));*/
-        //? }
+        p.add(EntityBalanceMode.usesActionEnergy()
+            ? decimal(FileKind.MACHINES, "machine.buildcraftbuilders:builder", "entity_action_energy_mj", 4, 0.001, 100000)
+            : decimal(FileKind.MACHINES, "machine.buildcraftbuilders:builder", "entity_required_buffer_fraction", 1, 0, 1));
         p.add(decimal(FileKind.MACHINES, "machine.buildcraftrobotics:robot_processor", "battery_capacity_mj", 5000, 0.1, 1000000));
         p.add(decimal(FileKind.MACHINES, "machine.buildcraftrobotics:robot_processor", "base_mj_per_tick", 8, 0.001, 10000));
         p.add(decimal(FileKind.MACHINES, "machine.buildcraftrobotics:robot_processor", "per_robot_mj_per_tick", 2, 0, 10000));

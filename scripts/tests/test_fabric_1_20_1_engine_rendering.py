@@ -79,10 +79,16 @@ class EngineRendering1201(unittest.TestCase):
         selected = ROOT / 'source-family-platforms/old/fabric'
         self.assertEqual([target for target in target_ids(props) if selected in target_layout(target, props).layers],
                          ['1.20.1-fabric'])
+        layout = target_layout('1.20.1-fabric', props)
         for rel in ('src/main/java/buildcraft/core/client/render/RenderEngine_BC8.java',
-                    'src/main/java/buildcraft/energy/client/render/RenderDynamoMJ.java',
-                    'src/main/resources/assets/buildcraftcore/blockstates/engine.json'):
-            self.assertEqual(resolve_effective_source(target_layout('1.20.1-fabric', props), props, rel), selected / rel)
+                    'src/main/java/buildcraft/energy/client/render/RenderDynamoMJ.java'):
+            self.assertEqual(resolve_effective_source(layout, props, rel), selected / rel)
+
+        # All versions share the engine blockstate; only the legacy Fabric
+        # renderer implementations belong in this platform layer.
+        rel = 'src/main/resources/assets/buildcraftcore/blockstates/engine.json'
+        self.assertFalse((selected / rel).exists(), 'redundant Fabric blockstate override')
+        self.assertEqual(resolve_effective_source(layout, props, rel), layout.shared_root / rel)
 
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
     def test_real_engine_renderers(self):

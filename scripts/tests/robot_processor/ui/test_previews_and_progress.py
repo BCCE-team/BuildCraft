@@ -29,8 +29,8 @@ class RobotProcessorPreviewProgressTests(unittest.TestCase):
             self.assertIn('Math.min(100,', source)
         # Harvest is delayed but currently has no public progress override;
         # do not require a formula that no longer exists in production AI.
-        self.assertIn('HARVEST_DELAY_TICKS = 12;', HARVEST.read_text())
-        self.assertIn('if (delay++ <= HARVEST_DELAY_TICKS)', HARVEST.read_text())
+        self.assertIn('BalanceConfig.robotInt("actions", "harvest_delay_ticks", 12)', HARVEST.read_text())
+        self.assertIn('if (delay++ <= harvestDelayTicksBalance())', HARVEST.read_text())
         self.assertIn('target instanceof LivingEntity', ATTACK.read_text())
         self.assertIn('living.getHealth() / max', ATTACK.read_text())
         code = MENU.read_text()

@@ -121,6 +121,12 @@ class BlockMiningParity(unittest.TestCase):
                 registration = read(base + ('FabricParityGameTests.java' if layout.platform == 'fabric'
                                             else 'CoreIntegrityGameTests.java'))
                 self.assertIn('originalMiningHardnessAndPickaxeTags', registration)
+                if layout.platform == 'fabric':
+                    self.assertIn('buildcraft.gametest.CoreIntegrityGameTests.originalMiningHardnessAndPickaxeTags(helper)',
+                                  registration)
+                    registration = read(base + 'CoreIntegrityGameTests.java')
+                    self.assertIn('public static void originalMiningHardnessAndPickaxeTags(GameTestHelper helper)',
+                                  registration)
                 self.assertIn('BlockMiningGameTestSupport.verify(helper)', registration)
                 body = read(base + 'BlockMiningGameTestSupport.java')
                 self.assertIn('Items.WOODEN_PICKAXE', body)

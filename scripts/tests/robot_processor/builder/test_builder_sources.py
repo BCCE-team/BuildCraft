@@ -10,7 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 JAVA = ROOT / 'source-shared/src/main/java/buildcraft/robotics/scheduler/RobotBuilderSourceScheduler.java'
 
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
 STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
     'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x,int y,int z){
  public long asLong(){return ((long)x & 0x3ffffffL)<<38 | ((long)z&0x3ffffffL)<<12 | ((long)y&0xfffL);}
@@ -141,8 +144,10 @@ class BuilderSourceRuntimeTests(unittest.TestCase):
             with self.subTest(family=family):
                 source = (ROOT / f'source-families/{family}/src/main/java/'
                           'buildcraft/robotics/boards/BoardRobotBuilder.java').read_text()
-                self.assertIn('builderSourcesFor(robot, MAX_RANGE_SQ)', source)
-                self.assertIn('reserveRobotBuildTasks(robot, MAX_CARRIED_ITEMS)', source)
+                self.assertIn('BalanceConfig.robotInt("builder", "source_range_squared", 12288)', source)
+                self.assertIn('builderSourcesFor(robot, maxRangeSqBalance())', source)
+                self.assertIn('BalanceConfig.robotInt("builder", "max_carried_items", 128)', source)
+                self.assertIn('reserveRobotBuildTasks(robot, maxCarriedItemsBalance())', source)
                 self.assertIn('builderSourceAttempted(robot, builder, !tasks.isEmpty())', source)
                 self.assertIn('builder.buildRobotTaskResult(robot, task)', source)
                 self.assertIn('builder.releaseRobotBuildTask(robot, task)', source)

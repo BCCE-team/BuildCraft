@@ -7,7 +7,10 @@ from pathlib import Path
 from scripts.source_preprocessor import preprocess_text
 
 ROOT=Path(__file__).resolve().parents[4]
-STUBS={
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
+STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
 'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x,int y,int z){
  public int getX(){return x;} public int getY(){return y;} public int getZ(){return z;}
@@ -85,6 +88,14 @@ public class RobotTrace{
  public static boolean enabled(){return false;}
  public static void event(buildcraft.robotics.internal.legacy.robots.EntityRobotBase robot,String evt,String fmt,Object... args){}
 }''',
+'buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobotNBT.java': '''package buildcraft.robotics.internal.legacy.boards;
+public record RedstoneBoardRobotNBT(String id) {public String getID(){return id;}}''',
+'buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobot.java': '''package buildcraft.robotics.internal.legacy.boards;
+import buildcraft.robotics.internal.legacy.robots.*;
+public class RedstoneBoardRobot extends AIRobot {
+ public RedstoneBoardRobot(EntityRobotBase robot){super(robot);}
+ public RedstoneBoardRobotNBT getNBTHandler(){return new RedstoneBoardRobotNBT("buildcraft:boardRobot" + getClass().getSimpleName().substring("BoardRobot".length()));}
+}''',
 'buildcraft/robotics/internal/legacy/robots/AIRobot.java': '''package buildcraft.robotics.internal.legacy.robots;
 public class AIRobot{
  public EntityRobotBase robot;public AIRobot(EntityRobotBase r){robot=r;}
@@ -99,11 +110,11 @@ import net.minecraft.world.item.*;import net.minecraft.world.level.Level;
 import buildcraft.lib.internal.area.IZone;
 public class EntityRobotBase extends Entity{
  public static final int SAFETY_ENERGY=20000;
- public final Level level;private final long id;private AIRobot board;public boolean gated=false,sleeping=false;
+ public final Level level;private final long id;private buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot board;public boolean gated=false,sleeping=false;
  public Object station=new Object();public ItemStack held=new ItemStack(new SwordItem());
  public IZone zone;
  public EntityRobotBase(Level level,long id,double x,double y,double z){super(x,y,z);this.level=level;this.id=id;}
- public Level level(){return level;}public AIRobot getBoard(){return board;}public void setBoard(AIRobot board){this.board=board;}
+ public Level level(){return level;}public buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot getBoard(){return board;}public void setBoard(buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot board){this.board=board;}
  public AIRobot getActiveAI(){return gated?new AIRobot(this):sleeping?new AIRobot.SleepingAI(this,board):board;}
  public int getEnergy(){return 50000;}public Object getLinkedStation(){return station;}
  public ItemStack getItemBySlot(EquipmentSlot slot){return held;}
@@ -114,20 +125,20 @@ public class EntityRobotBase extends Entity{
 }''',
 'buildcraft/robotics/boards/BoardRobotButcher.java': '''package buildcraft.robotics.boards;
 import buildcraft.robotics.internal.legacy.robots.*;import net.minecraft.world.entity.*;
-public class BoardRobotButcher extends AIRobot{
+public class BoardRobotButcher extends buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot{
  public BoardRobotButcher(EntityRobotBase robot){super(robot);}
  public static boolean isValidTarget(Entity target){return target instanceof LivingEntity mob&&mob.passive&&!mob.tamed;}
 }''',
 'buildcraft/robotics/boards/BoardRobotShepherd.java': '''package buildcraft.robotics.boards;
 import buildcraft.robotics.internal.legacy.robots.*;import net.minecraft.world.entity.*;import net.minecraft.world.item.*;
-public class BoardRobotShepherd extends AIRobot {
+public class BoardRobotShepherd extends buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot {
  public BoardRobotShepherd(EntityRobotBase robot){super(robot);}
  public static boolean isValidTarget(Entity e){return e instanceof LivingEntity mob&&mob.passive&&!mob.tamed;}
  public static boolean isUsableShears(ItemStack stack){return stack!=null&&!stack.isEmpty()&&stack.getItem() instanceof ShearsItem;}
 }''',
 'buildcraft/robotics/boards/BoardRobotKnight.java': '''package buildcraft.robotics.boards;
 import buildcraft.robotics.internal.legacy.robots.*;import net.minecraft.world.entity.*;
-public class BoardRobotKnight extends AIRobot{
+public class BoardRobotKnight extends buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobot{
  public BoardRobotKnight(EntityRobotBase robot){super(robot);}
  public static boolean isHostileTarget(Entity target){return target instanceof LivingEntity mob&&mob.hostile;}
 }''',

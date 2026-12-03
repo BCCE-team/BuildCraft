@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = ROOT / "scripts"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
-from source_lookup import resolve_source_path
+from source_lookup import read_materialized_java, resolve_source_path
+from source_config import target_ids
 errors = []
 
 
@@ -382,11 +383,38 @@ for platform in ("forge", "neoforge"):
         "setShaderFogStart(fogStart)",
         "setShaderFogEnd(fogEnd)",
     )
-    require(
-        f"source-platforms/{platform}/src/main/java/buildcraft/transport/client/model/ModelPipe.java",
-        "getParticleTexture(PipeDefinition definition)",
-        "itemModelCenter",
-    )
+# Particle material lookup moved out of the model into a shared atlas resolver.
+# Guard the live selection and fallbacks, not the retired ModelPipe method.
+particle_root = "src/main/java/buildcraft/transport/client/model/"
+particle_helper = "source-shared/" + particle_root + "PipeParticleSprites.java"
+require_pattern(
+    particle_helper,
+    r"fromFace\(definition,\s*pipe\.behaviour\.getTextureData\(null\)\);\s*if\s*\(usable\(sprite\)\)\s*return sprite;\s*sprite\s*=\s*fromFace\(definition,\s*definition\.itemModelCenter\)",
+    r"int index\s*=\s*face\.getTexture\(i\);\s*if\s*\(index >= 0 && index < definition\.textures\.length",
+    r"TextureAtlasSprite sprite\s*=\s*atlasSprite\(dust\);\s*if\s*\(usable\(sprite\)\)\s*return sprite;\s*}\s*return atlasSprite\(id\);",
+)
+require(particle_helper, "getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(id)",
+        "RenderCompat.blockSprites().apply(id)", "return fallback();")
+forbid_code(particle_helper, "PipeModelCache", "getQuads(", ".bake(", "static final TextureAtlasSprite ")
+
+# Check the actual model selected for each target, including native renderer
+# families and their downports. All should use the same material resolver.
+for target in target_ids():
+    if target.startswith("26.") or target == "1.21.11-fabric":
+        model = "ModelPipeNative2612.java"
+    elif target == "1.21.11-neoforge":
+        model = "ModelPipeNative121111.java"
+    else:
+        model = "ModelPipe.java"
+    try:
+        source = read_materialized_java(target, particle_root + model)
+    except (OSError, ValueError) as exc:
+        errors.append(f"{target}: could not resolve active pipe model: {exc}")
+        continue
+    for token in ("PipeParticleSprites.body(", "PipeParticleSprites.fallback()"):
+        if token not in source:
+            errors.append(f"{target}/{model}: missing particle resolver delegation {token!r}")
+
 for family in ("old", "1.21.X"):
     require(
         f"source-families/{family}/src/main/java/buildcraft/lib/client/model/ModelUtil.java",

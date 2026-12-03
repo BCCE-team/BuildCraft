@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 //? if <1.21.11 {
 import net.minecraft.world.inventory.InventoryMenu;
@@ -108,13 +109,18 @@ public final class PipeParticleSprites {
             && tile.getPipe() != null && tile.getPipe() != Pipe.EMPTY ? tile : null;
     }
 
+    private static BlockPos floorPos(double x, double y, double z) {
+        return new BlockPos(Mth.floor(x), Mth.floor(y), Mth.floor(z));
+    }
+
     /** The vanilla landing packet contains a block state, not the actual supporting block position. */
     public static TextureAtlasSprite at(ClientLevel level, BlockPos pos, double x, double y, double z) {
+        if (pos == null) pos = floorPos(x, y, z);
         TilePipeHolder tile = holder(level, pos);
         if (tile == null) tile = holder(level, pos.below());
         if (tile == null) {
             // Running particles can spawn just beyond the supporting pipe's horizontal boundary.
-            BlockPos foot = BlockPos.containing(x, y - 0.05, z);
+            BlockPos foot = floorPos(x, y - 0.05, z);
             if (!foot.equals(pos) && !foot.equals(pos.below())) tile = holder(level, foot);
             if (tile == null) {
                 for (Direction side : HORIZONTAL) {

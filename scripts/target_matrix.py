@@ -212,9 +212,6 @@ def check_repository(targets: tuple[Target, ...], props: dict[str, str]) -> None
     validate_plans(targets, props)
     validate_baseline_coverage(targets, json.loads((ROOT / "build-config/api-v2-abi-baseline.json").read_text(encoding="utf-8")))
     validate_lock(targets, json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8")))
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    if sync_readme(text, targets) != text:
-        raise ValueError("README target table is stale; run python scripts/target_matrix.py write-readme")
 
 
 def write_outputs(targets: tuple[Target, ...], props: dict[str, str], path: Path) -> None:

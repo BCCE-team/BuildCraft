@@ -374,8 +374,11 @@ class NeoForgeCompilerCompatibility(unittest.TestCase):
                         self.assertIs(config["required"], True)
                         self.assertEqual(config["injectors"]["defaultRequire"], 1)
                     if name == shard_config:
+                        # Gel hardness is also a required common mixin; keep the
+                        # explicit set so missing or unexpected registrations fail.
                         required_classes = {
-                            "BlockShardDropsMixin", "ContainersShardDropsMixin",
+                            "BlockShardDropsMixin", "WaterGelHardnessMixin",
+                            "ContainersShardDropsMixin",
                             "HopperShardPickupMixin", "PlayerInventoryShardPickupMixin",
                             "SimpleContainerShardPickupMixin", "MobShardPickupMixin",
                             "ItemEntityShardPickupMixin",

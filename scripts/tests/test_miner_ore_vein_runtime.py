@@ -19,7 +19,10 @@ BOARDS = {
     "neoforge-26.2": ROOT / "source-platforms/neoforge/src/main/java/buildcraft/robotics/boards/BoardRobotMiner.java",
 }
 
+from scripts.tests.robot_balance_fixture import BALANCE_PATH, BALANCE_STUB
+
 STUBS = {
+    BALANCE_PATH: BALANCE_STUB,
     "net/minecraft/core/BlockPos.java": '''package net.minecraft.core;
 public final class BlockPos {
  public final int x,y,z;

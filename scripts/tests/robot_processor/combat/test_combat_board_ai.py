@@ -10,18 +10,18 @@ EXTRA={
 'buildcraft/lib/internal/core/IStackFilter.java': '''package buildcraft.lib.internal.core;
 public interface IStackFilter {boolean matches(net.minecraft.world.item.ItemStack stack);}''',
 'buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobotNBT.java': '''package buildcraft.robotics.internal.legacy.boards;
-public class RedstoneBoardRobotNBT {}''',
+public record RedstoneBoardRobotNBT(String id) {public String getID(){return id;}}''',
 'buildcraft/robotics/internal/legacy/boards/RedstoneBoardRobot.java': '''package buildcraft.robotics.internal.legacy.boards;
 import buildcraft.robotics.internal.legacy.robots.*;
 public class RedstoneBoardRobot extends AIRobot{
  public RedstoneBoardRobot(EntityRobotBase robot){super(robot);}
- public RedstoneBoardRobotNBT getNBTHandler(){return null;}
+ public RedstoneBoardRobotNBT getNBTHandler(){return new RedstoneBoardRobotNBT("buildcraft:boardRobot" + getClass().getSimpleName().substring("BoardRobot".length()));}
 }''',
 'buildcraft/robotics/BCRoboticsBoards.java': '''package buildcraft.robotics;
 import buildcraft.robotics.internal.legacy.boards.RedstoneBoardRobotNBT;
 public class BCRoboticsBoards{
- public static Entry getByKey(String key){return new Entry();}
- public static class Entry{public RedstoneBoardRobotNBT nbt(){return new RedstoneBoardRobotNBT();}}
+ public static Entry getByKey(String key){return new Entry(key); }
+ public record Entry(String key){public RedstoneBoardRobotNBT nbt(){return new RedstoneBoardRobotNBT("buildcraft:boardRobot" + Character.toUpperCase(key.charAt(0)) + key.substring(1));}}
 }''',
 'buildcraft/robotics/boards/RobotBoardUtil.java': '''package buildcraft.robotics.boards;
 public class RobotBoardUtil{
