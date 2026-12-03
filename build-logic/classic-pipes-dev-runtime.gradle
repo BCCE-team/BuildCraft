@@ -1,0 +1,50 @@
+// Applied after the loader has configured its runtime dependencies.
+// This also works for the standalone exporter, with the same two ext values.
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
+
+def classicPipesDependency = project.ext.classicPipesDevDependency
+boolean classicPipesRequested = project.ext.classicPipesDevRequested
+
+def isClassicPipesJar = { File file ->
+    if (!file.isFile() || !file.name.endsWith('.jar')) return false
+    new ZipFile(file).withCloseable { zip ->
+        def fabric = zip.getEntry('fabric.mod.json')
+        if (fabric != null) {
+            def metadata = zip.getInputStream(fabric).withCloseable { stream -> new JsonSlurper().parse(stream) }
+            if (metadata.id == 'classicpipes') return true
+        }
+        for (String name : ['META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) {
+            def entry = zip.getEntry(name)
+            if (entry != null) {
+                def metadata = zip.getInputStream(entry).withCloseable { stream -> stream.getText('UTF-8') }
+                if (metadata =~ /(?m)^\s*modId\s*=\s*["']classicpipes["']/) return true
+            }
+        }
+        return false
+    }
+}
+
+def verifyClassicPipes = tasks.register('verifyClassicPipesDevRuntime') {
+    group = 'verification'
+    description = 'Verify Classic Pipes is present in the resolved development runtime.'
+    doLast {
+        if (!classicPipesRequested) {
+            logger.lifecycle("Classic Pipes dev runtime: disabled (${project.name})")
+        } else if (!classicPipesDependency) {
+            logger.lifecycle("Classic Pipes dev runtime: no compatible release configured for ${project.name}; skipping")
+        } else {
+            // Resolve the actual main runtime, which includes ForgeGradle/Loom remapped
+            // dependencies and NeoForge localRuntime. Inspect metadata, not filenames.
+            def jars = configurations.runtimeClasspath.files.findAll(isClassicPipesJar)
+            if (jars.size() != 1) {
+                throw new GradleException("Classic Pipes dev runtime: expected exactly one classicpipes mod JAR for ${project.name} (${classicPipesDependency}), found ${jars.size()}: ${jars}")
+            }
+            logger.lifecycle("Classic Pipes dev runtime: ${jars.first().absolutePath}")
+        }
+    }
+}
+
+tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    dependsOn verifyClassicPipes
+}

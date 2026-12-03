@@ -54,6 +54,7 @@ public final class BCLib {
     }
 
     private static void bootstrapInternal() {
+        buildcraft.lib.internal.debug.DevRuntimeChecks.verifyClassicPipes(id -> FabricLoader.getInstance().isModLoaded(id));
         bootstrapped = true;
 
         MjApi2PlatformBridge.install();

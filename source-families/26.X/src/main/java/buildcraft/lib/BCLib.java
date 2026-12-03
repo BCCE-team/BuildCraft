@@ -61,6 +61,7 @@ public class BCLib {
     }
 
     public BCLib(IEventBus modEventBus, net.neoforged.fml.ModContainer modContainer) {
+        buildcraft.lib.internal.debug.DevRuntimeChecks.verifyClassicPipes(id -> net.neoforged.fml.ModList.get().isLoaded(id));
         MjApi2PlatformBridge.install();
         PlatformApi2Bootstrap.install();
 

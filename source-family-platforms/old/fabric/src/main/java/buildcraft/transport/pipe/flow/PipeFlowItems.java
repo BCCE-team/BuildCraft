@@ -128,6 +128,38 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
     private long lastItemsAdvanceTick = Long.MIN_VALUE;
 
 
+    private final buildcraft.lib.compat.transfer.TransferJournal<ItemTransferState> transferJournal =
+        new buildcraft.lib.compat.transfer.TransferJournal<>(this::captureItemTransfer, this::restoreItemTransfer,
+            old -> pipe.getHolder().getPipeTile().setChanged());
+
+    private record ItemTransferState(List<List<TravellingItem>> buckets,
+        java.util.Map<TravellingItem, ItemStack> stacks, ListTag pending, ListTag unreadable,
+        LinkedHashSet<UUID> transferReceipts) {}
+
+    private ItemTransferState captureItemTransfer() {
+        List<List<TravellingItem>> buckets = new ArrayList<>();
+        java.util.Map<TravellingItem, ItemStack> copies = new java.util.IdentityHashMap<>();
+        for (List<TravellingItem> bucket : items.getAllElements()) {
+            buckets.add(new ArrayList<>(bucket));
+            for (TravellingItem item : bucket) copies.put(item, item.stack.copy());
+        }
+        return new ItemTransferState(buckets, copies, pendingItems == null ? null : pendingItems.copy(),
+            unreadableItems.copy(), new LinkedHashSet<>(acceptedTransferIds));
+    }
+
+    private void restoreItemTransfer(ItemTransferState saved) {
+        items.clear();
+        for (List<TravellingItem> bucket : saved.buckets()) items.getAllElements().add(new ArrayList<>(bucket));
+        saved.stacks().forEach((item, stack) -> item.stack = stack.copy());
+        pendingItems = saved.pending() == null ? null : saved.pending().copy();
+        unreadableItems.clear();
+        for (Tag tag : saved.unreadable()) unreadableItems.add(tag.copy());
+        // A rolled-back transfer is not delivered and must not be acknowledged as successful.
+        acceptedTransferIds.clear();
+        acceptedTransferIds.addAll(saved.transferReceipts());
+    }
+
+
     private ItemTransportProfile requireItemProfile() {
         if (pipe.getDefinition().getApiType() == null) {
             throw new IllegalStateException("Pipe definition is not linked to API2: " + pipe.getDefinition().identifier);
@@ -158,6 +190,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
      * waits until the pipe has a Level on its first tick.
      */
     private void loadPendingItems() {
+        if (pendingItems != null) transferJournal.record();
         if (pendingItems == null) {
             return;
         }
@@ -325,6 +358,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
     }
 
     void sendItemDataToClient(TravellingItem item) {
+        if (buildcraft.lib.compat.transfer.TransferJournal.defer(() -> sendItemDataToClient(item))) return;
         if (item.stack.isEmpty()) return;
         MessageMultiPipeItem.appendTracked(
             pipe.getHolder().getPipeWorld(), pipe.getHolder().getPipePos(), item.stack,
@@ -1170,6 +1204,7 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
             return;
         }
 
+        transferJournal.record();
         Level world = pipe.getHolder().getPipeWorld();
         long now = world.getGameTime();
 

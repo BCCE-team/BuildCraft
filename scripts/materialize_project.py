@@ -249,6 +249,28 @@ def _common_gradle_header(properties: dict[str, str], target: str, *, neo: bool)
     )
 
 
+def _classic_pipes_gradle_header(properties: dict[str, str], target: str) -> str:
+    dependency = _target_property(properties, target, "deps.classic_pipes")
+    default_enabled = str(_bool_property(properties, target, "dev_classic_pipes", True)).lower()
+    return (
+        "def classicPipesRequested = (providers.gradleProperty('dev_classic_pipes')"
+        f".map {{ it.toBoolean() }}.getOrElse({default_enabled})\n"
+        "        && !gameTestRunRequested\n"
+        "        && !providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && !providers.gradleProperty('use_production_jar_runtime').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && (providers.gradleProperty('ci_runtime_profile').map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default') in ['default', 'all']))\n"
+        f"def classicPipesDependency = classicPipesRequested ? providers.gradleProperty('deps.classic_pipes').getOrElse({_groovy(dependency)}).trim() : ''\n\n"
+    )
+
+
+def _classic_pipes_gradle_footer() -> str:
+    return (
+        "\nproject.ext.classicPipesDevRequested = classicPipesRequested\n"
+        "project.ext.classicPipesDevDependency = classicPipesDependency\n"
+        "apply from: 'classic-pipes-dev-runtime.gradle'\n"
+    )
+
+
 def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
     minecraft = _target_property(properties, target, "deps.minecraft")
     forge = _target_property(properties, target, "deps.forge")
@@ -280,7 +302,8 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
         ]
     )
 
-    return _common_gradle_header(properties, target, neo=False) + f"""def minecraftVersion = {_groovy(minecraft)}
+    deps.append("    if (classicPipesDependency) runtimeOnly(fg.deobf(classicPipesDependency)) { transitive = false }")
+    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
 
 def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
@@ -305,8 +328,13 @@ minecraft {{
                 buildcraft {{ source sourceSets.main }}
             }}
         }}
-        client {{ }}
-        server {{ args '--nogui' }}
+        client {{
+            if (classicPipesDependency) property 'buildcraft.dev.requireClassicPipes', 'true'
+        }}
+        server {{
+            if (classicPipesDependency) property 'buildcraft.dev.requireClassicPipes', 'true'
+            args '--nogui'
+        }}
         gameTestServer {{ }}
         data {{
             workingDirectory dataRunDirectory
@@ -401,7 +429,7 @@ eclipse.classpath {{
     downloadJavadoc = true
     downloadSources = true
 }}
-"""
+""" + _classic_pipes_gradle_footer()
 
 
 def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
@@ -427,7 +455,8 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
         ]
     )
 
-    return _common_gradle_header(properties, target, neo=True) + f"""def runDirectory = file('run')
+    deps.append("    if (classicPipesDependency) localRuntime(classicPipesDependency) { transitive = false }")
+    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + f"""def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
 def generatedResources = layout.buildDirectory.dir('generated-resources/datagen').get().asFile
 
@@ -449,11 +478,13 @@ neoForge {{
     runs {{
         client {{
             client()
+            if (classicPipesDependency) systemProperty 'buildcraft.dev.requireClassicPipes', 'true'
             gameDirectory = runDirectory
             systemProperty 'neoforge.enabledGameTestNamespaces', 'buildcraftlib'
         }}
         server {{
             server()
+            if (classicPipesDependency) systemProperty 'buildcraft.dev.requireClassicPipes', 'true'
             gameDirectory = runDirectory
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', 'buildcraftlib'
@@ -498,6 +529,10 @@ repositories {{
             }}
         }}
         filter {{ includeGroup 'maven.modrinth' }}
+    }}
+    exclusiveContent {{
+        forRepository {{ maven {{ name = 'CurseMaven'; url = 'https://cursemaven.com' }} }}
+        filter {{ includeModule 'curse.maven', 'classic-pipes-1351745' }}
     }}
     maven {{
         name = 'Sponge'
@@ -558,7 +593,7 @@ eclipse.classpath {{
     downloadJavadoc = true
     downloadSources = true
 }}
-"""
+""" + _classic_pipes_gradle_footer()
 
 
 def _write_gradle_project(project_root: Path, properties: dict[str, str], target: str) -> None:
@@ -577,6 +612,8 @@ def _write_gradle_project(project_root: Path, properties: dict[str, str], target
     if build_gradle is None:
         raise ValueError(f"{target}: standalone Gradle export is not implemented for loader {layout.platform!r}")
     (project_root / "build.gradle").write_text(build_gradle, encoding="utf-8", newline="")
+    shutil.copy2(ROOT / 'build-logic/classic-pipes-dev-runtime.gradle',
+                 project_root / 'classic-pipes-dev-runtime.gradle')
 
     build_root = target_build_root(target, properties)
     source_props = build_root / "gradle.properties"
@@ -645,6 +682,7 @@ def _verify_project(project_root: Path, target: str) -> None:
         "src/main/java",
         "src/main/resources",
         "build.gradle",
+        "classic-pipes-dev-runtime.gradle",
         "settings.gradle",
         "gradle.properties",
         "gradlew",

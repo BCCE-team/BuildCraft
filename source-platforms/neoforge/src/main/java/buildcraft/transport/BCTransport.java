@@ -116,6 +116,7 @@ public class BCTransport {
         BCCapabilityRegistration.registerBlockEntity(event, PipeApi.CAP_PLUG, pipeHolderType);
         BCCapabilityRegistration.registerBlockEntity(event, PipeApi.CAP_INJECTABLE, pipeHolderType);
         BCCapabilityRegistration.registerBlockEntity(event, CapUtil.CAP_ITEM_TRANSACTOR, pipeHolderType);
+        BCCapabilityRegistration.registerBlockEntity(event, CapUtil.CAP_ITEMS, pipeHolderType);
         BCCapabilityRegistration.registerBlockEntity(event, CapUtil.CAP_FLUIDS, pipeHolderType);
         BCCapabilityRegistration.registerBlockEntity(event, MjCapabilities.CAP_CONNECTOR, pipeHolderType);
         BCCapabilityRegistration.registerBlockEntity(event, MjCapabilities.CAP_RECEIVER, pipeHolderType);

@@ -140,6 +140,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     private final Map<Direction, PluggableHolder> pluggables = new EnumMap<>(Direction.class);
     private Pipe pipe = Pipe.EMPTY;
     private boolean scheduleRenderUpdate = true;
+    private boolean externalShapeRefreshPending;
     /** Send one complete pipe creation payload after placement, before incremental behaviour/flow updates. */
     private boolean scheduleFullRenderSync;
     private long lastPeriodicSaveTick = Long.MIN_VALUE;
@@ -272,6 +273,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             }
             if (level != null && !level.isClientSide()) {
                 pipe.onApiPlaced();
+                externalShapeRefreshPending = true;
                 // BC8 PipePlacedEvent: notification only, never a post-placement veto.
                 // A pipe placement is also a block placement, but these are post-commit notifications.
                 var placementActor = BCPermissions.actor(getOwner(), ResourceLocation.tryParse("buildcraft:pipe_placement"));
@@ -349,6 +351,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         super.onLoad();
         if (pipe != Pipe.EMPTY) {
             pipe.onLoad();
+            if (level != null && !level.isClientSide()) externalShapeRefreshPending = true;
         }
         wireManager.validate();
     }
@@ -374,7 +377,30 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
     
     // ITickable
 
+    /** Re-announce sided storage after the holder is populated. Foreign pipes such as Classic Pipes
+     * discover connections in updateShape, not in neighborChanged. Run once before the next flow tick,
+     * when the server-side block entity and its capabilities are fully initialized.
+     */
+    private void refreshExternalNeighbourShapes() {
+        if (!externalShapeRefreshPending || level == null || level.isClientSide()
+            || isRemoved() || pipe == Pipe.EMPTY) return;
+        externalShapeRefreshPending = false;
+        BlockState state = getBlockState();
+        for (Direction side : CACHED_DIRECTIONS) {
+            BlockPos target = worldPosition.relative(side);
+            if (!level.hasChunkAt(target)) continue;
+            BlockEntity neighbour = level.getBlockEntity(target);
+            if (neighbour == null || neighbour.isRemoved() || neighbour instanceof TilePipeHolder) continue;
+            // Use the vanilla shape-update queue so the other block owns its connection state and sync.
+            level.neighborShapeChanged(side.getOpposite(), state, target, worldPosition, Block.UPDATE_ALL, 512);
+        }
+        // Fabric endpoints may only support insertion once their own side has been connected.
+        neighbourCapabilities = null;
+        pipe.markForUpdate();
+    }
+
     public void update() {
+        refreshExternalNeighbourShapes();
         Arrays.fill(redstoneValues, 0);
         // Tick objects
         if (pipe != Pipe.EMPTY) {
@@ -643,6 +669,7 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
         }
         if (!level.isClientSide()) {
             if (old != with) {
+                externalShapeRefreshPending = true;
                 wireManager.getWireSystems().rebuildWireSystemsAround(this);
                 markChunkDirty();
             }
@@ -799,6 +826,25 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             markChunkDirty();
         }
 	}
+
+    /** Allow external transport networks to insert through Fabric's native sided lookup. */
+    @Override
+    public net.fabricmc.fabric.api.transfer.v1.storage.Storage<
+        net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> buildcraftItemStorage(@Nullable Direction side) {
+        var handler = getCapability(CapUtil.CAP_ITEMS, side);
+        if (handler != null) return buildcraft.lib.platform.storage.FabricOwnedStorageAdapters.items(
+            handler, this::markChunkDirty);
+        var input = buildcraft.transport.pipe.flow.PipeItemInput.find(this, side);
+        return input == null ? null : new buildcraft.lib.platform.storage.FabricPipeItemStorage(input);
+    }
+
+    @Override
+    public net.fabricmc.fabric.api.transfer.v1.storage.Storage<
+        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant> buildcraftFluidStorage(@Nullable Direction side) {
+        var handler = getCapability(CapUtil.CAP_FLUIDS, side);
+        return handler == null ? null : buildcraft.lib.platform.storage.FabricOwnedStorageAdapters.fluids(
+            handler, this::markChunkDirty);
+    }
 
     // Caps
 

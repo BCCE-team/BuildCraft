@@ -51,6 +51,7 @@ public class BCLib {
     public static final boolean DEV = !FMLEnvironment.production || Boolean.getBoolean("buildcraft.dev");
 
     public BCLib() {
+        buildcraft.lib.internal.debug.DevRuntimeChecks.verifyClassicPipes(id -> ModList.get().isLoaded(id));
         rejectIncompatibleMods();
         MjApi2PlatformBridge.install();
         PlatformApi2Bootstrap.install();

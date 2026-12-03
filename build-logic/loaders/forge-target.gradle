@@ -275,6 +275,7 @@ minecraft {
         }
 
         client {
+            if (bc.devClassicPipesDependency) property 'buildcraft.dev.requireClassicPipes', 'true'
             // Gradle's org.gradle.jvmargs does not limit the Minecraft client process.
             jvmArg '-Xmx4G'
             if (ciWorldJoin) {
@@ -299,6 +300,7 @@ minecraft {
         }
 
         server {
+            if (bc.devClassicPipesDependency) property 'buildcraft.dev.requireClassicPipes', 'true'
             args '--nogui'
             if (ciWorldJoin) {
                 workingDirectory new File(ciWorldJoinRoot, 'server')
@@ -410,6 +412,10 @@ dependencies {
         if (runtimeEnabled('jade', true)) {
             runtimeOnly fg.deobf(jadeDependency)
         }
+    }
+
+    if (bc.devClassicPipesDependency) {
+        runtimeOnly(fg.deobf(bc.devClassicPipesDependency)) { transitive = false }
     }
 
     def ic2Dependency = optionalProperty('deps.ic2')
@@ -635,3 +641,8 @@ eclipse.classpath {
     downloadJavadoc = true
     downloadSources = true
 }
+
+// Verify the same runtime configuration that the loader uses.
+project.ext.classicPipesDevRequested = bc.devClassicPipesRequested
+project.ext.classicPipesDevDependency = bc.devClassicPipesDependency
+apply from: new File(repositoryRoot, 'build-logic/classic-pipes-dev-runtime.gradle')

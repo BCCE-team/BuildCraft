@@ -288,6 +288,7 @@ neoForge {
     runs {
         client {
             client()
+            if (bc.devClassicPipesDependency) systemProperty 'buildcraft.dev.requireClassicPipes', 'true'
             // Gradle's org.gradle.jvmargs does not limit the Minecraft client process.
             jvmArgument '-Xmx4G'
             gameDirectory = ciWorldJoin
@@ -302,6 +303,7 @@ neoForge {
 
         server {
             server()
+            if (bc.devClassicPipesDependency) systemProperty 'buildcraft.dev.requireClassicPipes', 'true'
             gameDirectory = ciWorldJoin ? new File(ciWorldJoinRoot, 'server') : runDirectory
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', 'buildcraftlib'
@@ -428,6 +430,14 @@ repositories {
         }
     }
 
+    // The pinned Classic Pipes 26.2 NeoForge release uses CurseMaven.
+    exclusiveContent {
+        forRepository {
+            maven { name = 'CurseMaven'; url = 'https://cursemaven.com' }
+        }
+        filter { includeModule 'curse.maven', 'classic-pipes-1351745' }
+    }
+
     maven {
         name = 'Sponge'
         url = 'https://repo.spongepowered.org/repository/maven-public/'
@@ -471,6 +481,10 @@ dependencies {
         if (runtimeEnabled('jade', true)) {
             localRuntime jadeDependency
         }
+    }
+
+    if (bc.devClassicPipesDependency) {
+        localRuntime(bc.devClassicPipesDependency) { transitive = false }
     }
 
     if (ic2CompatEnabled) {
@@ -700,3 +714,8 @@ eclipse.classpath {
     downloadJavadoc = true
     downloadSources = true
 }
+
+// Verify the same runtime configuration that the loader uses.
+project.ext.classicPipesDevRequested = bc.devClassicPipesRequested
+project.ext.classicPipesDevDependency = bc.devClassicPipesDependency
+apply from: new File(repositoryRoot, 'build-logic/classic-pipes-dev-runtime.gradle')

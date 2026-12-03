@@ -67,6 +67,18 @@ def booleanProperty = { String key, boolean fallback ->
     providers.gradleProperty(key).map { it.toBoolean() }.getOrElse(fallback)
 }
 
+// Only normal development runs (or the explicit all profile) use Classic Pipes.
+// Keep CI base/viewer/modpack runs and GameTests isolated, and skip unsupported targets.
+def classicPipesRuntimeProfile = providers.gradleProperty('ci_runtime_profile')
+        .map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default')
+def classicPipesWorldJoin = providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)
+def classicPipesGameTest = gradle.startParameter.taskNames.any { it.toLowerCase(java.util.Locale.ROOT).contains('gametest') }
+def devClassicPipesRequested = booleanProperty('dev_classic_pipes', true) &&
+        !classicPipesWorldJoin && !classicPipesGameTest &&
+        (classicPipesRuntimeProfile in ['default', 'all']) &&
+        !booleanProperty('use_production_jar_runtime', false)
+def devClassicPipesDependency = devClassicPipesRequested ? optionalProperty('deps.classic_pipes') : ''
+
 def recipeViewerMod = requiredProperty('recipe_viewer_mod').toLowerCase(java.util.Locale.ROOT)
 if (!(recipeViewerMod in ['jei', 'rei', 'emi'])) {
     throw new GradleException("Invalid recipe_viewer_mod '${recipeViewerMod}': expected jei, rei or emi")
@@ -269,6 +281,8 @@ project.ext.bcTarget = [
         generationConfigFile: generationConfigFile,
         targetConfiguration: targetConfiguration,
         recipeViewerMod: recipeViewerMod,
+        devClassicPipesRequested: devClassicPipesRequested,
+        devClassicPipesDependency: devClassicPipesDependency,
         configuredProperty: configuredProperty,
         requiredProperty: requiredProperty,
         optionalProperty: optionalProperty,
