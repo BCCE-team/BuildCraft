@@ -22,7 +22,7 @@ Thanks to everyone who has contributed to BuildCraft Community Edition and helpe
 
 - **Dom.** — Modpack developer whose ideas and feedback inspired the creation of the datapack-based recipe system and configurable game balance. Also reported several issues with robot AI.
 
-- **Doommius** — Reported a security issue and helped resolve an item duplication exploit. His assistance was valuable in making the project more secure.
+- **Mjervelund** — Reported a security issue and helped resolve an item duplication exploit. His assistance was valuable in making the project more secure. Also, many optimization ideas were taken from his fork.
 
 - **Jimmy** — Just some guy from the BuildCraft Discord server. Participated in discussions, suggested ideas, and occasionally talked me out of some pretty stupid decisions.
 
