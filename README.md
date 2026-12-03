@@ -34,38 +34,42 @@ Support for 1.21.11 and 26.2 NeoForge may be dropped in a future release.
 
 The table is generated from `build-config/targets.properties`. After changing the registry, run
 `python scripts/target_matrix.py write-readme` and commit the refreshed table.
+<!-- BCCE TARGETS END -->
+## Roadmap
 
-## Roadmap 
-
-Roadmap and plans you can see on our [website](https://roadmap.bcce-team.tech/)
+See the project [roadmap website](https://roadmap.bcce-team.tech/) for plans and future development priorities.
 
 ## For Modpack Creators
+
+Read the [Modpack Creator Guide](FOR_MODPACK_CREATORS.md) for instructions on configuration, machine and robot balance, energy compatibility, recipe datapacks, troubleshooting, logging, recovery and bug reporting.
 
 If you're a modpack creator using BCCE, please don't hesitate to reach out to me, no matter how small your modpack is. I'm always happy to hear from modpack authors and receive feedback about how BuildCraft fits into their projects.
 
 Whether you're experiencing compatibility issues, need integrations with other mods, or would benefit from additional configuration options, I'm more than willing to discuss your needs and work on improvements to make BCCE a better fit for your modpack.
 
-You can contact me through [GitHub Issues](https://github.com/BCCE-team/BuildCraft/issues), Discord DMs (`@shipovskijkorp`), or the [My Discord server](https://discord.gg/PTy9m4wxj3).
+You can contact me through [GitHub Issues](https://github.com/BCCE-team/BuildCraft/issues), Discord DMs (`@shipovskijkorp`), or the [Discord server](https://discord.gg/PTy9m4wxj3).
 
 ## Localizations
 
-Starting with **BCCE 8.0.24**, translations are included directly in the main mod. The separate BCCE Localizations addon is no longer required and supported.
+Starting with **BCCE 8.0.24**, translations are included directly in the main mod. The separate BCCE Localizations addon is no longer required or supported.
 
-If you want to improve existing translations or add a new language, you can contribute to the [BCCE Localizations repository](https://github.com/BCCE-team/Localizations).
+English originals are maintained in this repository; external translations are maintained in the [BCCE Localizations repository](https://github.com/BCCE-team/Localizations) and embedded during builds. If you want to improve existing translations or add a new language, please contribute there.
 
 ## API v2
 
 BCCE provides a modern **API v2** designed to offer a stable, loader-neutral interface for addons and integrations.
 
-The current API version is **2.2.0**, exposed through the `buildcraft.api.v2` namespace.
+The current API version is **2.2.0**, exposed through the `buildcraft.api.v2` namespace. The implementation is discovered through Java's `ServiceLoader`.
 
 Loader-specific implementation details remain outside the public API, while common concepts such as energy, fluids, pipes, robotics, machines, schematics, statements, automation, registration and debugging are exposed through shared contracts.
 
-API v2.1 expanded addon capabilities, including custom pipe behaviours and flows, robot programs, machine integrations and interactions with BuildCraft's internal systems through supported public interfaces. API v2.2 adds typed and versioned addon configuration, runtime capability negotiation based on installed services and registries, independent fuel heat output, and new machine recipe definitions. Same-target binary compatibility with the published API 2.1 release is checked as part of the production build.
+API v2.1 expanded addon capabilities, including custom pipe behaviours and flows, robot programs, machine integrations and interactions with BuildCraft's internal systems through supported public interfaces. API v2.2 adds typed and versioned addon configuration, runtime capability negotiation based on installed services and registries, independent fuel heat output, and new machine recipe definitions.
 
-Forge Energy (FE) compatibility is integrated through loader-specific adapters, including TeamReborn Energy on Fabric, without making the public API depend on loader classes.
+The production build requires public API binary-compatibility checks against the published API 2.1 baseline (BCCE 8.0.30), plus independent addon compilation and a precompiled binary-consumer check. Existing targets have a same-target baseline. New Fabric targets without an 8.0.30 release use an explicitly pinned reference from an existing target. These checks do not establish that an addon JAR compiled for one Minecraft version or loader can run unchanged on another.
 
-Addons should use the public `buildcraft.api.v2` contracts rather than relying on internal implementation packages such as `buildcraft.lib`, `buildcraft.transport` or `buildcraft.factory`, which are not covered by the public API compatibility guarantees.
+BCCE uses MJ internally. Forge Energy compatibility is integrated through loader-specific adapters, including the bundled TeamReborn Energy API on Fabric. The default `MJ_ONLY` power mode preserves ordinary MJ-only machinery while allowing dedicated FE conversion blocks and FE pipes. `MJ_AUTOCONVERT_FE` and `DISPLAY_FE` enable automatic conversion. The public API does not depend on native loader energy classes.
+
+Addons should use the public `buildcraft.api.v2` contracts rather than relying on internal implementation packages such as `buildcraft.lib`, `buildcraft.transport` or `buildcraft.factory`, which are not covered by the public API compatibility guarantees. Optional features should be negotiated through the runtime rather than assumed to be available on every installation.
 
 The long-term goal is to make addons easier to develop and maintain across BCCE's supported Minecraft versions and future loader ports.
 
@@ -73,19 +77,25 @@ Documentation: [BCCE API Documentation](https://bcce-team.github.io/BuildCraft/)
 
 ## Configuration and datapacks
 
-All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative. Built-in machine and robot balance is stored separately in `config/buildcraft/bcce-machine-balance.ini` and `config/buildcraft/bcce-robotics-balance.ini`, and remains editable through the Balance tab, with no opt-in switches. See [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
+All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative.
+
+The 8.0.32+ configuration separates built-in machine and robot balance into `config/buildcraft/bcce-machine-balance.ini` and `config/buildcraft/bcce-robotics-balance.ini`. Both remain editable through the Balance tab and are always active, without opt-in switches. Singleplayer uses an installation-wide gameplay profile, while existing dedicated-server worlds keep their own authoritative world settings; the two balance INIs are installation-wide on both sides. Older releases may have different configuration layouts or migration rules.
+
+Datapacks can define or override supported machine recipes and apply absolute, machine-specific recipe blacklists. The blacklist is enforced by the server, not just by recipe viewers.
+
+See the [Modpack Creator Guide](FOR_MODPACK_CREATORS.md), [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
 
 ## Multi-version build and source architecture
 
 BCCE has three active Stonecutter/Gradle build generations:
 
-- **old** — Minecraft 1.19.2 and 1.20.1;
-- **1.21.X** — Minecraft 1.21.1 and 1.21.11;
+- **old** — Minecraft 1.19.2 Forge, and 1.20.1 Forge and Fabric;
+- **1.21.X** — Minecraft 1.21.1 and 1.21.11 (NeoForge and Fabric);
 - **26.X** — Minecraft 26.1.2, 26.2 and 26.3 (NeoForge and Fabric).
 
 Each generation has its own Gradle Wrapper and Stonecutter controller under `builds/<generation>`.
 
-Every target is assembled from five primary source layers, with each later layer able to override an earlier one:
+Every target is assembled from five primary source ownership layers, with each later layer able to override an earlier one:
 
 ```text
 source-shared
@@ -95,7 +105,7 @@ source-shared
 + version-src/<target>
 ```
 
-Small Minecraft-version differences may use localized Stonecutter conditions inside family/family-platform files. Larger version-specific adaptations may use explicit `source-downports`, while some source families can inherit implementations from earlier generations.
+Small Minecraft-version differences may use localized Stonecutter conditions inside family/family-platform files. Larger version-specific adaptations may use explicit `source-downports`, inserted after the corresponding family or family-platform layer, while some source families can inherit implementations from earlier generations.
 
 Loader-wide code belongs in `source-platforms`; loader code tied to one source family belongs in `source-family-platforms`. `version-src` is reserved for irreducible target-specific files and resources. Per-target metadata is centralized in `build-config/targets.properties`.
 
@@ -109,7 +119,7 @@ See [`SOURCE_FAMILIES.md`](SOURCE_FAMILIES.md) for layout rules, parity policy a
 
 ## Issue reports
 
-Please use the repository [issue forms](https://github.com/BCCE-team/BuildCraft/issues/new/choose) when reporting problems or suggesting changes.
+Please use the repository [issue forms](https://github.com/BCCE-team/BuildCraft/issues/new/choose) when reporting problems or suggesting changes. Search existing issues first.
 
 For bug reports, include:
 
@@ -157,3 +167,5 @@ Thanks for helping with development:
 - Jimmy
 - Louazgre
 - RainBat
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for additional credits and individual contributions.
