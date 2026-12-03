@@ -522,6 +522,11 @@ public final class FabricParityGameTests {
     }
 
     @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 20)
+    public void originalMiningHardnessAndPickaxeTags(GameTestHelper helper) {
+        BlockMiningGameTestSupport.verify(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty3x3x3", timeoutTicks = 20)
     public void jsonInlineCopiesAreIndependent(GameTestHelper helper) throws Exception {
         buildcraft.gametest.CoreIntegrityGameTests.jsonInlineCopiesAreIndependent(helper);
     }

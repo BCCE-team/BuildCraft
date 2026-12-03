@@ -1,11 +1,8 @@
 package buildcraft.lib;
 
 import buildcraft.lib.internal.debug.BCLog;
-import buildcraft.core.BCCoreBlocks;
 import buildcraft.energy.BCEnergy;
 import buildcraft.energy.BCEnergyFluids;
-import buildcraft.factory.BCFactoryBlocks;
-import buildcraft.transport.BCTransportBlocks;
 import java.util.concurrent.CompletableFuture;
 
 import net.minecraft.core.HolderLookup;
@@ -24,16 +21,7 @@ public class BCTagsProvider {
 		}
 
 		protected void addTags(HolderLookup.Provider lookupProvider) {
-			tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BCCoreBlocks.ENGINE_BC8.get())
-			.add(BCFactoryBlocks.AUTO_BENCH_BLOCK.get())
-			.add(BCFactoryBlocks.DISTILLER_BLOCK.get())
-			.add(BCFactoryBlocks.FLOOD_GATE_BLOCK.get())
-			.add(BCFactoryBlocks.CHUTE_BLOCK.get())
-			.add(BCFactoryBlocks.HEATEXCHANGE_BLOCK.get())
-			.add(BCFactoryBlocks.MINING_WELL_BLOCK.get())
-			.add(BCFactoryBlocks.PUMP_BLOCK.get())
-			.add(BCTransportBlocks.filterBuffer.get())
-			.add(BCTransportBlocks.pipeHolder.get());
+			tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BCMiningTags.pickaxeBlocks());
 		}
 		
 		

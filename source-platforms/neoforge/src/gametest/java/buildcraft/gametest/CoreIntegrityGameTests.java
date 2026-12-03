@@ -28,6 +28,11 @@ public final class CoreIntegrityGameTests {
     }
 
     @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
+    public static void originalMiningHardnessAndPickaxeTags(GameTestHelper helper) {
+        BlockMiningGameTestSupport.verify(helper);
+    }
+
+    @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
     public static void unavailableBlueprintElementsRoundTripLosslessly(GameTestHelper helper) throws Exception {
         CompoundTag raw = new CompoundTag();
         raw.putString("name", "missing_addon:custom_machine");

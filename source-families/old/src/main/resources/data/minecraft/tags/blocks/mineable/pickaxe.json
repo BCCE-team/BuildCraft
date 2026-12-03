@@ -27,6 +27,9 @@
     "buildcraftcore:marker_path",
     "buildcraftcore:marker_volume",
     "buildcraftrobotics:zone_planner",
-    "buildcraftrobotics:requester"
+    "buildcraftrobotics:requester",
+    "buildcraftrobotics:robot_processor",
+    "buildcraftenergy:mj_dynamo",
+    "buildcraftbuilders:marker_construction"
   ]
 }

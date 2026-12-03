@@ -36,8 +36,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.material.MapColor;
@@ -113,7 +111,7 @@ public class BlockWaterGel extends BlockBCBase_Neptune {
 
     public BlockWaterGel() {
         super(RegistryCompat.blockProperties(BlockBehaviour.Properties.of()).mapColor(MapColor.CLAY)
-        		.sound(SoundType.SLIME_BLOCK).destroyTime(0.2f).explosionResistance(10f));
+                .sound(SoundType.SLIME_BLOCK).destroyTime(GelStage.SPREAD_0.hardness).explosionResistance(10f));
         this.registerDefaultState(this.defaultBlockState().setValue(PROP_STAGE, GelStage.SPREAD_0));
     }
 
@@ -249,10 +247,7 @@ public class BlockWaterGel extends BlockBCBase_Neptune {
 			@Nullable Entity entity) {
         return state.getValue(PROP_STAGE).soundType;
 	}
-    
-	public float getExplosionResistance(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
-        return state.getValue(PROP_STAGE).hardness;
-	}
+
 	
 	public List<ItemStack> getDrops(BlockState state, LootParams.Builder builder) {
         if (state.getValue(PROP_STAGE) != GelStage.GEL) {

@@ -29,7 +29,7 @@ public class BCCoreBlocks {
 
 
     public static final BCRegistryEntry<Block> ENGINE_BC8 = RegistryCompat.registerBlock(BLOCKS, "engine", () -> new BlockEngine_BC8(RegistryCompat.blockProperties(BlockBehaviour.Properties.of()).mapColor(MapColor.METAL)
-            .strength(25.0f).explosionResistance(10.0f).dynamicShape().noOcclusion().requiresCorrectToolForDrops())
+            .strength(5.0f).explosionResistance(10.0f).dynamicShape().noOcclusion().requiresCorrectToolForDrops())
             .registerEngine(EnumEngineType.WOOD, TileEngineRedstone_BC8::new)
             .registerEngine(EnumEngineType.CREATIVE, TileEngineCreative::new));
 
