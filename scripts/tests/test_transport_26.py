@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,12 +11,66 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
 sys.path.insert(0,str(ROOT/'scripts/tests'))
-from source_config import load_properties,target_layout
-from source_layout import effective_source_files,_materialize_text_file
+from source_config import load_properties,target_layout,target_ids
+from source_layout import effective_source_files,_materialize_text_file,resolve_effective_source,materialize_source_file
+from java_fixture_support import extract_java_member,run_java_probe
 from minecraft_compat_fixture import parse_sources
 from transport_26_fixture import execute
 
 PREFIX='src/main/java/buildcraft/transport'
+
+class PipePowerGameTestExpectationContracts(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
+    def test_every_target_power_oracle_respects_both_loss_modes(self):
+        relative = 'src/gametest/java/buildcraft/transport/pipe/flow/PipeFluidPowerGameTests.java'
+        properties = load_properties()
+        methods = {}
+        with tempfile.TemporaryDirectory(prefix='bcce-power-oracle-') as tmp:
+            for target in target_ids(properties):
+                layout = target_layout(target, properties)
+                source = resolve_effective_source(layout, properties, relative)
+                self.assertIsNotNone(source, target)
+                output = Path(tmp) / (target + '.java')
+                materialize_source_file(layout, properties, relative, source, output)
+                member = extract_java_member(output.read_text(encoding='utf-8'),
+                    'private static long applyPowerResistance(')
+                methods.setdefault(member, []).append(target)
+        # Test each distinct materialized Java method, not a Python copy of it.
+        for member, targets in methods.items():
+            with self.subTest(targets=targets):
+                probe = r'''import java.math.BigInteger;
+public class Probe {
+    static class BCTransportConfig {static boolean energyLossEnabled;}
+    static class MjAmount {static final long MICRO_MJ_PER_MJ = 1000000;}
+    static class PipeApi {static class PowerTransferInfo {
+        final long resistancePerTick;
+        PowerTransferInfo(long resistance) {resistancePerTick = resistance;}
+    }}
+    METHOD
+    static void check(long actual, long expected) {
+        if (actual != expected) throw new AssertionError(actual + " != " + expected);
+    }
+    public static void main(String[] args) {
+        var wood = new PipeApi.PowerTransferInfo(5000);
+        var stone = new PipeApi.PowerTransferInfo(10000);
+        for (boolean loss : new boolean[]{false, true}) {
+            BCTransportConfig.energyLossEnabled = loss;
+            check(applyPowerResistance(0, wood), 0);
+            check(applyPowerResistance(4000000, wood), loss ? 3980000 : 4000000);
+            check(applyPowerResistance(12000000, wood), loss ? 11940000 : 12000000);
+            long first = 16000000 / 3, second = (16000000 - first) / 2;
+            long third = 16000000 - first - second;
+            check(applyPowerResistance(first, wood) + applyPowerResistance(second, wood)
+                + applyPowerResistance(third, wood), loss ? 15919999 : 16000000);
+            check(applyPowerResistance(applyPowerResistance(8000000, wood), stone),
+                loss ? 7880400 : 8000000);
+            check(applyPowerResistance(5, new PipeApi.PowerTransferInfo(1000000)), loss ? 0 : 5);
+        }
+        System.out.println("power oracle PASS");
+    }
+} '''.replace('METHOD', member)
+                self.assertIn('power oracle PASS', run_java_probe({'Probe.java': probe}, 'Probe'))
+
 
 class Transport26EffectiveContracts(unittest.TestCase):
     @classmethod

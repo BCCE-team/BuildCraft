@@ -3,6 +3,7 @@
 from __future__ import annotations
 from pathlib import Path
 import json
+import shutil
 import re
 import sys
 import tempfile
@@ -13,6 +14,10 @@ from source_layout import load_properties, materialize_target
 from transforms.java_symbols import downport_symbols, downport_fabric_test_identifiers
 from minecraft_compat_fixture import run, parse_sources
 from minecraft_compat_probes import probe
+from java_fixture_support import extract_java_member, run_java_probe
+from source_lookup import read_materialized_java
+# Include the actual bounded neighbour-refresh probes in the mandatory CI suite.
+from test_classic_pipes_placement_order import ClassicPipesPlacementOrder
 
 
 class FloodGatePipelineFixtureIsolation(unittest.TestCase):
@@ -392,6 +397,56 @@ class MinecraftBoundaries(unittest.TestCase):
         self.assertIn('class GuiElementFluidTank extends GuiElementSimple', client)
         self.assertIn('widget.sendClick();', client)
         self.assertIn('widget.getTank()', client)
+
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
+    def test_legacy_fabric_tank_does_not_initialize_client_help_on_server(self):
+        tank = read_materialized_java('1.20.1-fabric', 'src/main/java/buildcraft/lib/fluid/Tank.java')
+        self.assertIn('import net.fabricmc.api.EnvType;', tank)
+        self.assertIn('import net.fabricmc.loader.api.FabricLoader;', tank)
+        constructor = extract_java_member(tank,
+            'public Tank(@Nonnull String name, int capacity, BlockEntity tile, @Nullable Predicate<FluidStack> filter)')
+        # Compile and execute the real constructor against a client help class
+        # that fails at initialization on the physical server. Keep client keys.
+        source = r'''import java.util.function.Predicate;
+public class Probe {
+    @interface Nonnull {} @interface Nullable {}
+    enum EnvType {CLIENT, SERVER}
+    static class FabricLoader {
+        static final FabricLoader INSTANCE=new FabricLoader();
+        EnvType type=EnvType.SERVER;
+        static FabricLoader getInstance(){return INSTANCE;}
+        EnvType getEnvironmentType(){return type;}
+    }
+    static class FluidStack {} static class BlockEntity {}
+    static class ElementHelpInfo {
+        static {
+            if(FabricLoader.INSTANCE.type != EnvType.CLIENT)
+                throw new AssertionError("client GUI class initialized on server");
+        }
+        final String title,key; final int colour;
+        ElementHelpInfo(String title,int colour,String key){this.title=title;this.colour=colour;this.key=key;}
+    }
+    static class Tank {
+        static final String DEFAULT_HELP_KEY="buildcraft.help.tank.generic";
+        int capacity; Predicate<FluidStack> validator; String name; BlockEntity tile;
+        ElementHelpInfo helpInfo;
+        CONSTRUCTOR
+    }
+    public static void main(String[] args) {
+        BlockEntity tile=new BlockEntity();
+        Tank server=new Tank("water",16000,tile,null);
+        if(server.helpInfo!=null || server.capacity!=16000 || server.tile!=tile || !server.validator.test(new FluidStack()))
+            throw new AssertionError("server tank state");
+        FabricLoader.INSTANCE.type=EnvType.CLIENT;
+        Tank client=new Tank("water",16000,tile,stack->false);
+        if(client.helpInfo==null || !client.helpInfo.title.equals("buildcraft.help.tank.title.water")
+            || !client.helpInfo.key.equals("buildcraft.help.tank.generic")
+            || client.helpInfo.colour!=(0xFF_00_00_00 | "water".hashCode()) || client.validator.test(new FluidStack()))
+            throw new AssertionError("client tank help/filter state");
+        System.out.println("legacy Fabric tank PASS");
+    }
+} '''.replace('CONSTRUCTOR', constructor)
+        self.assertIn('legacy Fabric tank PASS', run_java_probe({'Probe.java': source}, 'Probe'))
 
     def test_new_facades_are_loader_neutral(self):
         root = ROOT / 'source-families/1.21.X/src/main/java/buildcraft/lib/compat/minecraft'

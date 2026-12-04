@@ -1,6 +1,7 @@
 """Real-game trace collector: input isolation, strict schema and all-target comparison."""
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,14 @@ class SystemTraceParityTests(unittest.TestCase):
         (folder / f"{target}.trace.json").write_text(json.dumps({"schema": 1, "target": target,
             "scenarios": scenarios or self.samples}), encoding="utf-8")
 
+    def test_startup_version_banner_uses_explicit_event_on_every_target(self):
+        from source_lookup import read_materialized_java
+        for target in self.targets:
+            with self.subTest(target=target):
+                source = read_materialized_java(target, "src/main/java/buildcraft/lib/BCLib.java")
+                self.assertEqual(len(re.findall(r'BCLog\.explicitEvent\("Starting BuildCraft', source)), 1)
+                self.assertNotIn('BCLog.logger.info("Starting BuildCraft', source)
+
     def test_real_emitter_survives_every_logging_profile(self):
         if not (shutil.which("javac") and shutil.which("java")):
             self.skipTest("Java toolchain is not available")
@@ -56,6 +65,7 @@ import org.apache.logging.log4j.LogManager;
 public class TraceProbe {
     public static void main(String[] args) {
         BCLog.logger.info("ordinary-info");
+        BCLog.explicitEvent("Starting BuildCraft 8.0.32");
         SystemTrace.emit("fixture", "z", "9", "a", "1");
         for (String event : LogManager.EVENTS) System.out.println(event);
     }
@@ -75,6 +85,7 @@ public class TraceProbe {
                     lines = run.stdout.splitlines()
                     emitted = [line for line in lines if trace.TRACE_PREFIX in line]
                     self.assertEqual(emitted, ["INFO:BCCE_SYSTEM_TRACE|fixture|a=1|z=9|[]"])
+                    self.assertIn("INFO:Starting BuildCraft 8.0.32|[]", lines)
                     self.assertEqual(any("ordinary-info" in line for line in lines),
                                      profile in ("hard-debugging", "verbose"))
 

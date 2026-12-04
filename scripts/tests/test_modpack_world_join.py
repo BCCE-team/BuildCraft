@@ -28,6 +28,14 @@ class ModpackWorldJoinTest(unittest.TestCase):
         self.assertTrue(all(old.values()))
         self.assertTrue(all(new.values()))
 
+    def test_fabric_run_config_uses_loom_18_compatible_program_args(self):
+        source = (ROOT / "build-logic/loaders/fabric-target.gradle").read_text(encoding="utf-8")
+        client = source.split("loom {", 1)[1].split("        server {", 1)[0]
+        # Loom 1.8 has programArgs(...) but no programArguments property.
+        self.assertIn("programArgs('--quickPlayMultiplayer', ciWorldJoinAddress)", client)
+        self.assertIn("programArgs('--username', ciWorldJoinUsername)", client)
+        self.assertNotIn("programArguments", client)
+
     def test_unsupported_modpack_target_fails_closed(self):
         with self.assertRaises(ValueError):
             probe.resolve_locked_mods("26.4-neoforge")

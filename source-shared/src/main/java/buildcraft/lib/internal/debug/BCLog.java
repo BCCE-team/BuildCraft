@@ -40,7 +40,7 @@ public final class BCLog {
         }
     }
 
-    /** Supports the existing explicit verboseRobotLogging setting in every profile. */
+    /** Explicitly requested events and required startup/test markers in every profile. */
     public static void explicitEvent(String message, Object... arguments) {
         logger.info(EXPLICIT_MARKER, message, arguments);
     }

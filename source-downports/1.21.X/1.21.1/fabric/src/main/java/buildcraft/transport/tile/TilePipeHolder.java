@@ -390,7 +390,15 @@ public class TilePipeHolder extends TileBC_Neptune implements IPipeHolder, IDebu
             BlockPos target = worldPosition.relative(side);
             if (!level.hasChunkAt(target)) continue;
             BlockEntity neighbour = level.getBlockEntity(target);
-            if (neighbour == null || neighbour.isRemoved() || neighbour instanceof TilePipeHolder) continue;
+            if (neighbour == null || neighbour.isRemoved()) continue;
+            if (neighbour instanceof TilePipeHolder holder) {
+                // Recheck both ends after placement/load. A neighbour can have
+                // scanned before this holder had its real pipe or capabilities.
+                // Mark only; the normal connection rules still decide compatibility.
+                Pipe neighbourPipe = holder.getPipe();
+                if (neighbourPipe != Pipe.EMPTY) neighbourPipe.markForUpdate();
+                continue;
+            }
             // Use the vanilla shape-update queue so the other block owns its connection state and sync.
             level.neighborShapeChanged(side.getOpposite(), state, target, worldPosition, Block.UPDATE_ALL, 512);
         }

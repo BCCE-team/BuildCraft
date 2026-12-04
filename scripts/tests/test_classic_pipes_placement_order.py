@@ -36,6 +36,10 @@ class ClassicPipesPlacementOrder(unittest.TestCase):
                 self.assertLess(refresh.index('level.hasChunkAt(target)'),
                                 refresh.index('level.getBlockEntity(target)'))
                 self.assertIn('neighbour instanceof TilePipeHolder', refresh)
+                self.assertIn('Pipe neighbourPipe = holder.getPipe();', refresh)
+                self.assertIn('if (neighbourPipe != Pipe.EMPTY) neighbourPipe.markForUpdate();', refresh)
+                self.assertLess(refresh.index('neighbourPipe.markForUpdate();'),
+                                refresh.index('level.neighborShapeChanged('))
                 self.assertIn('neighbourCapabilities = null;', refresh)
                 self.assertIn('pipe.markForUpdate();', refresh)
                 legacy = target.split('-')[0] in ('1.19.2', '1.20.1', '1.21.1')
@@ -47,11 +51,11 @@ class ClassicPipesPlacementOrder(unittest.TestCase):
     def test_actual_refresh_method_with_foreign_pipe_double(self):
         # Compile the actual maintained method against recording doubles for both
         # Minecraft signatures. This does not replace a real two-mod game test.
-        for target in ('1.20.1-fabric', '26.2-neoforge'):
+        for target in ('1.20.1-fabric', '1.21.1-neoforge', '26.2-neoforge'):
             with self.subTest(target=target):
                 refresh = extract_java_member(read_materialized_java(target, HOLDER), METHOD)
                 signature = ('Direction side, BlockState state, BlockPos target, BlockPos source, int flags, int limit'
-                             if target == '1.20.1-fabric' else
+                             if target in ('1.20.1-fabric', '1.21.1-neoforge') else
                              'Direction side, BlockPos target, BlockPos source, BlockState state, int flags, int limit')
                 source = '''import java.util.*;
 public class Probe {
@@ -88,6 +92,7 @@ public class Probe {
         final BlockPos worldPosition=new BlockPos(0); final BlockState state=new BlockState();
         Pipe pipe=Pipe.EMPTY; Level level;
         BlockState getBlockState(){return state;}
+        Pipe getPipe(){return pipe;}
         REFRESH
     }
     static void check(boolean yes,String reason){if(!yes)throw new AssertionError(reason);}
@@ -96,7 +101,11 @@ public class Probe {
         holder.level=level; level.holder=holder;
         ClassicPipe cp=new ClassicPipe(), removed=new ClassicPipe(), unloaded=new ClassicPipe();
         removed.removed=true; level.entities.put(new BlockPos(1),cp);
-        level.entities.put(new BlockPos(-1),new TilePipeHolder());
+        TilePipeHolder internal=new TilePipeHolder(), empty=new TilePipeHolder(), removedInternal=new TilePipeHolder();
+        internal.pipe=new Pipe(); removedInternal.pipe=new Pipe(); removedInternal.removed=true;
+        level.entities.put(new BlockPos(-1),internal);
+        level.entities.put(new BlockPos(100),empty);
+        level.entities.put(new BlockPos(-100),removedInternal);
         level.entities.put(new BlockPos(10),removed);
         level.entities.put(new BlockPos(-10),unloaded); level.unloaded.add(new BlockPos(-10));
         // CP first: the vanilla placement shape update sees an uninitialized holder.
@@ -106,7 +115,10 @@ public class Probe {
         holder.pipe=new Pipe(); holder.refreshExternalNeighbourShapes();
         check(cp.connected && level.shapeUpdates==1,"CP first recovered");
         check(holder.pipe.updates==1 && holder.neighbourCapabilities==null,"rescan and clear cache");
+        check(internal.pipe.updates==1,"native neighbour rechecks after late pipe initialization");
+        check(Pipe.EMPTY.updates==0 && removedInternal.pipe.updates==0,"empty and removed holders skipped");
         holder.refreshExternalNeighbourShapes(); check(level.shapeUpdates==1,"no per-tick dispatch");
+        check(internal.pipe.updates==1,"no per-tick native invalidation");
         // BCCE first: an ordinary placement already succeeds.
         ClassicPipe second=new ClassicPipe(); level.vanillaShapeUpdate(second);
         check(second.connected,"BCCE first preserved");

@@ -16,6 +16,9 @@ import javax.annotation.Nullable;
 
 import org.jetbrains.annotations.NotNull;
 
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
+
 import buildcraft.core.item.ItemFragileFluidContainer;
 import buildcraft.lib.internal.core.IFluidFilter;
 import buildcraft.lib.internal.core.IFluidHandlerAdv;
@@ -96,8 +99,11 @@ public class Tank implements IFluidHandlerAdv, IFluidHandler, IFluidTank {
         this.validator = filter == null ? ((f) -> true) : filter;
         this.name = name;
         this.tile = tile;
-        helpInfo = new ElementHelpInfo("buildcraft.help.tank.title." + name, 0xFF_00_00_00 | name.hashCode(),
+        // ElementHelpInfo links client-only GUI classes on legacy Fabric.
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
+            helpInfo = new ElementHelpInfo("buildcraft.help.tank.title." + name, 0xFF_00_00_00 | name.hashCode(),
                 DEFAULT_HELP_KEY);
+        }
     }
 
     @Nonnull

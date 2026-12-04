@@ -60,7 +60,7 @@ public final class BCLib {
         MjApi2PlatformBridge.install();
         PlatformApi2Bootstrap.install();
 
-        BCLog.logger.info("Starting BuildCraft {} on Fabric {}",
+        BCLog.explicitEvent("Starting BuildCraft {} on Fabric {}",
             VERSION, MC_VERSION);
         if (!GIT_COMMIT_HASH.isBlank() && !"unknown".equals(GIT_COMMIT_HASH)) {
             BCLog.logger.info("Detailed Build Information: {} / {} / {}",

@@ -19,7 +19,7 @@ Do not enable the most detailed profiles permanently on busy servers: the additi
 
 | Profile | Intended use | Included BuildCraft messages |
 | --- | --- | --- |
-| **Default** (`DEFAULT`) | Normal play, production servers, ordinary bug reports | `WARN`, `ERROR`, and `FATAL`: failures and important warnings. Routine information and expected recovery events are omitted. |
+| **Default** (`DEFAULT`) | Normal play, production servers, ordinary bug reports | `WARN`, `ERROR`, and `FATAL`: failures and important warnings. The startup version banner and explicitly enabled events are retained; routine information and expected recovery events are omitted. |
 | **Debug** (`DEBUG`) | Reproducing intermittent failures, compatibility problems, synchronization issues | Default messages, `DEBUG` messages, and diagnostic notices about fallbacks, recoveries, and expected transient conditions. |
 | **Hard debugging** (`HARD_DEBUGGING`) | Investigating machines, automation, tasks, and robot behavior | Debug messages plus meaningful lifecycle and state-transition events emitted by instrumented systems. |
 | **Verbose** (`VERBOSE`) | Short, focused investigations requiring maximum general detail | All of the above plus `TRACE` and unsampled general diagnostics. Robot per-tick tracing remains separately controlled. |
