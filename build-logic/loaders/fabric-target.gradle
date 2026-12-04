@@ -178,7 +178,9 @@ if (legacyFabric) {
                 source sourceSets.gametest
                 runDir = loomRunDirectory(new File(repositoryRoot, "run-gametest/${targetName}"))
                 vmArg '-Dfabric-api.gametest'
-                vmArg '-Dfabric-api.gametest.report-file=gametest-results.xml'
+                // Fabric API 1.20.1 calls Files.createDirectories(reportPath.getParent()).
+                // A bare filename has no parent and crashes the server after the tests finish.
+                vmArg('-Dfabric-api.gametest.report-file=' + new File(repositoryRoot, "run-gametest/${targetName}/gametest-results.xml").absolutePath)
             }
         }
     }

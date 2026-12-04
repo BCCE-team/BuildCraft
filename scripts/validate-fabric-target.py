@@ -389,6 +389,12 @@ def validate_old_fabric(target: str) -> None:
     require("if (name == 'runGameTest')" in loader_script[:alias.start()]
             and "'eula.txt'" in loader_script[:alias.start()],
             "Legacy Fabric GameTest EULA must be prepared before the alias")
+    # Fabric 1.20.1's XML reporter creates reportPath.getParent(). A bare
+    # filename has no parent and causes an NPE even after successful tests.
+    require("vmArg('-Dfabric-api.gametest.report-file=' + new File(repositoryRoot, \"run-gametest/${targetName}/gametest-results.xml\").absolutePath)" in loader_script,
+            "Legacy Fabric GameTest XML report must have an absolute path inside its run directory")
+    require("fabric-api.gametest.report-file=gametest-results.xml" not in loader_script,
+            "Legacy Fabric GameTest report must not use a parentless filename")
     lock = json.loads((ROOT / "build-config/modpack-world-join-lock.json").read_text(encoding="utf-8"))
     require(lock["targets"][target]["generation"] == "old", "Invalid old Fabric world-join generation")
     # Compare against Forge on the same Minecraft version, not the modern

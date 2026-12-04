@@ -29,6 +29,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import buildcraft.api.v2.BuildCraftApi;
 import buildcraft.api.v2.BuildCraftServices;
 import buildcraft.api.v2.fluid.FluidVolume;
+import buildcraft.api.v2.fluid.FluidVariant;
+import buildcraft.api.v2.fluid.FluidComponentPayload;
+import buildcraft.lib.nbt.NbtSquisher;
+import buildcraft.lib.internal.data.NbtSquishConstants;
+import net.minecraft.resources.ResourceLocation;
 import buildcraft.energy.BCEnergyFluids;
 import buildcraft.lib.misc.FluidUtilBC;
 import buildcraft.lib.misc.CapUtil;
@@ -209,17 +214,50 @@ public final class FluidCompatibilityGameTests {
 
     public static void fluidVariantRoundTripPreservesForgeNbt(GameTestHelper helper) {
         FluidStack original = taggedWater(375, "alpha");
+        CompoundTag originalTag = original.getTag();
+        CompoundTag nested = new CompoundTag();
+        nested.putInt("charge", 12345);
+        nested.putString("owner", "bcce");
+        originalTag.put("nested", nested);
+        original.setTag(originalTag);
         FluidVolume volume = FuelApiBridge.volumeOf(original);
         FluidStack restored = FuelApiBridge.stackOf(volume);
+        FluidVariant variant = volume.requireVariant();
 
-        require(helper, !volume.requireVariant().components().isEmpty(),
+        require(helper, !variant.components().isEmpty(),
             "Fabric FluidStack NBT was flattened while converting to FluidVariant");
         require(helper, restored.getFluid() == original.getFluid(), "round-trip changed the fluid registry entry");
         require(helper, restored.getAmount() == original.getAmount(), "round-trip changed the fluid amount");
-        require(helper, original.getTag() != null && original.getTag().equals(restored.getTag()),
+        require(helper, originalTag.equals(restored.getTag()),
             "round-trip lost or changed Fabric FluidStack NBT");
         require(helper, FluidCompatRegistry.areEquivalent(original, restored),
             "round-trip stack is no longer equivalent to the original variant");
+
+        ResourceLocation rawFormat = new ResourceLocation("buildcraftlib", "forge_fluid_nbt");
+        FluidVariant forgeVariant = FluidVariant.of(variant.fluidId(), FluidComponentPayload.of(rawFormat,
+            NbtSquisher.squish(originalTag, NbtSquishConstants.VANILLA)));
+        require(helper, forgeVariant.equals(variant), "legacy Forge and Fabric must use the same raw NBT format");
+        require(helper, FuelApiBridge.equivalentTo(original, forgeVariant), "legacy Forge payload is not readable");
+        require(helper, !FuelApiBridge.equivalentTo(taggedWater(375, "beta"), variant),
+            "distinct fluid variants were collapsed");
+        require(helper, FuelApiBridge.variantOf(new FluidStack(Fluids.WATER, 375)).components().isEmpty(),
+            "untagged water acquired a component payload");
+
+        CompoundTag components = new CompoundTag();
+        components.put("minecraft:custom_data", originalTag.copy());
+        ResourceLocation oldFormat = new ResourceLocation("buildcraftlib", "neoforge_fluid_components");
+        FluidVariant oldVariant = FluidVariant.of(variant.fluidId(), FluidComponentPayload.of(oldFormat,
+            NbtSquisher.squish(components, NbtSquishConstants.VANILLA)));
+        require(helper, FuelApiBridge.equivalentTo(original, oldVariant), "old custom_data payload is not readable");
+        components.putString("bcce:unrepresentable", "do not discard");
+        FluidVariant unsupported = FluidVariant.of(variant.fluidId(), FluidComponentPayload.of(oldFormat,
+            NbtSquisher.squish(components, NbtSquishConstants.VANILLA)));
+        require(helper, FuelApiBridge.stackOfVariant(unsupported, 375).isEmpty(),
+            "unsupported components were silently dropped");
+        FluidVariant malformed = FluidVariant.of(variant.fluidId(),
+            FluidComponentPayload.of(rawFormat, new byte[] {127}));
+        require(helper, FuelApiBridge.stackOfVariant(malformed, 375).isEmpty(),
+            "malformed NBT was flattened into plain water");
         helper.succeed();
     }
 

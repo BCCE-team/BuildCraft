@@ -285,6 +285,78 @@ class ModpackWorldJoinTest(unittest.TestCase):
         self.assertEqual(sum(q.startswith("data merge") for q in requests), 1)
         self.assertEqual(sum(q.startswith("data get") for q in requests), 2)
 
+    def test_charged_cargo_waits_for_chest_chunk_after_remote_teleport(self):
+        snapshot = ("The block at -10, 64, -18 has the following block data: "
+                    "{id:minecraft:diamond_sword,Damage:117,sharpness:3,"
+                    "BCCEProbeCharge:8765432L,BCCEProbeNested:{owner:'test'}}")
+        alive = mock.Mock()
+        alive.poll.return_value = None
+        with mock.patch.object(probe, "rcon_command", side_effect=[
+                "That position is not loaded\n", "The target position is not loaded", snapshot]) as rcon, \
+             mock.patch.object(probe.time, "sleep") as sleep:
+            actual = probe.verify_persisted_charged_cargo(
+                25589, "secret", "1.20.1-forge", (-20, 64, -20),
+                expected=snapshot, processes=[alive])
+        self.assertEqual(actual, snapshot)
+        self.assertEqual(rcon.call_args_list, [
+            mock.call(25589, "secret", "data get block -10 64 -18 Items[0]")] * 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(alive.poll.call_count, 3)
+
+    def test_charged_cargo_unloaded_timeout_is_not_reported_as_item_loss(self):
+        with mock.patch.object(probe, "rcon_command", return_value="That position is not loaded\n") as rcon, \
+             mock.patch.object(probe.time, "monotonic", side_effect=[0, 0, 2, 60]), \
+             mock.patch.object(probe.time, "sleep"):
+            with self.assertRaisesRegex(TimeoutError, "chest chunk loaded at 10 64 2: timed out"):
+                probe.verify_persisted_charged_cargo(25589, "secret", "1.20.1-forge",
+                                                     (0, 64, 0), expected="saved")
+        self.assertEqual(rcon.call_args_list, [
+            mock.call(25589, "secret", "data get block 10 64 2 Items[0]")] * 2)
+
+    def test_charged_cargo_missing_after_chunk_load_fails_immediately(self):
+        for reply in ("Found no elements matching Items[0]", "The target is not a block entity",
+                      "The block has the following block data: {id:minecraft:diamond_sword}"):
+            with self.subTest(reply=reply), \
+                 mock.patch.object(probe, "rcon_command", side_effect=[
+                    "That position is not loaded", reply]) as rcon, \
+                 mock.patch.object(probe.time, "sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, "Persisted ItemStack lost"):
+                    probe.verify_persisted_charged_cargo(25589, "secret", "1.20.1-forge",
+                                                         (0, 64, 0), expected="saved")
+                self.assertEqual(rcon.call_count, 2)
+                self.assertEqual(sleep.call_count, 1)
+
+    def test_charged_cargo_changed_after_chunk_load_still_fails_full_comparison(self):
+        snapshot = ("The block has the following block data: "
+                    "{id:minecraft:diamond_sword,Damage:117,sharpness:3,"
+                    "BCCEProbeCharge:8765432L,BCCEProbeNested:{owner:'changed'}}")
+        with mock.patch.object(probe, "rcon_command", side_effect=[
+                "That position is not loaded", snapshot]) as rcon, \
+             mock.patch.object(probe.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "changed across the world restart"):
+                probe.verify_persisted_charged_cargo(25589, "secret", "1.21.1-neoforge",
+                    (0, 64, 0), expected=snapshot.replace("changed", "original"))
+        self.assertEqual(rcon.call_count, 2)
+
+    def test_charged_cargo_does_not_hide_rcon_transport_failure(self):
+        with mock.patch.object(probe, "rcon_command", side_effect=TimeoutError("socket timed out")) as rcon, \
+             mock.patch.object(probe.time, "sleep") as sleep:
+            with self.assertRaisesRegex(TimeoutError, "^socket timed out$"):
+                probe.verify_persisted_charged_cargo(25589, "secret", "1.20.1-forge",
+                    (0, 64, 0), expected="saved")
+        self.assertEqual(rcon.call_count, 1)
+        sleep.assert_not_called()
+
+    def test_charged_cargo_wait_aborts_if_server_exits(self):
+        server = mock.Mock()
+        server.poll.side_effect = [None, 1]
+        with mock.patch.object(probe, "rcon_command", return_value="That position is not loaded") as rcon, \
+             mock.patch.object(probe.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Minecraft/Gradle process exited with 1"):
+                probe.verify_persisted_charged_cargo(25589, "secret", "1.20.1-forge",
+                    (0, 64, 0), expected="saved", processes=[server])
+        self.assertEqual(rcon.call_count, 1)
+
     def test_cargo_change_across_real_world_restart_fails(self):
         with mock.patch.object(probe, "rcon_command", return_value=(
             "The block at 10,64,2 has the following block data: "

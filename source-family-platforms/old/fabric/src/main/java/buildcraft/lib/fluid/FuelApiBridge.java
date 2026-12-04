@@ -6,7 +6,6 @@ import buildcraft.api.v2.fluid.FluidMatchContext;
 import buildcraft.api.v2.fluid.FluidVariant;
 import buildcraft.api.v2.fluid.FluidVolume;
 import buildcraft.lib.internal.data.NbtSquishConstants;
-import buildcraft.lib.misc.FluidStackUtil;
 import buildcraft.lib.nbt.NbtSquisher;
 import java.io.IOException;
 import java.util.Objects;
@@ -18,11 +17,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import buildcraft.lib.fluid.FluidStack;
 
-/** NeoForge bridge for the loader-neutral API 2 fuel/coolant domain. */
+/** Legacy Fabric bridge for the loader-neutral API 2 fuel/coolant domain. */
 public final class FuelApiBridge {
+    // Both legacy Forge and Fabric use the same raw CompoundTag payload.
     private static final ResourceLocation COMPONENT_FORMAT =
+            new ResourceLocation("buildcraftlib", "forge_fluid_nbt");
+    // Preserve the custom_data-only component payloads accepted by older Fabric builds.
+    private static final ResourceLocation LEGACY_COMPONENT_FORMAT =
             new ResourceLocation("buildcraftlib", "neoforge_fluid_components");
 
     public static final FluidMatchContext MATCH_CONTEXT = FuelApiBridge::isInTag;
@@ -39,17 +41,12 @@ public final class FuelApiBridge {
             throw new IllegalArgumentException("Unregistered fluid: " + stack.getFluid());
         }
 
-        CompoundTag serialized = FluidStackUtil.saveOptional(stack);
-        if (!serialized.contains("components", Tag.TAG_COMPOUND)) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || tag.isEmpty()) {
             return FluidVariant.of(id);
         }
 
-        CompoundTag components = serialized.getCompound("components");
-        if (components.isEmpty()) {
-            return FluidVariant.of(id);
-        }
-
-        byte[] componentBytes = NbtSquisher.squish(components, NbtSquishConstants.VANILLA);
+        byte[] componentBytes = NbtSquisher.squish(tag, NbtSquishConstants.VANILLA);
         return FluidVariant.of(id, FluidComponentPayload.of(COMPONENT_FORMAT, componentBytes));
     }
 
@@ -65,19 +62,21 @@ public final class FuelApiBridge {
 
         FluidComponentPayload components = variant.components();
         if (components.isEmpty()) return new FluidStack(fluid, amount);
-        if (!components.formatId().filter(COMPONENT_FORMAT::equals).isPresent()) {
+        ResourceLocation format = components.formatId().orElseThrow();
+        if (!COMPONENT_FORMAT.equals(format) && !LEGACY_COMPONENT_FORMAT.equals(format)) {
             return FluidStack.EMPTY;
         }
 
         try {
-            CompoundTag componentTag = NbtSquisher.expand(components.copyCanonicalBytes());
-
-            CompoundTag serialized = new CompoundTag();
-            serialized.putString("id", variant.fluidId().toString());
-            serialized.putInt("amount", amount);
-            serialized.put("components", componentTag);
-
-            return FluidStackUtil.parseOptional(serialized);
+            CompoundTag tag = NbtSquisher.expand(components.copyCanonicalBytes());
+            if (LEGACY_COMPONENT_FORMAT.equals(format) && !tag.isEmpty()) {
+                // A 1.20.1 stack can represent custom NBT, not arbitrary 1.21 components.
+                if (tag.size() != 1 || !tag.contains("minecraft:custom_data", Tag.TAG_COMPOUND)) {
+                    return FluidStack.EMPTY;
+                }
+                tag = tag.getCompound("minecraft:custom_data");
+            }
+            return new FluidStack(fluid, amount, tag);
         } catch (IOException | RuntimeException e) {
             // Invalid or foreign component payload must not be converted to an untagged fluid.
             return FluidStack.EMPTY;

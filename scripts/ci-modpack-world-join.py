@@ -432,7 +432,8 @@ def charged_stack_snbt(target: str) -> str:
 
 def verify_persisted_charged_cargo(port: int, password: str, target: str,
                                    origin: tuple[int, int, int], *,
-                                   expected: str | None) -> str:
+                                   expected: str | None,
+                                   processes: list[subprocess.Popen] | None = None) -> str:
     x, y, z = origin
     position = f"{x + 10} {y} {z + 2}"
     if expected is None:
@@ -442,7 +443,20 @@ def verify_persisted_charged_cargo(port: int, password: str, target: str,
         result = rcon_command(port, password, f"data merge block {position} {charged_stack_snbt(target)}")
         if "modified" not in result.lower():
             raise RuntimeError(f"Charged stack was not installed in real chest: {result!r}")
-    snapshot = rcon_command(port, password, f"data get block {position} Items[0]")
+    # IT08 returns the player to the original coordinates, but chunk tickets
+    # and neighbouring chunks can still be loading when IT09 finishes. Read
+    # the real chest again only if Minecraft explicitly reports it unloaded.
+    # Never re-place the chest, force-load its chunk or retry a corrupt stack.
+    snapshot = ""
+
+    def read_loaded_stack() -> bool:
+        nonlocal snapshot
+        snapshot = rcon_command(port, password, f"data get block {position} Items[0]")
+        return ("following block data" in snapshot.lower()
+                or UNLOADED_REPLY_RE.search(snapshot) is None)
+
+    wait_until(f"IT16 charged-stack chest chunk loaded at {position}",
+               read_loaded_stack, processes or [], 60)
     for required in ("minecraft:diamond_sword", "117", "sharpness", "8765432", "BCCEProbeNested"):
         if required not in snapshot:
             raise RuntimeError(f"Persisted ItemStack lost {required!r}: {snapshot!r}")
@@ -1433,7 +1447,8 @@ def main() -> int:
                 include_ic2=config["present"]["ic2"])
             if not args.smoke_only:
                 charged_cargo_snapshot = verify_persisted_charged_cargo(
-                    args.rcon_port, password, args.target, probe_origin, expected=charged_cargo_snapshot)
+                    args.rcon_port, password, args.target, probe_origin,
+                    expected=charged_cargo_snapshot, processes=[server, client])
             if args.chunk_cycle:
                 remote_chunk_snapshot = verify_chunk_unload_and_machine_persistence(
                     args.rcon_port, password, args.target, player, probe_origin,
@@ -1446,7 +1461,8 @@ def main() -> int:
                 verify_live_recipe_reload(args.target, server_dir, args.rcon_port, password,
                                           player, [server, client])
                 verify_persisted_charged_cargo(args.rcon_port, password, args.target,
-                                               probe_origin, expected=charged_cargo_snapshot)
+                                               probe_origin, expected=charged_cargo_snapshot,
+                                               processes=[server, client])
                 results["live_recipe_reload"] = "present -> absent -> present, client remained online"
                 print("IT09: live datapack recipe added, removed and restored while client stayed online", flush=True)
             elif attempt == 2:
