@@ -139,6 +139,7 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
     /** Exact server-side piston speed for the current stroke, used by the client to keep the visual cycle aligned
      * with the authoritative extraction/power pulse. */
     private float clientPistonSpeed = Float.NaN;
+    private ClientPistonAnimation clientAnimation;
 
     boolean movingState;
     private boolean wasOperationalForAdvancement;
@@ -181,6 +182,11 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
         // Rotation changes both the baked static shell and the block-entity-rendered moving assembly. Force the
         // section to rebuild immediately so a wrench turn cannot show the two halves with different facings.
         level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS | Block.UPDATE_IMMEDIATE);
+    }
+
+    private ClientPistonAnimation clientAnimation() {
+        if (clientAnimation == null) clientAnimation = new ClientPistonAnimation();
+        return clientAnimation;
     }
 
     private void syncRenderProgressFromProgress() {
@@ -234,10 +240,12 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
                 boolean directionChanged = newDir != currentDirection;
                 currentDirection = newDir;
                 powerStage = buffer.readEnum(EnumPowerStage.class);
-                progress = buffer.readFloat();
-                // Do not interpolate a backwards network correction as a new forward stroke.
-                lastProgress = progress;
+                float serverProgress = buffer.readFloat();
                 clientPistonSpeed = buffer.readFloat();
+                ClientPistonAnimation animation = clientAnimation();
+                boolean initialSync = !animation.hasSnapshot();
+                progress = animation.synchronize(progress, serverProgress, isPumping);
+                if (initialSync) lastProgress = progress;
                 syncRenderProgressFromProgress();
                 if (directionChanged) {
                     refreshEngineModelData();
@@ -520,19 +528,10 @@ public abstract class TileEngineBase_BC8 extends TileBC_Neptune implements IDebu
 
         if (level.isClientSide()) {
             lastProgress = progress;
-
-            if (isPumping) {
-                double pistonSpeed = Float.isFinite(clientPistonSpeed) && clientPistonSpeed > 0
-                    ? clientPistonSpeed
-                    : getPistonSpeed();
-                progress += pistonSpeed;
-
-                if (progress >= 1) {
-                    progress = 0;
-                }
-            } else if (progress > 0) {
-                progress = Math.max(0F, progress - 0.01F);
-            }
+            double pistonSpeed = Float.isFinite(clientPistonSpeed) && clientPistonSpeed > 0
+                ? clientPistonSpeed
+                : getPistonSpeed();
+            progress = clientAnimation().tick(progress, isPumping, pistonSpeed);
             syncRenderProgressFromProgress();
 //            clientModelData.tick();
             return;
