@@ -1012,18 +1012,19 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
                 if (entering > 0) {
                     int moving = Math.min(entering, actuallyDrained);
                     int actuallyFilled = center.fill(moving, FluidAction.EXECUTE);
-                    if (actuallyFilled < actuallyDrained) {
-                        // Restore units extracted from the side but rejected by the centre.
-                        int refunded = section.fill(actuallyDrained - actuallyFilled, FluidAction.EXECUTE);
-                        if (refunded != actuallyDrained - actuallyFilled) {
+                    // Refund only what the centre refused of the requested fill.
+                    // Do not refund (actuallyDrained - entering): OnMoveToCentre uses that
+                    // difference to destroy fluid (void fluid pipe zeros entering).
+                    if (actuallyFilled < moving) {
+                        int refunded = section.fill(moving - actuallyFilled, FluidAction.EXECUTE);
+                        if (refunded != moving - actuallyFilled) {
                             BCLog.logger.error("Failed to restore {} mB in pipe {} after centre rejection",
-                                actuallyDrained - actuallyFilled - refunded, pipe.getHolder().getPipePos());
+                                moving - actuallyFilled - refunded, pipe.getHolder().getPipePos());
                         }
                     }
                     moved += actuallyFilled;
-                } else if (actuallyDrained > 0) {
-                    section.fill(actuallyDrained, FluidAction.EXECUTE);
                 }
+                // entering == 0: the event destroyed the drained fluid. Do not refund it.
             }
         }
         return Math.min(transferPerTick, moved);
