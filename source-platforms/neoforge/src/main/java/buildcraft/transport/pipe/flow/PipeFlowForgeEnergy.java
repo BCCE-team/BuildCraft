@@ -226,8 +226,6 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         int accepted = extracted - leftover;
         if (accepted > 0) {
             section.debugPowerInput = saturatingAdd(section.debugPowerInput, accepted);
-            section.displayFlow = EnumFlow.IN;
-            section.powerAverage.push(accepted);
         }
         return accepted;
     }

@@ -288,8 +288,6 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         long accepted = extracted - leftover;
         if (accepted > 0) {
             section.debugPowerInput += accepted;
-            section.displayFlow = EnumFlow.IN;
-            section.powerAverage.push((int) Math.min(Integer.MAX_VALUE, accepted));
         }
         return accepted;
     }
