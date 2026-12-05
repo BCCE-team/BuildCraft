@@ -1,9 +1,5 @@
 # BuildCraft Community Edition
 
-## Now mod on maintenance
-We need to do architecture refactor, review and project clean up and optimize mod
-8.0.32 there will be a major change and revision of the implementation in order to simplify the work.
-
 ## About the project
 
 BuildCraft Community Edition (BCCE) combines the newer foundation of **BuildCraft 8.0.0** with mechanics that were present in **BuildCraft 7.1.27** but were not completed or carried over into BC8, including robotics and building-related features.
