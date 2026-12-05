@@ -22,12 +22,14 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     private static final ResourceLocation LOCATION = new ResourceLocation("buildcraftbuilders:gui/filler.json");
     private static final SpriteDelegate SPRITE_PATTERN = new SpriteDelegate();
     private static final SpriteDelegate SPRITE_CONTROL_MODE = new SpriteDelegate();
+    private FillerRefreshButton refreshButton;
 
     public GuiFiller(ContainerFiller container, Inventory inv, Component title) {
         super(container, LOCATION, inv, title);
         BuildCraftJsonGui jsonGui = (BuildCraftJsonGui) mainGui;
         preLoad(jsonGui);
         jsonGui.load();
+        refreshButton = new FillerRefreshButton(jsonGui, container);
         imageWidth = jsonGui.getSizeX();
         imageHeight = jsonGui.getSizeY();
         GuiHelpUtil.addRoot(mainGui, 8, 85, 162, 54, "buildcraft.help.filler.resources.title", 0xFF_88_CC_88, "buildcraft.help.filler.resources.desc");
@@ -42,6 +44,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     protected void preLoad(BuildCraftJsonGui json) {
         TypedKeyMap<String, Object> properties = json.properties;
         FunctionContext context = json.context;
+        FillerRefreshButton.register(json, container);
         properties.put("filler.inventory", new InventorySlotHolder(container, container.getResources()));
         properties.put("statement.container", container.tile);
         properties.put("controllable", container.tile);
@@ -84,6 +87,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     @Override
     public void containerTick() {
         super.containerTick();
+        if (refreshButton != null) refreshButton.tick();
         IFillerPattern pattern = container.getPatternStatementClient().get();
         SPRITE_PATTERN.delegate = pattern == null ? null : pattern.getSprite();
         SPRITE_CONTROL_MODE.delegate = BCCoreSprites.ACTION_MACHINE_CONTROL.get(container.tile == null ? Mode.OFF : container.tile.getControlMode());

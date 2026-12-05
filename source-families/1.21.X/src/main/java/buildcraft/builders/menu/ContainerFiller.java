@@ -15,16 +15,38 @@ import buildcraft.builders.tile.TileFiller;
 import buildcraft.core.marker.volume.WorldSavedDataVolumeBoxes;
 import buildcraft.lib.gui.ContainerBCTile;
 import buildcraft.lib.gui.slot.SlotBase;
+import buildcraft.lib.misc.data.IdAllocator;
 import buildcraft.lib.statement.FullStatement;
 import buildcraft.lib.tile.item.ItemHandlerSimple;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.DataSlot;
 import buildcraft.lib.net.BCNetworkSide;
 import buildcraft.lib.net.BCPacketContext;
 
 public class ContainerFiller extends ContainerBCTile<TileFiller> implements IContainerFilling {
+    private static final IdAllocator FILLER_IDS = IDS.makeChild("filler");
+    private static final int NET_REFRESH = FILLER_IDS.allocId("REFRESH");
+    private int refreshRequestTicks;
+    private final DataSlot refreshState = new DataSlot() {
+        private int clientState = -1;
+
+        @Override
+        public int get() {
+            if (getPlayer() instanceof ServerPlayer) {
+                return tile == null ? -1 : tile.getRefreshState();
+            }
+            return clientState;
+        }
+
+        @Override
+        public void set(int value) {
+            clientState = value;
+        }
+    };
     private final ItemHandlerSimple resources;
     private final FullStatement<IFillerPattern> patternStatementClient = new FullStatement<>(
         FillerType.INSTANCE,
@@ -40,6 +62,7 @@ public class ContainerFiller extends ContainerBCTile<TileFiller> implements ICon
         super(BCBuildersGuis.MENU_FILLER.get(), playerInventory, containerId, access);
 
         resources = tile != null ? tile.invResources : invResources;
+        addDataSlot(refreshState);
 
         addFullPlayerInventory(153);
 
@@ -50,6 +73,32 @@ public class ContainerFiller extends ContainerBCTile<TileFiller> implements ICon
         }
 
         init();
+    }
+
+    @Override
+    public IdAllocator getIdAllocator() {
+        return FILLER_IDS;
+    }
+
+    public int getRefreshState() {
+        return refreshState.get();
+    }
+
+    public boolean canRequestRefresh() {
+        return getRefreshState() == 0 && refreshRequestTicks == 0;
+    }
+
+    /** Suppress repeated local clicks while waiting for the authoritative DataSlot update. */
+    public boolean sendRefresh() {
+        if (getPlayer() instanceof ServerPlayer || !canRequestRefresh()) return false;
+        refreshRequestTicks = 20;
+        sendMessage(NET_REFRESH, buffer -> {});
+        return true;
+    }
+
+    public void tickRefreshRequest() {
+        if (getRefreshState() != 0) refreshRequestTicks = 0;
+        else if (refreshRequestTicks > 0) refreshRequestTicks--;
     }
 
     public ItemHandlerSimple getResources() {
@@ -117,6 +166,13 @@ public class ContainerFiller extends ContainerBCTile<TileFiller> implements ICon
 
     @Override
     public void readMessage(int id, FriendlyByteBuf buffer, BCNetworkSide side, BCPacketContext ctx) throws IOException {
+        if (id == NET_REFRESH) {
+            if (side == BCNetworkSide.SERVER && ctx.player() == getPlayer()
+                && buffer.readableBytes() == 0 && tile != null && stillValid(getPlayer())) {
+                tile.requestRefresh();
+            }
+            return;
+        }
         super.readMessage(id, buffer, side, ctx);
         IContainerFilling.super.readMessage(id, buffer, side, ctx);
     }

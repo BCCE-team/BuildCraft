@@ -108,6 +108,7 @@ public class TileFiller extends TileBC_Neptune
     private boolean canExcavate = true;
     public boolean inverted = false;
     private boolean finished = false;
+    private final FillerRefreshCooldown refreshCooldown = new FillerRefreshCooldown();
     private byte lockedTicks = 0;
     private Mode mode = Mode.ON;
 
@@ -566,6 +567,7 @@ public class TileFiller extends TileBC_Neptune
         bcData.writeBoolean("inverted", inverted);
         bcData.writeBoolean("showPreview", previewEnabled);
         bcData.writeBoolean("finished", finished);
+        bcData.writeLong("refreshReadyAt", refreshCooldown.deadline());
         bcData.writeByte("lockedTicks", lockedTicks);
         nbt.put("mode", NBTUtilBC.writeEnum(mode));
         nbt.put("box", box.writeToNBT());
@@ -597,6 +599,7 @@ public class TileFiller extends TileBC_Neptune
         clientPreviewBuildingInfo = null;
         clientPreviewPattern = null;
         finished = bcData.readBoolean("finished");
+        refreshCooldown.restore(bcData.readLong("refreshReadyAt"));
         lockedTicks = bcData.readByte("lockedTicks");
         mode = Optional.ofNullable(NBTUtilBC.readEnum(nbt.get("mode"), Mode.class)).orElse(Mode.ON);
         box.initialize(bcData.readCompound("box"));
@@ -697,6 +700,30 @@ public class TileFiller extends TileBC_Neptune
     @Override
     public boolean canExcavate() {
         return canExcavate;
+    }
+
+    /** -1 = no valid work, 0 = ready, positive = remaining cooldown seconds. */
+    public int getRefreshState() {
+        if (level == null) return -1;
+        int remaining = refreshCooldown.remainingSeconds(level.getGameTime());
+        if (remaining > 0) return remaining;
+        if (pendingBuilderNbt != null || pendingAddonVolumeBoxId != null) return -1;
+        return getBuilder() != null ? 0 : -1;
+    }
+
+    /** Called only by an authorized, open Filler menu on the server. */
+    public boolean requestRefresh() {
+        if (!(level instanceof net.minecraft.server.level.ServerLevel) || getRefreshState() != 0) return false;
+        TemplateBuilder activeBuilder = getBuilder();
+        if (activeBuilder == null || !refreshCooldown.tryStart(level.getGameTime())) return false;
+        // Re-use the builder's refund-safe reset of checks and active reservations.
+        // Normal per-tick scan budgets, power use and redstone control still apply.
+        finished = false;
+        setChanged();
+        activeBuilder.forceRecheckCurrentTask();
+        sendNetworkGuiUpdate(NET_GUI_TICK);
+        sendNetworkUpdate(NET_RENDER_DATA);
+        return true;
     }
 
     public boolean isFinished() {

@@ -23,6 +23,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     private static final ResourceLocation LOCATION = ResourceLocation.parse("buildcraftbuilders:gui/filler.json");
     private static final SpriteDelegate SPRITE_PATTERN = new SpriteDelegate();
     private static final SpriteDelegate SPRITE_CONTROL_MODE = new SpriteDelegate();
+    private FillerRefreshButton refreshButton;
 
     public GuiFiller(ContainerFiller container, Inventory inv, Component title) {
         super(container, gui -> new BuildCraftJsonGui(gui, BuildCraftGui.createWindowedArea(gui), LOCATION),
@@ -30,6 +31,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
         BuildCraftJsonGui jsonGui = (BuildCraftJsonGui) mainGui;
         preLoad(jsonGui);
         jsonGui.load();
+        refreshButton = new FillerRefreshButton(jsonGui, container);
         GuiHelpUtil.addRoot(mainGui, 8, 85, 162, 54, "buildcraft.help.filler.resources.title", 0xFF_88_CC_88, "buildcraft.help.filler.resources.desc");
         // Pattern, parameters and toggles occupy different areas in filler_base.json.
         // The old 158x30 highlight swallowed the contextual help for all three toggle buttons.
@@ -42,6 +44,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     protected void preLoad(BuildCraftJsonGui json) {
         TypedKeyMap<String, Object> properties = json.properties;
         FunctionContext context = json.context;
+        FillerRefreshButton.register(json, container);
         // The 26.x Filler uses the sized BuildCraftJsonGui constructor instead of GuiBC8's
         // JSON-specific constructor, so register the player inventory explicitly before load().
         properties.put("player.inventory", new InventorySlotHolder(container, container.playerInventory));
@@ -87,6 +90,7 @@ public class GuiFiller extends GuiBC8<ContainerFiller> {
     @Override
     public void containerTick() {
         super.containerTick();
+        if (refreshButton != null) refreshButton.tick();
         IFillerPattern pattern = container.getPatternStatementClient().get();
         SPRITE_PATTERN.delegate = pattern == null ? null : pattern.getSprite();
         SPRITE_CONTROL_MODE.delegate = BCCoreSprites.ACTION_MACHINE_CONTROL.get(container.tile == null ? Mode.OFF : container.tile.getControlMode());

@@ -129,6 +129,50 @@
                 }
             }
         },
+        "button_refresh": {
+            "type": "buildcraftlib:button",
+            "button": "filler.refresh",
+            "area": [
+                130,
+                20,
+                16,
+                16
+            ],
+            "texture": "buildcraftbuilders:gui/filler_buttons",
+            "texture_size": 64,
+            "modes": {
+                "enabled": [
+                    32,
+                    32
+                ],
+                "hovered": [
+                    32,
+                    48
+                ],
+                "active": [
+                    32,
+                    32
+                ],
+                "active_hovered": [
+                    32,
+                    48
+                ],
+                "disabled": [
+                    48,
+                    32
+                ],
+                "active_disabled": [
+                    48,
+                    32
+                ]
+            },
+            "modes.enabled.texture_size": 64,
+            "modes.hovered.texture_size": 64,
+            "modes.active.texture_size": 64,
+            "modes.active_hovered.texture_size": 64,
+            "modes.disabled.texture_size": 64,
+            "modes.active_disabled.texture_size": 64
+        },
         "button_preview": {
             "type": "button_preview",
             "button": "filler.preview",
