@@ -16,7 +16,7 @@ from source_config import read_properties, TARGETS_PROPERTIES
 
 def fixture() -> dict[str, str]:
     props = {"targets": "1.20.1-forge,1.20.1-fabric,1.21.11-neoforge,26.2-fabric,26.3-fabric",
-             "publication.loader_order": "fabric,forge,neoforge", "publication.target_delay_seconds": "60",
+             "publication.loader_order": "forge,neoforge,fabric", "publication.target_delay_seconds": "60",
              "publication.wave_delay_seconds": "300",
              "publication.quilt_compatible_targets": "1.20.1-fabric,26.3-fabric"}
     for target, generation, java, status, priority in (
@@ -56,9 +56,9 @@ class TargetMatrixTests(unittest.TestCase):
         steps = action['runs']['steps']
         uploads = [s for s in steps if 'uses' in s]
         self.assertEqual([s['name'] for s in uploads], [
-            'Publish 1.20.1-fabric', 'Publish 26.2-fabric', 'Publish 26.3-fabric',
-            'Publish 1.20.1-forge', 'Publish 1.21.11-neoforge'])
-        self.assertEqual([s['run'] for s in steps if 'run' in s], ['sleep 60', 'sleep 60', 'sleep 300', 'sleep 300'])
+            'Publish 1.20.1-forge', 'Publish 1.21.11-neoforge',
+            'Publish 1.20.1-fabric', 'Publish 26.2-fabric', 'Publish 26.3-fabric'])
+        self.assertEqual([s['run'] for s in steps if 'run' in s], ['sleep 300', 'sleep 300', 'sleep 60', 'sleep 60'])
         for s in uploads:
             config = s['with']
             if 'fabric' in config['loaders'].splitlines():
@@ -184,6 +184,7 @@ class TargetMatrixTests(unittest.TestCase):
     def test_repository_has_no_stale_matrix(self):
         targets = matrix.load_targets()
         props = read_properties(TARGETS_PROPERTIES)
+        self.assertEqual(props['publication.loader_order'], 'forge,neoforge,fabric')
         matrix.check_repository(targets, props)
         ci = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         publish = (ROOT / '.github/workflows/publish.yml').read_text(encoding='utf-8')
