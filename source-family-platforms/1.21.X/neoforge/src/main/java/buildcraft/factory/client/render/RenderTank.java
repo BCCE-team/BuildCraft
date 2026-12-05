@@ -47,36 +47,46 @@ public class RenderTank implements BlockEntityRenderer<TileTank, RenderTank.Tank
     public void extractRenderState(TileTank tile, TankRenderState state, float partialTick, Vec3 cameraPosition,
         @Nullable ModelFeatureRenderer.CrumblingOverlay crumblingOverlay) {
         BlockEntityRenderState.extractBase(tile, state, crumblingOverlay);
-        state.tile = tile;
-        state.partialTick = partialTick;
+        // Snapshot visual fields now. A live TileTank on a pooled render state can be
+        // drawn at a neighbour tank's pose (stacked tanks then show fluid at the seam).
+        state.fluid = null;
+        state.amount = 0;
+        state.capacity = 0;
+        state.connectedUp = false;
+        state.connectedDown = false;
+        state.combinedLight = 0;
+        if (tile == null || tile.getLevel() == null) {
+            return;
+        }
+        FluidStackInterp forRender = tile.getFluidForRender(partialTick);
+        if (forRender == null || forRender.fluid == null || forRender.fluid.isEmpty() || forRender.amount <= 0) {
+            return;
+        }
+        state.fluid = forRender.fluid.copy();
+        state.amount = forRender.amount;
+        state.capacity = tile.tank.getCapacity();
+        state.connectedUp = isFullyConnected(tile, Direction.UP, partialTick);
+        state.connectedDown = isFullyConnected(tile, Direction.DOWN, partialTick);
+        int blockLight = state.lightCoords & 0x0000F0;
+        int skyLight = state.lightCoords & 0xF00000;
+        int fluidLight = forRender.fluid.getFluid().getFluidType().getLightLevel(forRender.fluid) << 4;
+        state.combinedLight = skyLight | Math.max(blockLight, fluidLight);
     }
 
     public void submit(TankRenderState state, PoseStack poseStack, SubmitNodeCollector collector,
         CameraRenderState cameraState) {
-        TileTank tile = state.tile;
-        if (tile == null || tile.getLevel() == null) {
-            return;
-        }
-
-        FluidStackInterp forRender = tile.getFluidForRender(state.partialTick);
-        if (forRender == null || forRender.fluid == null || forRender.fluid.isEmpty() || forRender.amount <= 0) {
+        if (state.fluid == null || state.fluid.isEmpty() || state.amount <= 0 || state.capacity <= 0) {
             return;
         }
 
         boolean[] sideRender = { true, true, true, true, true, true };
-        boolean connectedUp = isFullyConnected(tile, Direction.UP, state.partialTick);
-        boolean connectedDown = isFullyConnected(tile, Direction.DOWN, state.partialTick);
-        sideRender[Direction.DOWN.ordinal()] = !connectedDown;
-        sideRender[Direction.UP.ordinal()] = !connectedUp;
+        sideRender[Direction.DOWN.ordinal()] = !state.connectedDown;
+        sideRender[Direction.UP.ordinal()] = !state.connectedUp;
 
-        Vec3 min = connectedDown ? MIN_CONNECTED : MIN;
-        Vec3 max = connectedUp ? MAX_CONNECTED : MAX;
-        FluidStack fluid = forRender.fluid;
-
-        int blockLight = state.lightCoords & 0x0000F0;
-        int skyLight = state.lightCoords & 0xF00000;
-        int fluidLight = fluid.getFluid().getFluidType().getLightLevel(fluid) << 4;
-        int combinedLight = skyLight | Math.max(blockLight, fluidLight);
+        Vec3 min = state.connectedDown ? MIN_CONNECTED : MIN;
+        Vec3 max = state.connectedUp ? MAX_CONNECTED : MAX;
+        FluidStack fluid = state.fluid;
+        int combinedLight = state.combinedLight;
 
         // Fluid textures may contain real alpha, so custom geometry uses the transparent render phase.
         collector.submitCustomGeometry(poseStack, RenderCompat.translucent(), (pose, consumer) -> {
@@ -84,8 +94,8 @@ public class RenderTank implements BlockEntityRenderer<TileTank, RenderTank.Tank
             FluidRenderer.renderFluid(
                 FluidSpriteType.STILL,
                 fluid,
-                forRender.amount,
-                tile.tank.getCapacity(),
+                state.amount,
+                state.capacity,
                 min,
                 max,
                 consumer,
@@ -123,7 +133,11 @@ public class RenderTank implements BlockEntityRenderer<TileTank, RenderTank.Tank
 
     public static final class TankRenderState extends BlockEntityRenderState {
         @Nullable
-        TileTank tile;
-        float partialTick;
+        FluidStack fluid;
+        double amount;
+        int capacity;
+        boolean connectedUp;
+        boolean connectedDown;
+        int combinedLight;
     }
 }
