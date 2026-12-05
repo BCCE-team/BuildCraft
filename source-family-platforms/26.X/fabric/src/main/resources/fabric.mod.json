@@ -31,7 +31,8 @@
       "buildcraft.fabric.BuildCraftModMenu"
     ],
     "jei_mod_plugin": [
-      "buildcraft.compat.jei.BuildCraftJeiPlugin"
+      "buildcraft.compat.jei.BuildCraftJeiPlugin",
+      "buildcraft.compat.jei.BuildCraftJeiOverlayPlugin"
     ],
     "rei_common": [
       "buildcraft.compat.rei.BuildCraftReiCommonPlugin"

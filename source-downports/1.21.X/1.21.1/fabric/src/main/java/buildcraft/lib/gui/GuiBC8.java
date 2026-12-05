@@ -15,7 +15,9 @@ import buildcraft.lib.gui.ledger.LedgerOwnership;
 import buildcraft.lib.gui.ledger.Ledger_Neptune;
 import buildcraft.lib.gui.pos.GuiRectangle;
 import buildcraft.lib.gui.pos.IGuiArea;
+import buildcraft.lib.gui.statement.GuiElementStatement;
 import buildcraft.lib.gui.statement.GuiElementStatementParam;
+import buildcraft.lib.gui.statement.GuiElementStatementSource;
 import buildcraft.lib.misc.GuiUtil;
 import buildcraft.lib.tile.TileBC_Neptune;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -237,7 +239,10 @@ public abstract class GuiBC8<C extends MenuBC_Neptune> extends BCContainerScreen
         List<IGuiElement> elements = mainGui.getElementsAt(mouseX, mouseY);
         boolean hitsStatementParameter = elements.stream().anyMatch(GuiElementStatementParam.class::isInstance);
         boolean hitsLedger = elements.stream().anyMatch(Ledger_Neptune.class::isInstance);
-        if (hitsStatementParameter || hitsLedger) {
+        boolean hitsStatementSource = mouseButton == 0
+            && elements.stream().anyMatch(GuiElementStatementSource.class::isInstance);
+        boolean hitsStatementSlot = elements.stream().anyMatch(GuiElementStatement.class::isInstance);
+        if (mainGui.currentMenu != null || hitsStatementParameter || hitsStatementSource || hitsStatementSlot || hitsLedger) {
             mainGui.onMouseClicked(mouseX, mouseY, mouseButton);
             return true;
         }
@@ -247,6 +252,10 @@ public abstract class GuiBC8<C extends MenuBC_Neptune> extends BCContainerScreen
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (mainGui.currentMenu != null) {
+            mainGui.onMouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return true;
+        }
         boolean result = super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         mainGui.onMouseDragged(mouseX, mouseY, button, dragX, dragY);
         return result;
@@ -254,6 +263,10 @@ public abstract class GuiBC8<C extends MenuBC_Neptune> extends BCContainerScreen
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (mainGui.currentMenu != null) {
+            mainGui.onMouseReleased(mouseX, mouseY, button);
+            return true;
+        }
         boolean result = super.mouseReleased(mouseX, mouseY, button);
         mainGui.onMouseReleased(mouseX, mouseY, button);
         return result;

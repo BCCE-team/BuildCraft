@@ -37,8 +37,7 @@ import buildcraft.energy.BCEnergyBlocks;
 import buildcraft.factory.BCFactoryItems;
 import buildcraft.lib.BCLibConfig;
 import buildcraft.lib.gui.GuiBC8;
-import buildcraft.lib.gui.IGuiElement;
-import buildcraft.lib.gui.ledger.Ledger_Neptune;
+import buildcraft.lib.gui.GuiJeiExclusions;
 import buildcraft.lib.fluid.FluidCompatRegistry;
 import buildcraft.lib.misc.ItemStackKey;
 import buildcraft.lib.misc.LocaleUtil;
@@ -114,7 +113,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -179,23 +177,7 @@ public class BuildCraftJeiPlugin implements IModPlugin {
         registration.addRecipeClickArea(GuiEngineStone_BC8.class, 81, 25, 14, 14, RecipeTypes.SMELTING_FUEL);
         registration.addGenericGuiContainerHandler(GuiBC8.class, new IGuiContainerHandler<GuiBC8<?>>() {
             public List<Rect2i> getGuiExtraAreas(GuiBC8<?> screen) {
-                List<Rect2i> areas = new ArrayList<>();
-                for (IGuiElement element : screen.mainGui.shownElements) {
-                    if (!(element instanceof Ledger_Neptune ledger)) {
-                        continue;
-                    }
-
-                    int x = Mth.floor(ledger.getX()) - 1;
-                    int y = Mth.floor(ledger.getY()) - 1;
-                    int endX = Mth.ceil(ledger.getX() + ledger.getWidth()) + 1;
-                    int endY = Mth.ceil(ledger.getY() + ledger.getHeight()) + 1;
-                    int width = endX - x;
-                    int height = endY - y;
-                    if (width > 0 && height > 0) {
-                        areas.add(new Rect2i(x, y, width, height));
-                    }
-                }
-                return areas;
+                return GuiJeiExclusions.collect(screen.mainGui);
             }
         });
     }
