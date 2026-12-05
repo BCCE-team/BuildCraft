@@ -111,6 +111,16 @@ def publication_matrix(targets: tuple[Target, ...], props: dict[str, str]) -> di
     return {"include": [{"target": t.id, "minecraft": t.minecraft, "loader": t.loader} for t in ordered]}
 
 
+def quilt_publication_targets(targets: tuple[Target, ...], props: dict[str, str]) -> set[str]:
+    key = "publication.quilt_compatible_targets"
+    raw = props.get(key, "").strip()
+    entries = tuple(x.strip() for x in raw.split(",")) if raw else ()
+    fabric_targets = {t.id for t in targets if t.loader == "fabric"}
+    if len(set(entries)) != len(entries) or set(entries) - fabric_targets:
+        raise ValueError(f"{key} must list unique configured Fabric targets")
+    return set(entries)
+
+
 def delay(props: dict[str, str], key: str) -> int:
     raw = props.get(key, "")
     if not re.fullmatch(r"[0-9]+", raw) or int(raw) > 3600:
@@ -126,6 +136,7 @@ def publication_action(targets: tuple[Target, ...], props: dict[str, str]) -> di
     """
     per_target = delay(props, "publication.target_delay_seconds")
     per_wave = delay(props, "publication.wave_delay_seconds")
+    quilt_targets = quilt_publication_targets(targets, props)
     inputs = {key: {"description": description, "required": True} for key, description in {
         "tag": "Verified release tag", "changelog": "GitHub release body", "modrinth_id": "Modrinth project ID",
         "modrinth_token": "Modrinth token", "curseforge_id": "CurseForge project ID", "curseforge_token": "CurseForge token",
@@ -146,7 +157,8 @@ def publication_action(targets: tuple[Target, ...], props: dict[str, str]) -> di
         version = f"{ref('tag')}+{mc}+{loader}"
         steps.append({"name": f"Publish {row['target']}", "uses": "Kira-NT/mc-publish@v3", "with": {
             "files": f"release/BuildCraft-Community-Edition-{version}.jar",
-            "name": version, "version": version, "version-type": "release", "loaders": loader,
+            "name": version, "version": version, "version-type": "release",
+            "loaders": "fabric\nquilt" if row["target"] in quilt_targets else loader,
             "game-versions": mc, "game-version-filter": "none", "environment": "client | server",
             "modrinth-id": ref("modrinth_id"), "modrinth-token": ref("modrinth_token"), "modrinth-changelog": ref("changelog"),
             "modrinth-dependencies": "fabric-api(required)" if loader == "fabric" else ref("modrinth_dependencies"),

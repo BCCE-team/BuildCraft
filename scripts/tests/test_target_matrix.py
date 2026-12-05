@@ -17,7 +17,8 @@ from source_config import read_properties, TARGETS_PROPERTIES
 def fixture() -> dict[str, str]:
     props = {"targets": "1.20.1-forge,1.20.1-fabric,1.21.11-neoforge,26.2-fabric,26.3-fabric",
              "publication.loader_order": "fabric,forge,neoforge", "publication.target_delay_seconds": "60",
-             "publication.wave_delay_seconds": "300"}
+             "publication.wave_delay_seconds": "300",
+             "publication.quilt_compatible_targets": "1.20.1-fabric,26.3-fabric"}
     for target, generation, java, status, priority in (
         ("1.20.1-forge", "old", "17", "primary", "Core"),
         ("1.20.1-fabric", "old", "17", "experimental", "Medium"),
@@ -60,7 +61,7 @@ class TargetMatrixTests(unittest.TestCase):
         self.assertEqual([s['run'] for s in steps if 'run' in s], ['sleep 60', 'sleep 60', 'sleep 300', 'sleep 300'])
         for s in uploads:
             config = s['with']
-            if config['loaders'] == 'fabric':
+            if 'fabric' in config['loaders'].splitlines():
                 self.assertEqual(config['modrinth-dependencies'], 'fabric-api(required)')
                 self.assertEqual(config['curseforge-dependencies'], '306612(required)')
             else:
@@ -69,6 +70,28 @@ class TargetMatrixTests(unittest.TestCase):
             self.assertEqual(config['github-token'], '${{ inputs.github_token }}')
             self.assertIn('${{ inputs.tag }}', config['files'])
         self.assertNotIn('secrets.', json.dumps(action))
+
+    def test_quilt_is_an_explicit_publication_alias_not_a_build_target(self):
+        def uploads(props):
+            action = matrix.publication_action(self.targets, props)
+            return {s['name']: s['with'] for s in action['runs']['steps'] if 'uses' in s}
+
+        marked = uploads(self.props)
+        self.assertEqual({name: config['loaders'] for name, config in marked.items()}, {
+            'Publish 1.20.1-fabric': 'fabric\nquilt',
+            'Publish 26.2-fabric': 'fabric',
+            'Publish 26.3-fabric': 'fabric\nquilt',
+            'Publish 1.20.1-forge': 'forge',
+            'Publish 1.21.11-neoforge': 'neoforge'})
+        unmarked = uploads({**self.props, 'publication.quilt_compatible_targets': ''})
+        self.assertEqual(marked.keys(), unmarked.keys())
+        for name, config in marked.items():
+            self.assertEqual({k: v for k, v in config.items() if k != 'loaders'},
+                             {k: v for k, v in unmarked[name].items() if k != 'loaders'})
+        self.assertEqual(set(matrix.quilt_publication_targets(self.targets, {})), set())
+        for invalid in ('1.20.1-forge', '26.4-fabric', '26.3-fabric,26.3-fabric', '26.3-fabric,'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                matrix.publication_action(self.targets, {**self.props, 'publication.quilt_compatible_targets': invalid})
 
     def test_new_target_appears_in_all_generated_plans_without_workflow_edits(self):
         self.props['targets'] += ',26.4-fabric'
@@ -79,7 +102,8 @@ class TargetMatrixTests(unittest.TestCase):
         matrix.validate_plans(targets, self.props)
         self.assertEqual(len(matrix.ci_matrix(targets)['include']), 6)
         self.assertIn('26.4-fabric', matrix.build_matrix(targets)['include'][-1]['targets'])
-        self.assertIn('Publish 26.4-fabric', [s['name'] for s in matrix.publication_action(targets, self.props)['runs']['steps']])
+        uploads = {s['name']: s['with'] for s in matrix.publication_action(targets, self.props)['runs']['steps'] if 'uses' in s}
+        self.assertEqual(uploads['Publish 26.4-fabric']['loaders'], 'fabric')
         self.assertIn('| 26.4 |', matrix.readme_section(targets))
 
     def test_bad_metadata_fails_closed(self):
