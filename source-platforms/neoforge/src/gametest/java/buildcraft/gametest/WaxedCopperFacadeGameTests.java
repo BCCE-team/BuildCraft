@@ -7,7 +7,7 @@ import buildcraft.silicon.plug.FacadeStateManager;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-//? if >=26.2 {
+//? if >=1.21.11 {
 import net.minecraft.resources.Identifier;
 //? } else {
 import net.minecraft.resources.ResourceLocation;
@@ -58,10 +58,12 @@ public final class WaxedCopperFacadeGameTests {
     @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
     public static void waxedCopperBlocksAreValidFacades(GameTestHelper helper) {
         FacadeStateManager.init();
+//? if mc_26_x {
         if (!FacadeStateManager.isInitialized()) {
             helper.fail("facade index was not initialized");
             return;
         }
+//? }
 
         for (String id : ALLOWED_IDS) {
             Block block = block(id);
@@ -101,7 +103,7 @@ public final class WaxedCopperFacadeGameTests {
     }
 
     private static Block block(String id) {
-//? if >=26.2 {
+//? if >=1.21.11 {
         return BuiltInRegistries.BLOCK.get(Identifier.parse(id))
             .map(net.minecraft.core.Holder.Reference::value).orElse(null);
 //? } else {
