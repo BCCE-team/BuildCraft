@@ -16,15 +16,17 @@ Thanks to everyone who has contributed to BuildCraft Community Edition and helpe
 
 - **NightOvl** — Helped with development and bug hunting during the project's earliest days. His contributions, while relatively modest in scale, were genuinely valuable to the project.
 
-- **Louazgre** — The person who made Create compatibility possible. He proposed the original idea and demonstrated its implementation, which was subsequently refined and became an important part of the project.
-
 - **Pietruszka33** — An active external tester who discovered and reported numerous bugs through both GitHub and Discord. His extensive bug hunting helped identify many issues that might otherwise have gone unnoticed.
+
+- **Jimmy** — Just some guy from the BuildCraft Discord server. Participated in discussions, suggested ideas, and occasionally talked me out of some pretty stupid decisions.
+
+- **Louazgre** — The person who made Create compatibility possible. He proposed the original idea and demonstrated its implementation, which was subsequently refined and became an important part of the project.
 
 - **Dom.** — Modpack developer whose ideas and feedback inspired the creation of the datapack-based recipe system and configurable game balance. Also reported several issues with robot AI.
 
 - **Mjervelund** — Reported a security issue and helped resolve an item duplication exploit. His assistance was valuable in making the project more secure. Also, many optimization ideas were taken from his fork.
 
-- **Jimmy** — Just some guy from the BuildCraft Discord server. Participated in discussions, suggested ideas, and occasionally talked me out of some pretty stupid decisions.
+- **ChonkZillaOfficial** — The guy who decided that BuildCraft needed even more BuildCraft. Created his own addon for BCCE and made several valuable contributions to the core project, helping improve the mod for everyone.
 
 ## And Many Others...
 
