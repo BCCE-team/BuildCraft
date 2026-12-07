@@ -47,6 +47,26 @@ The `integration_table` and `programming_table` directories now also contain mac
 
 Only use already-registered fluids. You may omit `gas` or `liquid`, but not both. Energy is specified in whole MJ and amounts in integer millibuckets. Java recipe APIs continue using micro-MJ internally; the loader performs the conversion. Out-of-range, fractional, and invalid amounts are rejected.
 
+### Optional fluid recipes
+
+Machine JSON recipes may include `required_fluids` and `absent_fluids`, arrays of fully qualified fluid registry IDs. All required fluids must exist and all absent fluids must be missing for the recipe to load. These conditions are evaluated before decoding at startup and on datapack reload; disabled recipes are not published or synchronized to clients. Invalid condition syntax is an error. Unknown fluids in ordinary, unconditional recipes are still errors.
+
+### Forestry CE compatibility
+
+When Forestry fluids are registered, BuildCraft registers the following combustion fuel profiles through the energy fluid service. These are fixed MJ values derived from Forestry's nominal FE values at the default 10 FE/MJ ratio, not affected by the configured FE conversion factor.
+
+| Fluid | MJ/t | Ticks per bucket | MJ per bucket |
+| --- | ---: | ---: | ---: |
+| Ethanol (`forestry:bio_ethanol` or `forestry:ethanol`) | 4 | 15000 | 60000 |
+| `forestry:biomass` | 5 | 2500 | 12500 |
+| `forestry:seed_oil` | 3 | 2500 | 7500 |
+| `forestry:honey` | 2 | 2500 | 5000 |
+| Fruit juice (`forestry:juice` or `forestry:fruit_juice`) | 1 | 2500 | 2500 |
+
+These are clean fuels. Liquid crushed ice (`forestry:ice` or `forestry:crushed_ice`) is a coolant with ten times the cooling capacity of water (0.023 versus 0.0023 per mB). Other Forestry fluids use the existing fluid transport and storage interfaces without acquiring fuel or coolant properties. BuildCraft does not register duplicate Forestry fluids or require Forestry to be installed.
+
+The optional Distiller recipes `buildcraftfactory:distiller/forestry/ethanol` and `buildcraftfactory:distiller/forestry/bio_ethanol` convert 10 mB of biomass into 3 mB of ethanol. They preserve Forestry's Still output ratio. BuildCraft charges 60 MJ per batch to account for the difference between the fuel energy values (125 MJ of biomass versus 180 MJ of ethanol). Only one recipe is enabled: the modern ethanol ID takes precedence if both are present. Neither recipe loads without its required fluids.
+
 ## Heat Exchanger recipe
 
 `data/my_pack/recipe/heat_exchanger/heating/water_to_hot_water.json`:

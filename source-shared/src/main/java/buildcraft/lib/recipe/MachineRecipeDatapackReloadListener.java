@@ -137,6 +137,7 @@ public final class MachineRecipeDatapackReloadListener
                     ResourceLocation id = ResourceLocation.tryParse("buildcraftfactory:" + recipeKey);
                     if (id == null) throw new IllegalArgumentException("Invalid bundled recipe ID " + recipeFile);
                     String machine = recipeKey.substring(0, recipeKey.indexOf('/'));
+                    if (!fluidRequirementsMet(json)) continue;
                     definitions.add(new MachineRecipeRegistration(id, decode(machine, json),
                         new DefinitionProvenance("buildcraftfactory", "bundled-json", 0)));
                 }
@@ -228,7 +229,9 @@ public final class MachineRecipeDatapackReloadListener
                         // Only the highest-priority recipe of each resource path is loaded.
                         Object winningResource = winningResource(manager, fileId, entry.getValue());
                         try {
-                            recipes.add(new SourceFile(fileId, packName(winningResource), readJson(winningResource)));
+                            JsonObject json = readJson(winningResource);
+                            if (MANAGED.contains(machine) && !fluidRequirementsMet(json)) continue;
+                            recipes.add(new SourceFile(fileId, packName(winningResource), json));
                         } catch (Exception invalid) {
                             errors.add("Invalid recipe " + fileId + " from " + packName(winningResource) + ": " + invalid.getMessage());
                         }
@@ -474,18 +477,42 @@ public final class MachineRecipeDatapackReloadListener
         //?}
     }
 
-    private static FluidVariant fluid(ResourceLocation id) {
-        //? if <1.19.3 {
-        if (!net.minecraft.core.Registry.FLUID.containsKey(id)) {
-            throw new IllegalArgumentException("Unknown fluid: " + id);
+    /** Evaluate explicitly optional fluid requirements before decoding or publishing a recipe.
+     * Missing ordinary (non-optional) recipe fluids remain a reload error. */
+    private static boolean fluidRequirementsMet(JsonObject json) {
+        boolean enabled = true;
+        for (String key : List.of("required_fluids", "absent_fluids")) {
+            if (!json.has(key)) continue;
+            JsonElement value = json.get(key);
+            if (!value.isJsonArray()) throw new IllegalArgumentException(key + " must be an array of fluid IDs");
+            boolean expected = key.equals("required_fluids");
+            for (JsonElement element : value.getAsJsonArray()) {
+                if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException(key + " must contain fluid ID strings");
+                }
+                ResourceLocation id = ResourceLocation.tryParse(element.getAsString());
+                if (id == null || !id.toString().equals(element.getAsString())) {
+                    throw new IllegalArgumentException("Invalid fluid requirement: " + element);
+                }
+                // Validate all conditions, even when an earlier one already disabled the recipe.
+                if (registeredFluid(id) != expected) enabled = false;
+            }
         }
+        return enabled;
+    }
+
+    private static boolean registeredFluid(ResourceLocation id) {
+        //? if <1.19.3 {
+        return net.minecraft.core.Registry.FLUID.containsKey(id);
         //?} else {
         /*?
-        if (!BuiltInRegistries.FLUID.containsKey(id)) {
-            throw new IllegalArgumentException("Unknown fluid: " + id);
-        }
+        return BuiltInRegistries.FLUID.containsKey(id);
         ?*/
         //?}
+    }
+
+    private static FluidVariant fluid(ResourceLocation id) {
+        if (!registeredFluid(id)) throw new IllegalArgumentException("Unknown fluid: " + id);
         return FluidVariant.of(id);
     }
 

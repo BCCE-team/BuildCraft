@@ -43,10 +43,10 @@ class RecipeContractsTest(unittest.TestCase):
                 base = ROOT / "source-families" / family / "src/main/resources/data/buildcraftfactory" / directory
                 distiller = sorted((base / "distiller").rglob("*.json"))
                 heat = sorted((base / "heat_exchanger").rglob("*.json"))
-                self.assertEqual(len(distiller), 13)
+                self.assertEqual(len(distiller), 15)
                 self.assertEqual(len(heat), 42)
                 manifest = json.loads((base.parent / "bundled_machine_recipes.json").read_text(encoding="utf-8"))
-                self.assertEqual(len(manifest), 55)
+                self.assertEqual(len(manifest), 57)
                 self.assertEqual(set(manifest), {str(f.relative_to(base.parent)).replace("\\", "/") for f in [*distiller, *heat]})
                 fluid_inputs = set()
                 for path in distiller:
@@ -62,6 +62,13 @@ class RecipeContractsTest(unittest.TestCase):
                         self.assertEqual(data["input"], {"fluid": "buildcraftenergy:" + path.stem.removeprefix("classic_"), "amount_mb": 8})
                         self.assertEqual(data["outputs"], {"liquid": {"fluid": "buildcraftenergy:fuel_dense", "amount_mb": 8}})
                         self.assertEqual(data["energy"]["mj"], 32)
+                    elif path.parent.name == "forestry":
+                        self.assertIn(path.stem, ("ethanol", "bio_ethanol"))
+                        self.assertEqual(data["input"], {"fluid": "forestry:biomass", "amount_mb": 10})
+                        self.assertEqual(data["outputs"], {"liquid": {"fluid": "forestry:" + path.stem, "amount_mb": 3}})
+                        self.assertEqual(data["required_fluids"], ["forestry:biomass", "forestry:" + path.stem])
+                        self.assertEqual(data.get("absent_fluids", []), ["forestry:ethanol"] if path.stem == "bio_ethanol" else [])
+                        self.assertEqual(data["energy"]["mj"], 60)
                     else:
                         self.assertNotIn(data["input"]["fluid"], fluid_inputs)
                         fluid_inputs.add(data["input"]["fluid"])

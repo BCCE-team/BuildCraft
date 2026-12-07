@@ -1,0 +1,23 @@
+{
+  "type": "buildcraftfactory:distillation",
+  "required_fluids": [
+    "forestry:biomass",
+    "forestry:bio_ethanol"
+  ],
+  "absent_fluids": [
+    "forestry:ethanol"
+  ],
+  "input": {
+    "fluid": "forestry:biomass",
+    "amount_mb": 10
+  },
+  "outputs": {
+    "liquid": {
+      "fluid": "forestry:bio_ethanol",
+      "amount_mb": 3
+    }
+  },
+  "energy": {
+    "mj": 60
+  }
+}

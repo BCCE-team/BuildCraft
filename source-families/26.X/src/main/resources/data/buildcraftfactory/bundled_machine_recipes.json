@@ -12,6 +12,8 @@
   "recipe/distiller/classic_oil.json",
   "recipe/distiller/classic_oil_heat_1.json",
   "recipe/distiller/classic_oil_heat_2.json",
+  "recipe/distiller/forestry/bio_ethanol.json",
+  "recipe/distiller/forestry/ethanol.json",
   "recipe/heat_exchanger/cooling/buildcraftenergy/fuel_dense_heat_1_to_fuel_dense.json",
   "recipe/heat_exchanger/cooling/buildcraftenergy/fuel_dense_heat_2_to_fuel_dense_heat_1.json",
   "recipe/heat_exchanger/cooling/buildcraftenergy/fuel_gaseous_heat_1_to_fuel_gaseous.json",
