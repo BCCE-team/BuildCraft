@@ -90,7 +90,8 @@ public final class BCMenuUtil {
             slot.setChanged();
         } else if (!StackUtil.canMerge(carried, StackUtil.asNonNull(slot.getItem()))) {
             ItemStack copy = carried.copy();
-            copy.setCount(1);
+            int count = phantom.canAdjustCount() && dragType != 1 ? carried.getCount() : 1;
+            copy.setCount(Math.min(count, copy.getMaxStackSize()));
             slot.set(copy);
             slot.setChanged();
         } else if (phantom.canAdjustCount()) {
