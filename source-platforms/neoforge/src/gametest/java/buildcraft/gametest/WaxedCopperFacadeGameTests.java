@@ -7,14 +7,8 @@ import buildcraft.silicon.plug.FacadeStateManager;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-//? if >=26.2 {
-import net.minecraft.resources.Identifier;
-//? } else {
-import net.minecraft.resources.ResourceLocation;
-//? }
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -49,7 +43,9 @@ public final class WaxedCopperFacadeGameTests {
     };
 
     private static final String[] REJECTED_IDS = {
+        //? if >=1.21.9 {
         "minecraft:waxed_lightning_rod",
+        //? }
         "minecraft:waxed_copper_grate"
     };
 
@@ -101,16 +97,13 @@ public final class WaxedCopperFacadeGameTests {
     }
 
     private static Block block(String id) {
-//? if >=26.2 {
-        return BuiltInRegistries.BLOCK.get(Identifier.parse(id))
-            .map(net.minecraft.core.Holder.Reference::value).orElse(null);
-//? } else {
-        ResourceLocation key = ResourceLocation.tryParse(id);
-        if (key == null) {
-            return null;
+        // Registry iteration avoids the Identifier / ResourceLocation and lookup API changes
+        // across the supported Minecraft versions.
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (id.equals(BuiltInRegistries.BLOCK.getKey(block).toString())) {
+                return block;
+            }
         }
-        Block block = BuiltInRegistries.BLOCK.get(key);
-        return block == Blocks.AIR ? null : block;
-//? }
+        return null;
     }
 }

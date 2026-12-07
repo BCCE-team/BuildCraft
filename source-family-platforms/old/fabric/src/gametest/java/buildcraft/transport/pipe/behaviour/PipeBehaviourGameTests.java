@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -14,6 +17,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import buildcraft.lib.fluid.FluidStack;
 
+import buildcraft.transport.internal.pipe.FluidAction;
+import buildcraft.lib.internal.core.IStackFilter;
+import buildcraft.transport.internal.pipe.IFlowItems;
 import buildcraft.transport.internal.pipe.IPipe.ConnectedType;
 import buildcraft.transport.internal.pipe.PipeEventFluid;
 import buildcraft.transport.internal.pipe.PipeEventItem;
@@ -84,6 +90,48 @@ public final class PipeBehaviourGameTests {
             "named filter did not survive NBT");
         require(helper, restored.filters.getSlots() == PipeBehaviourDiamond.FILTERS_PER_SIDE * 6,
             "filter inventory changed size after NBT load");
+        helper.succeed();
+    }
+
+    public static void woodDiamondRoundRobinSkipsMissingFilterItems(GameTestHelper helper) {
+        TestPipe pipe = new TestPipe(helper.getLevel());
+        PipeBehaviourWoodDiamond behaviour = new PipeBehaviourWoodDiamond(pipe);
+        pipe.setBehaviour(behaviour);
+        behaviour.filterMode = PipeBehaviourWoodDiamond.FilterMode.ROUND_ROBIN;
+        behaviour.filters.setStackInSlot(0, new ItemStack(Items.APPLE));
+        behaviour.filters.setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
+        behaviour.currentFilter = 0;
+        behaviour.filterValid = true;
+
+        // A power or inventory probe must not move the filter index.
+        FilterInventoryFlow ironOnly = new FilterInventoryFlow(new ItemStack(Items.IRON_INGOT, 8));
+        int simulated = behaviour.extractItems(ironOnly, Direction.NORTH, 1, FluidAction.SIMULATE);
+        require(helper, simulated == 1, "round robin simulate did not see the later filter item: " + simulated);
+        require(helper, behaviour.currentFilter == 0, "simulate moved currentFilter to " + behaviour.currentFilter);
+        require(helper, ironOnly.stock.getCount() == 8, "simulate extracted from the inventory");
+
+        int extracted = behaviour.extractItems(ironOnly, Direction.NORTH, 1, FluidAction.EXECUTE);
+        require(helper, extracted == 1, "round robin did not skip the missing apple and extract iron: " + extracted);
+        require(helper, ironOnly.stock.getCount() == 7, "inventory count after extract was " + ironOnly.stock.getCount());
+        // After extracting the iron filter (slot 1), advanceFilter wraps to the next
+        // non-empty slot, which is the apple in slot 0.
+        require(helper, behaviour.currentFilter == 0,
+            "after skipping, currentFilter was " + behaviour.currentFilter + ", expected the next non-empty slot (0)");
+
+        FilterInventoryFlow unmatched = new FilterInventoryFlow(new ItemStack(Items.GOLD_INGOT, 4));
+        int start = behaviour.currentFilter;
+        int none = behaviour.extractItems(unmatched, Direction.NORTH, 1, FluidAction.EXECUTE);
+        require(helper, none == 0, "round robin extracted an unfiltered item: " + none);
+        require(helper, behaviour.currentFilter == start, "round robin spun currentFilter when nothing matched");
+        require(helper, unmatched.stock.getCount() == 4, "unmatched inventory was changed");
+
+        // When the current filter item is present, keep rotating in order.
+        FilterInventoryFlow apples = new FilterInventoryFlow(new ItemStack(Items.APPLE, 3));
+        behaviour.currentFilter = 0;
+        int apple = behaviour.extractItems(apples, Direction.NORTH, 1, FluidAction.EXECUTE);
+        require(helper, apple == 1, "round robin did not extract the current apple filter: " + apple);
+        require(helper, behaviour.currentFilter == 1, "successful apple extract did not advance to the iron filter");
+
         helper.succeed();
     }
 
@@ -204,6 +252,48 @@ public final class PipeBehaviourGameTests {
     private static void require(GameTestHelper helper, boolean condition, String message) {
         if (!condition) {
             helper.fail(message);
+        }
+    }
+
+    /** One-stack inventory used to drive {@link PipeBehaviourWoodDiamond#extractItems}. */
+    private static final class FilterInventoryFlow implements IFlowItems {
+        private final ItemStack stock;
+
+        private FilterInventoryFlow(ItemStack stock) {
+            this.stock = stock;
+        }
+
+        @Override
+        public int tryExtractItems(int count, Direction from, @Nullable DyeColor colour, IStackFilter filter,
+            FluidAction simulate) {
+            if (count <= 0 || stock.isEmpty() || !filter.matches(stock)) {
+                return 0;
+            }
+            int taken = Math.min(count, stock.getCount());
+            if (simulate.execute()) {
+                stock.shrink(taken);
+            }
+            return taken;
+        }
+
+        @Override
+        public void insertItemsForce(@Nonnull ItemStack stack, Direction from, @Nullable DyeColor colour, double speed) {
+        }
+
+        @Override
+        public void sendPhantomItem(@Nonnull ItemStack stack, @Nullable Direction from, @Nullable Direction to,
+            @Nullable DyeColor colour) {
+        }
+
+        @Override
+        public boolean canInjectItems(Direction from) {
+            return false;
+        }
+
+        @Override
+        @Nonnull
+        public ItemStack injectItem(@Nonnull ItemStack stack, boolean doAdd, Direction from, DyeColor color, double speed) {
+            return stack;
         }
     }
 }

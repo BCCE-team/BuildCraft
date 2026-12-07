@@ -1117,6 +1117,16 @@ public final class FabricParityGameTests {
         buildcraft.gametest.SystemFluidReconfigurationGameTests.waterloggedColouredPipeNetworkRecoversWithoutInventingWater(helper);
     }
 
+    @GameTest(structure = "buildcraftlib:empty3x3x3", maxTicks = 20)
+    public void waxedCopperBlocksAreValidFacades(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.WaxedCopperFacadeGameTests.waxedCopperBlocksAreValidFacades(helper);
+    }
+
+    @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 20)
+    public void woodDiamondRoundRobinSkipsMissingFilterItems(GameTestHelper helper) throws Exception {
+        buildcraft.transport.pipe.behaviour.PipeBehaviourGameTests.woodDiamondRoundRobinSkipsMissingFilterItems(helper);
+    }
+
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 20)
     public void woodenFeExtractionUsesSimulationAndNeverOverfills(GameTestHelper helper) throws Exception {
         buildcraft.transport.pipe.flow.PipeForgeEnergyGameTests.woodenFeExtractionUsesSimulationAndNeverOverfills(helper);

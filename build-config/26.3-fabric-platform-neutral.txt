@@ -384,6 +384,7 @@ source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/System
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/SystemTankRestoreGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/SystemTransportGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/WaterloggingGameTests.java
+source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/WaxedCopperFacadeGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/gametest/WorkbenchRollbackGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/transport/pipe/PipeTopologySettleGameTests.java
 source-family-platforms/26.X/fabric/src/gametest/java/buildcraft/transport/pipe/behaviour/PipeBehaviourGameTests.java
