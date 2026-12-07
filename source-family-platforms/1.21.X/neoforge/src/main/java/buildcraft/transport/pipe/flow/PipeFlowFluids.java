@@ -812,6 +812,15 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
         }
     }
 
+    /** Whether the neighbouring storage would take fluid from this pipe right now (simulated, 1 mB). */
+    private boolean neighbourAccepts(FluidStorage<FluidStack> neighbour) {
+        try {
+            return neighbour.fill(currentFluid.copyWithAmount(1), true) > 0;
+        } catch (RuntimeException rejectedByHandler) {
+            return false;
+        }
+    }
+
     private int moveFromCenter() {
         int moved = 0;
         Section center = sections.get(EnumPipePart.CENTER);
@@ -831,10 +840,14 @@ public class PipeFlowFluids extends PipeFlow implements IFlowFluid, IDebuggable 
             if (!section.getCurrentDirection().canOutput()) {
                 continue;
             }
-            if (
-                section.getMaxFilled() > 0
-                && pipe.getHolder().getCapabilityFromPipe(direction, CapUtil.CAP_FLUIDS) != null
-            ) {
+            if (section.getMaxFilled() <= 0) {
+                continue;
+            }
+            // Do not buffer fluid into a side whose neighbour refuses it right now (full, or taken as an input by an
+            // opposing flow). Doing so re-marks the side as OUT every tick, which locks out the opposing flow and
+            // back-fills it with this pipe's fluid.
+            FluidStorage<FluidStack> neighbour = StorageAdapters.fromNativeFluids(pipe.getHolder().getCapabilityFromPipe(direction, CapUtil.CAP_FLUIDS));
+            if (neighbour != null && neighbourAccepts(neighbour)) {
                 realDirections.add(direction);
             }
         }
