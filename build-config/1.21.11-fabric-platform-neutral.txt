@@ -172,4 +172,3 @@ source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/transport/tile/Ti
 source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/core/client/render/RenderVolumeBoxes.java
 
 # ProjectE EMC mapper for the 1.21.1 Fabric target; it uses only vanilla and ProjectE APIs.
-source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/compat/projecte/BuildCraftMachineMapper.java
