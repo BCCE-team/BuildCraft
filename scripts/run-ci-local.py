@@ -107,6 +107,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Validate FE Engine and MJ Dynamo parity", (sys.executable, "scripts/validate-fe-mj-engine-parity.py")),
     ("Test converter upgrade output and energy conservation", _unittest_command("test_converter_upgrade_output.py")),
     ("Validate JEI crafting layout parity", (sys.executable, "scripts/validate-jei-crafting-layouts.py")),
+    ("Validate ProjectE conversion data", (sys.executable, "scripts/validate-projecte.py")),
     ("Validate gameplay, render and performance regressions", (sys.executable, "scripts/validate-regressions.py")),
     ("Validate guidebook runtime claims", (sys.executable, "scripts/validate-guide-runtime-claims.py")),
     ("Test all-target waterlogging parity", _unittest_command("test_waterlogging_parity.py")),

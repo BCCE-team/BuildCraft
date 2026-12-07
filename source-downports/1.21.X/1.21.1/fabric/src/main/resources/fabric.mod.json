@@ -60,9 +60,12 @@
     "team_reborn_energy": ">=4.1.0"
   },
   "custom": {
-    "buildcraft:port_target": "1.21.1-fabric"
+    "buildcraft:port_target": "1.21.1-fabric",
+    "projecte:recipe_type_mappers": ["buildcraft.compat.projecte.BuildCraftRecipeMapper"],
+    "projecte:emc_mappers": ["buildcraft.compat.projecte.BuildCraftMachineMapper"]
   },
   "suggests": {
+    "projecte": "*",
     "jei": "*",
     "roughlyenoughitems": "*",
     "jade": "*",

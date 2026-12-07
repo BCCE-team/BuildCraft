@@ -67,17 +67,20 @@ def booleanProperty = { String key, boolean fallback ->
     providers.gradleProperty(key).map { it.toBoolean() }.getOrElse(fallback)
 }
 
-// Only normal development runs (or the explicit all profile) use Classic Pipes.
+// Optional mods join normal development runs (or the explicit all profile).
 // Keep CI base/viewer/modpack runs and GameTests isolated, and skip unsupported targets.
 def classicPipesRuntimeProfile = providers.gradleProperty('ci_runtime_profile')
         .map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default')
 def classicPipesWorldJoin = providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)
 def classicPipesGameTest = gradle.startParameter.taskNames.any { it.toLowerCase(java.util.Locale.ROOT).contains('gametest') }
-def devClassicPipesRequested = booleanProperty('dev_classic_pipes', true) &&
-        !classicPipesWorldJoin && !classicPipesGameTest &&
+def defaultDevRuntime = !classicPipesWorldJoin && !classicPipesGameTest &&
         (classicPipesRuntimeProfile in ['default', 'all']) &&
         !booleanProperty('use_production_jar_runtime', false)
+def devClassicPipesRequested = booleanProperty('dev_classic_pipes', true) && defaultDevRuntime
 def devClassicPipesDependency = devClassicPipesRequested ? optionalProperty('deps.classic_pipes') : ''
+// Preserve the existing flag as an explicit override (including opt-out).
+def devProjecteRuntime = providers.gradleProperty('bcceProjecteDev')
+        .map { it.toBoolean() }.getOrElse(defaultDevRuntime)
 
 def recipeViewerMod = requiredProperty('recipe_viewer_mod').toLowerCase(java.util.Locale.ROOT)
 if (!(recipeViewerMod in ['jei', 'rei', 'emi'])) {
@@ -283,6 +286,7 @@ project.ext.bcTarget = [
         recipeViewerMod: recipeViewerMod,
         devClassicPipesRequested: devClassicPipesRequested,
         devClassicPipesDependency: devClassicPipesDependency,
+        devProjecteRuntime: devProjecteRuntime,
         configuredProperty: configuredProperty,
         requiredProperty: requiredProperty,
         optionalProperty: optionalProperty,

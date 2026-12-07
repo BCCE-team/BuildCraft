@@ -235,6 +235,9 @@ jobs:
       - name: Validate JEI crafting layout parity
         run: python scripts/validate-jei-crafting-layouts.py
 
+      - name: Validate ProjectE conversion data
+        run: python scripts/validate-projecte.py
+
       - name: Validate gameplay, render and performance regressions
         run: python scripts/validate-regressions.py
 

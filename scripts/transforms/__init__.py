@@ -11,6 +11,7 @@ from .gametest import generate_gametest_registry, transform_gametest_source
 from .java_symbols import downport_symbols
 from .lib_symbols import upgrade_lib_symbols
 from .resources import apply_resource_transforms, generate_target_resources
+from .projecte import generate_projecte_resources
 
 
 def apply_text_transforms(
@@ -41,6 +42,7 @@ def generate_target_files(
     generated = generate_target_resources(
         destination_root, minecraft=minecraft, family=family, platform=platform
     )
+    generated += generate_projecte_resources(destination_root, minecraft=minecraft)
     generated += generate_gametest_registry(
         destination_root, minecraft=minecraft, family=family, platform=platform
     )

@@ -63,7 +63,7 @@ public class GateLogicChangeRecipe extends CustomRecipe{
 		    			  gateTag.putInt("logic", EnumGateLogic.OR.ordinal());
 		    		  else
 		    			  gateTag.putInt("logic", EnumGateLogic.AND.ordinal());
-		    		  return gate.getStack(new GateVariant(tag));
+		    		  return gate.getStack(new GateVariant(gateTag));
 		    	  }
 		    	  BCLog.logger.error("GateLogicChangeRecipe:Encounter a gate with missing gate nbt!");
 			} catch (Exception e) {

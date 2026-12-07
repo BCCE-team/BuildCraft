@@ -8,6 +8,7 @@ def repositoryRoot = bc.repositoryRoot
 def configuredProperty = bc.configuredProperty
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
+def projecteDependency = optionalProperty('deps.projecte')
 def booleanProperty = bc.booleanProperty
 def minecraftVersion = bc.minecraftVersion
 def forgeVersion = requiredProperty('deps.forge')
@@ -86,6 +87,10 @@ sourceSets {
         compileClasspath = sourceSets.apiV2.output + sourceSets.apiV2.compileClasspath
         runtimeClasspath = output + compileClasspath
     }
+}
+
+if (!projecteDependency) {
+    sourceSets.main.java.exclude 'buildcraft/compat/projecte/**'
 }
 
 if (!jeiCompatEnabled) {
@@ -346,6 +351,14 @@ repositories {
         filter { includeGroup 'maven.modrinth' }
     }
 
+    exclusiveContent {
+        forRepository {
+            maven { name = 'CurseMavenProjectE'; url = 'https://cursemaven.com' }
+        }
+        forRepositories(fg.repository)
+        filter { includeModule 'curse.maven', 'projecte-226410' }
+    }
+
     // Resolve Forge's own ModLauncher from the Forge Maven, not NeoForge Maven.
     // Keep the module exclusive so an unrelated Sponge outage cannot block these targets.
     exclusiveContent {
@@ -382,6 +395,13 @@ configurations.configureEach {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}"
+
+    if (projecteDependency) {
+        compileOnly(fg.deobf(projecteDependency)) { transitive = false }
+        if (bc.devProjecteRuntime) {
+            runtimeOnly(fg.deobf(projecteDependency)) { transitive = false }
+        }
+    }
 
     def jeiDependency = optionalProperty('deps.jei')
     if (jeiCompatEnabled && jeiDependency) {

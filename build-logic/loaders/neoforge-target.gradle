@@ -8,6 +8,7 @@ def repositoryRoot = bc.repositoryRoot
 def configuredProperty = bc.configuredProperty
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
+def projecteDependency = optionalProperty('deps.projecte')
 def booleanProperty = bc.booleanProperty
 def minecraftVersion = bc.minecraftVersion
 def neoForgeVersion = requiredProperty('deps.neoforge')
@@ -92,6 +93,10 @@ sourceSets {
 if (!emiDependency) {
     sourceSets.main.java.exclude 'buildcraft/compat/emi/**'
 }
+if (!projecteDependency) {
+    sourceSets.main.java.exclude 'buildcraft/compat/projecte/**'
+}
+
 if (!jeiCompatEnabled) {
     sourceSets.main.java.exclude 'buildcraft/compat/jei/**'
 }
@@ -435,7 +440,10 @@ repositories {
         forRepository {
             maven { name = 'CurseMaven'; url = 'https://cursemaven.com' }
         }
-        filter { includeModule 'curse.maven', 'classic-pipes-1351745' }
+        filter {
+            includeModule 'curse.maven', 'classic-pipes-1351745'
+            includeModule 'curse.maven', 'projecte-226410'
+        }
     }
 
     maven {
@@ -445,6 +453,12 @@ repositories {
 }
 
 dependencies {
+    if (projecteDependency) {
+        compileOnly(projecteDependency) { transitive = false }
+        if (bc.devProjecteRuntime) {
+            localRuntime(projecteDependency) { transitive = false }
+        }
+    }
     def jeiDependency = optionalProperty('deps.jei')
     if (jeiCompatEnabled && jeiDependency) {
         compileOnly jeiDependency

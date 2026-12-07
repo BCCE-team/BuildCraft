@@ -60,6 +60,9 @@ public final class CountedIngredient {
 
     public int count() { return count; }
 
+    /** Exact stack constraint, or an empty stack for an ordinary ingredient. */
+    public ItemStack exactStack() { return exact == null ? ItemStack.EMPTY : exact.copy(); }
+
     /** Test item identity and components without imposing the required count. */
     public boolean matchesItem(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;

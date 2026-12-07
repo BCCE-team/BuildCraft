@@ -174,6 +174,9 @@ def _apply_compile_exclusions(project_root: Path, properties: dict[str, str], ta
         if not _compat_enabled(properties, target, name):
             shutil.rmtree(java_root / "buildcraft/compat" / name, ignore_errors=True)
 
+    if not _target_property(properties, target, "deps.projecte"):
+        shutil.rmtree(java_root / "buildcraft/compat/projecte", ignore_errors=True)
+
     if not _bool_property(properties, target, "compile.datagen.enabled", True):
         for relative in DATAGEN_DISABLED_SOURCES:
             (project_root / relative).unlink(missing_ok=True)
@@ -263,6 +266,20 @@ def _classic_pipes_gradle_header(properties: dict[str, str], target: str) -> str
     )
 
 
+def _projecte_gradle_header(properties: dict[str, str], target: str) -> str:
+    dependency = _target_property(properties, target, "deps.projecte")
+    if not dependency:
+        return ""
+    return (
+        f"def projecteDependency = {_groovy(dependency)}\n"
+        "def defaultProjecteDevRuntime = !gradle.startParameter.taskNames.any { it.toLowerCase(java.util.Locale.ROOT).contains('gametest') }\n"
+        "        && !providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && !providers.gradleProperty('use_production_jar_runtime').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && (providers.gradleProperty('ci_runtime_profile').map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default') in ['default', 'all'])\n"
+        "def devProjecteRuntime = providers.gradleProperty('bcceProjecteDev').map { it.toBoolean() }.getOrElse(defaultProjecteDevRuntime)\n\n"
+    )
+
+
 def _classic_pipes_gradle_footer() -> str:
     return (
         "\nproject.ext.classicPipesDevRequested = classicPipesRequested\n"
@@ -303,7 +320,12 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
     )
 
     deps.append("    if (classicPipesDependency) runtimeOnly(fg.deobf(classicPipesDependency)) { transitive = false }")
-    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
+    if _target_property(properties, target, "deps.projecte"):
+        deps.extend([
+            "    compileOnly(fg.deobf(projecteDependency)) { transitive = false }",
+            "    if (devProjecteRuntime) runtimeOnly(fg.deobf(projecteDependency)) { transitive = false }",
+        ])
+    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
 
 def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
@@ -361,6 +383,11 @@ repositories {{
         }}
         forRepositories(fg.repository)
         filter {{ includeGroup 'maven.modrinth' }}
+    }}
+    exclusiveContent {{
+        forRepository {{ maven {{ name = 'CurseMavenProjectE'; url = 'https://cursemaven.com' }} }}
+        forRepositories(fg.repository)
+        filter {{ includeModule 'curse.maven', 'projecte-226410' }}
     }}
     maven {{
         name = 'Sponge'
@@ -456,7 +483,12 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
     )
 
     deps.append("    if (classicPipesDependency) localRuntime(classicPipesDependency) { transitive = false }")
-    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + f"""def runDirectory = file('run')
+    if _target_property(properties, target, "deps.projecte"):
+        deps.extend([
+            "    compileOnly(projecteDependency) { transitive = false }",
+            "    if (devProjecteRuntime) localRuntime(projecteDependency) { transitive = false }",
+        ])
+    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
 def generatedResources = layout.buildDirectory.dir('generated-resources/datagen').get().asFile
 
@@ -532,7 +564,10 @@ repositories {{
     }}
     exclusiveContent {{
         forRepository {{ maven {{ name = 'CurseMaven'; url = 'https://cursemaven.com' }} }}
-        filter {{ includeModule 'curse.maven', 'classic-pipes-1351745' }}
+        filter {{
+            includeModule 'curse.maven', 'classic-pipes-1351745'
+            includeModule 'curse.maven', 'projecte-226410'
+        }}
     }}
     maven {{
         name = 'Sponge'

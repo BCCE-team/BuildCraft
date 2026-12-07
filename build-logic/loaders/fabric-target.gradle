@@ -7,6 +7,7 @@ def targetName = bc.targetName
 def minecraftVersion = bc.minecraftVersion
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
+def projecteDependency = optionalProperty('deps.projecte')
 def modVersion = bc.modVersion
 def sourceDirs = bc.effectiveDirs
 def prepareEffectiveSource = bc.prepareEffectiveSource
@@ -55,7 +56,10 @@ repositories {
         forRepository {
             maven { name = 'CurseMaven'; url = 'https://cursemaven.com' }
         }
-        filter { includeModule 'curse.maven', 'pf-emi-1654612' }
+        filter {
+            includeModule 'curse.maven', 'pf-emi-1654612'
+            includeModule 'curse.maven', 'projectef-1618732'
+        }
     }
     // Cloth Config's Fabric distribution nests basic-math; expose it to javac.
     exclusiveContent {
@@ -195,6 +199,10 @@ fabricApi {
     }
 }
 }
+if (!projecteDependency) {
+    sourceSets.main.java.exclude 'buildcraft/compat/projecte/**'
+}
+
 sourceSets.gametest.java.setSrcDirs(sourceDirs('src/gametest/java'))
 sourceSets.gametest.resources.setSrcDirs(sourceDirs('src/gametest/resources'))
 
@@ -204,6 +212,12 @@ dependencies {
     def modImpl = remapping ? "modImplementation" : "implementation"
     def modCompile = remapping ? "modCompileOnly" : "compileOnly"
     def modRuntime = remapping ? "modRuntimeOnly" : "runtimeOnly"
+    if (projecteDependency) {
+        add(modCompile, projecteDependency) { transitive = false }
+        if (bc.devProjecteRuntime) {
+            add(modRuntime, projecteDependency) { transitive = false }
+        }
+    }
     add(modImpl, "net.fabricmc:fabric-loader:${requiredProperty('deps.fabric_loader')}")
     add(modImpl, "net.fabricmc.fabric-api:fabric-api:${requiredProperty('deps.fabric_api')}")
     add(modImpl, "teamreborn:energy:${requiredProperty('deps.energy')}")
