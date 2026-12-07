@@ -703,6 +703,26 @@ public enum FacadeStateManager implements FacadeMaterialAdapter {
         }
     }
 
+
+    private static final Set<String> ALLOWED_WAXED_COPPER_FACADE_PATHS = Set.of(
+        "waxed_copper_block",
+        "waxed_exposed_copper",
+        "waxed_weathered_copper",
+        "waxed_oxidized_copper",
+        "waxed_cut_copper",
+        "waxed_exposed_cut_copper",
+        "waxed_weathered_cut_copper",
+        "waxed_oxidized_cut_copper",
+        "waxed_chiseled_copper",
+        "waxed_exposed_chiseled_copper",
+        "waxed_weathered_chiseled_copper",
+        "waxed_oxidized_chiseled_copper",
+        "waxed_copper_bulb",
+        "waxed_exposed_copper_bulb",
+        "waxed_weathered_copper_bulb",
+        "waxed_oxidized_copper_bulb"
+    );
+
     private static boolean isUserBlacklistedFacadeBlock(Block block) {
 //? if mc_26_x {
         Identifier key = BuiltInRegistries.BLOCK.getKey(block);
@@ -713,7 +733,10 @@ public enum FacadeStateManager implements FacadeMaterialAdapter {
             return false;
         }
         String path = key.getPath();
-        if (path.startsWith("waxed_")) {
+        // Full-cube waxed copper is a valid facade material. The prefix
+        // blacklist was meant to skip look-alike or non-cube waxed blocks, but
+        // it also blocked crafting a facade from the waxed block a player has.
+        if (path.startsWith("waxed_") && !ALLOWED_WAXED_COPPER_FACADE_PATHS.contains(path)) {
             return true;
         }
         if (path.contains("chute") || path.contains("vine") || path.contains("sculk_vein") || path.contains("glow_lichen")
