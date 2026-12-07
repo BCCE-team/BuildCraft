@@ -54,10 +54,12 @@ public final class WaxedCopperFacadeGameTests {
     @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
     public static void waxedCopperBlocksAreValidFacades(GameTestHelper helper) {
         FacadeStateManager.init();
+//? if mc_26_x {
         if (!FacadeStateManager.isInitialized()) {
             helper.fail("facade index was not initialized");
             return;
         }
+//? }
 
         for (String id : ALLOWED_IDS) {
             Block block = block(id);

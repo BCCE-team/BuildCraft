@@ -136,6 +136,14 @@ def main():
             for name in ('RecipeMapping', 'BuildCraftRecipeMapper', 'MachineRecipeMappings', 'BuildCraftMachineMapper'):
                 rel = f'src/main/java/buildcraft/compat/projecte/{name}.java'
                 src = resolve_effective_source(layout, props, rel)
+                if name == 'BuildCraftMachineMapper':
+                    if minecraft == '1.21.1' and enabled:
+                        # The two ProjectE ports expose different addMappings signatures.
+                        # Only their explicit 1.21.1 loader downports own these adapters.
+                        assert layout.family_platform_downport_root is not None, target
+                        assert src == layout.family_platform_downport_root / rel, (target, src)
+                    elif version_tuple(minecraft) > version_tuple('1.21.1'):
+                        assert src is None, (target, 'unexpected ProjectE machine adapter', src)
                 if src is None:
                     assert not enabled, (target, rel)
                     continue
@@ -162,7 +170,12 @@ def main():
                 assert ('group.dummy()' in helper) == modern
                 assert ('group.getA()' in helper) != modern
                 assert ('CommentedFileConfig config' in machine) != modern
+                if target == '1.21.1-neoforge':
+                    assert 'ReloadableServerResources resources' in machine
+                    assert 'RecipeManager recipes' not in machine
                 if target == '1.21.1-fabric':
+                    assert 'RecipeManager recipes' in machine
+                    assert 'ReloadableServerResources resources' not in machine
                     rel = 'src/main/resources/fabric.mod.json'
                     src = resolve_effective_source(layout, props, rel)
                     assert src is not None

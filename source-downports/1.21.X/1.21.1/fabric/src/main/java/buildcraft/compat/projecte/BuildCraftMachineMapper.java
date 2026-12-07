@@ -1,11 +1,10 @@
-//? if ==1.21.1 {
 package buildcraft.compat.projecte;
 
 import moze_intel.projecte.api.mapper.EMCMapper;
 import moze_intel.projecte.api.mapper.IEMCMapper;
 import moze_intel.projecte.api.mapper.collector.IMappingCollector;
 import moze_intel.projecte.api.nss.NormalizedSimpleStack;
-import net.minecraft.server.ReloadableServerResources;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -16,9 +15,8 @@ public final class BuildCraftMachineMapper implements IEMCMapper<NormalizedSimpl
     @Override public String getTranslationKey() { return "buildcraft.projecte.machines"; }
 
     @Override
-    public void addMappings(IMappingCollector<NormalizedSimpleStack, Long> collector, ReloadableServerResources resources,
+    public void addMappings(IMappingCollector<NormalizedSimpleStack, Long> collector, RecipeManager recipes,
                             RegistryAccess registries, ResourceManager resourceManager) {
         MachineRecipeMappings.map(collector);
     }
 }
-//?}
