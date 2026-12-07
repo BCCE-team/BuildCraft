@@ -229,14 +229,35 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
     @Override
 //?}
     protected int extractItems(IFlowItems flow, Direction dir, int count, FluidAction simulate) {
-        if (filters.getStackInSlot(currentFilter).isEmpty()) {
-            advanceFilter();
+        if (filterMode != FilterMode.ROUND_ROBIN) {
+            if (filters.getStackInSlot(currentFilter).isEmpty()) {
+                advanceFilter();
+            }
+            return flow.tryExtractItems(1, getCurrentDir(), null, getStackFilter(), simulate);
         }
-        int extracted = flow.tryExtractItems(1, getCurrentDir(), null, getStackFilter(), simulate);
-        if (extracted > 0 && filterMode == FilterMode.ROUND_ROBIN && simulate.execute()) {
-            advanceFilter();
+
+        // Skip filter slots whose item is not in the connected inventory, matching
+        // extractFluid's ROUND_ROBIN loop. Only the current slot was previously tried,
+        // so a missing item stalled the pipe until that item appeared.
+        int slots = filters.getSlots();
+        for (int offset = 0; offset < slots; offset++) {
+            int filterIndex = (currentFilter + offset) % slots;
+            ItemStack filter = filters.getStackInSlot(filterIndex);
+            if (filter.isEmpty()) {
+                continue;
+            }
+            int extracted = flow.tryExtractItems(1, getCurrentDir(), null,
+                comparison -> StackUtil.isMatchingItemOrList(filter, comparison), simulate);
+            if (extracted > 0) {
+                if (simulate.execute()) {
+                    currentFilter = filterIndex;
+                    filterValid = true;
+                    advanceFilter();
+                }
+                return extracted;
+            }
         }
-        return extracted;
+        return 0;
     }
 
 //? if mc_26_x && (>=26.3) {
