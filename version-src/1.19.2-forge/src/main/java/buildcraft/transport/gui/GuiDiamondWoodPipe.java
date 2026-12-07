@@ -31,6 +31,7 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
     private static final int WHITE_LIST_BUTTON_ID = FilterMode.WHITE_LIST.ordinal();
     private static final int BLACK_LIST_BUTTON_ID = FilterMode.BLACK_LIST.ordinal();
     private static final int ROUND_ROBIN_BUTTON_ID = FilterMode.ROUND_ROBIN.ordinal();
+    private static final int ROUND_ROBIN_BLOCKING_BUTTON_ID = FilterMode.ROUND_ROBIN_BLOCKING.ordinal();
     private static final int SIZE_X = 175, SIZE_Y = 161;
     private static final GuiIcon ICON_GUI = new GuiIcon(TEXTURE, 0, 0, SIZE_X, SIZE_Y);
     private static final GuiIcon ICON_ROUND_ROBIN_INDEX = new GuiIcon(TEXTURE, 176, 0, 20, 20);
@@ -39,6 +40,7 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
     private GuiImageButton whiteListButton;
     private GuiImageButton blackListButton;
     private GuiImageButton roundRobinButton;
+    private GuiImageButton blockingRoundRobinButton;
 
     private PipeBehaviourWoodDiamond pipe;
 
@@ -50,7 +52,7 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
         imageWidth = SIZE_X;
         imageHeight = SIZE_Y;
         GuiHelpUtil.addSlots(mainGui, 8, 18, 9, 1, "buildcraft.help.pipe.emerald.filters.title", 0xFF_66_AA_FF, "buildcraft.help.pipe.emerald.filters.desc");
-        GuiHelpUtil.addRoot(mainGui, 7, 41, 54, 18, "buildcraft.help.pipe.emerald.mode.title", 0xFF_88_CC_88, "buildcraft.help.pipe.emerald.mode.desc");
+        GuiHelpUtil.addRoot(mainGui, 7, 41, 72, 18, "buildcraft.help.pipe.emerald.mode.title", 0xFF_88_CC_88, "buildcraft.help.pipe.emerald.mode.desc");
     }
 
     @Override
@@ -75,7 +77,12 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
         this.roundRobinButton.setToolTip(ToolTip.createLocalized("tip.PipeItemsEmerald.roundrobin"));
         this.roundRobinButton.registerListener(this);
         this.mainGui.shownElements.add(this.roundRobinButton);
-        IButtonBehaviour.createAndSetRadioButtons(whiteListButton, blackListButton, roundRobinButton);
+
+        this.blockingRoundRobinButton = new GuiImageButton(mainGui, ROUND_ROBIN_BLOCKING_BUTTON_ID, this.leftPos + 7 + 54, this.topPos + 41, 18, TEXTURE_BUTTON, 73, 19);
+        this.blockingRoundRobinButton.setToolTip(ToolTip.createLocalized("tip.PipeItemsEmerald.blocking"));
+        this.blockingRoundRobinButton.registerListener(this);
+        this.mainGui.shownElements.add(this.blockingRoundRobinButton);
+        IButtonBehaviour.createAndSetRadioButtons(whiteListButton, blackListButton, roundRobinButton, blockingRoundRobinButton);
 
         switch (pipe.filterMode) {
             case WHITE_LIST:
@@ -87,6 +94,11 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
             case ROUND_ROBIN:
                 if (roundRobinButton != null) {
                     this.roundRobinButton.activate();
+                }
+                break;
+            case ROUND_ROBIN_BLOCKING:
+                if (blockingRoundRobinButton != null) {
+                    this.blockingRoundRobinButton.activate();
                 }
                 break;
         }
@@ -120,7 +132,7 @@ public class GuiDiamondWoodPipe extends GuiBC8<ContainerDiamondWoodPipe> impleme
         if (pipe == null) {
             return;
         }
-        if (pipe.filterMode == FilterMode.ROUND_ROBIN) {
+        if (pipe.filterMode == FilterMode.ROUND_ROBIN || pipe.filterMode == FilterMode.ROUND_ROBIN_BLOCKING) {
             RenderSystem.clearColor(1, 1, 1, 1);
             GuiIcon icon = pipe.filterValid ? ICON_ROUND_ROBIN_INDEX : ICON_ROUND_ROBIN_NONE;
             int x = pipe.filterValid ? 18 * pipe.currentFilter : 0;

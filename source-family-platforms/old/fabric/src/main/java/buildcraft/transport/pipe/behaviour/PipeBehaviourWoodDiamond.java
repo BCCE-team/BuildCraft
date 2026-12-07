@@ -55,7 +55,16 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
     public enum FilterMode {
         WHITE_LIST,
         BLACK_LIST,
-        ROUND_ROBIN;
+        ROUND_ROBIN,
+        ROUND_ROBIN_BLOCKING;
+
+        public boolean usesRoundRobinCursor() {
+            return this == ROUND_ROBIN || this == ROUND_ROBIN_BLOCKING;
+        }
+
+        public boolean blocksOnMissingFilter() {
+            return this == ROUND_ROBIN_BLOCKING;
+        }
 
         public static FilterMode get(int index) {
             switch (index) {
@@ -66,6 +75,8 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
                     return BLACK_LIST;
                 case 2:
                     return ROUND_ROBIN;
+                case 3:
+                    return ROUND_ROBIN_BLOCKING;
             }
         }
     }
@@ -174,6 +185,7 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
                 return new InvertedStackFilter(
                     new DelegatingItemHandlerFilter(StackUtil::isMatchingItemOrList, filters));
             case ROUND_ROBIN:
+            case ROUND_ROBIN_BLOCKING:
                 return (comparison) -> {
                     ItemStack filter = filters.getStackInSlot(currentFilter);
                     return StackUtil.isMatchingItemOrList(filter, comparison);
@@ -183,16 +195,30 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
 
     @Override
     protected int extractItems(IFlowItems flow, Direction dir, int count, FluidAction simulate) {
-        if (filterMode != FilterMode.ROUND_ROBIN) {
+        if (!filterMode.usesRoundRobinCursor()) {
             if (filters.getStackInSlot(currentFilter).isEmpty()) {
                 advanceFilter();
             }
             return flow.tryExtractItems(1, getCurrentDir(), null, getStackFilter(), simulate);
         }
 
-        // Skip filter slots whose item is not in the connected inventory, matching
-        // extractFluid's ROUND_ROBIN loop. Only the current slot was previously tried,
-        // so a missing item stalled the pipe until that item appeared.
+        if (filters.getStackInSlot(currentFilter).isEmpty()) {
+            advanceFilter();
+        }
+        if (!filterValid) {
+            return 0;
+        }
+
+        if (filterMode.blocksOnMissingFilter()) {
+            ItemStack filter = filters.getStackInSlot(currentFilter);
+            int extracted = flow.tryExtractItems(1, getCurrentDir(), null,
+                comparison -> StackUtil.isMatchingItemOrList(filter, comparison), simulate);
+            if (extracted > 0 && simulate.execute()) {
+                advanceFilter();
+            }
+            return extracted;
+        }
+
         int slots = filters.getSlots();
         for (int offset = 0; offset < slots; offset++) {
             int filterIndex = (currentFilter + offset) % slots;
@@ -216,7 +242,7 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
 
     @Override
     protected FluidStack extractFluid(IFlowFluid flow, Direction dir, int millibuckets, FluidAction simulate) {
-        if (filterMode != FilterMode.ROUND_ROBIN && filters.getStackInSlot(currentFilter).isEmpty()) {
+        if (!filterMode.usesRoundRobinCursor() && filters.getStackInSlot(currentFilter).isEmpty()) {
             advanceFilter();
         }
 
@@ -264,6 +290,31 @@ public class PipeBehaviourWoodDiamond extends PipeBehaviourWood implements MenuP
                 FluidStack blacklistedResult = flow.tryExtractFluidAdv(millibuckets, dir, filter, simulate).getObject();
                 return blacklistedResult == null ? FluidStack.EMPTY : blacklistedResult;
             case ROUND_ROBIN:
+            case ROUND_ROBIN_BLOCKING:
+                if (filterMode.blocksOnMissingFilter()) {
+                    if (filters.getStackInSlot(currentFilter).isEmpty()) {
+                        advanceFluidFilter();
+                    }
+                    if (!filterValid) {
+                        return FluidStack.EMPTY;
+                    }
+                    ItemStack currentStack = filters.getStackInSlot(currentFilter);
+                    FluidStack currentTarget = currentStack.isEmpty() ? FluidStack.EMPTY : FluidUtil.getFirstStackContained(currentStack);
+                    if (currentTarget.isEmpty()) {
+                        advanceFluidFilter();
+                        return FluidStack.EMPTY;
+                    }
+
+                    FluidStack blockingResult = flow.tryExtractFluid(millibuckets, dir, currentTarget, simulate);
+                    if (blockingResult != null && !blockingResult.isEmpty() && blockingResult.getAmount() > 0) {
+                        if (simulate.execute()) {
+                            advanceFluidFilter();
+                        }
+                        return blockingResult;
+                    }
+                    return FluidStack.EMPTY;
+                }
+
                 int slots = filters.getSlots();
                 for (int offset = 0; offset < slots; offset++) {
                     int filterIndex = (currentFilter + offset) % slots;
