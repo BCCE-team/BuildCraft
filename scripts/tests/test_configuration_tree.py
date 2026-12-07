@@ -43,7 +43,7 @@ public class TreeProbe {
         var otherGeneral = List.of("Machines", "General");
         var otherBuilder = List.of("Machines", "Builder");
         var robotTree = ConfigurationTree.visible(List.of(builder, actions, general, otherGeneral, otherBuilder), Set.of(robots, other));
-        ok(robotTree.stream().map(ConfigurationTree.Node::path).toList().equals(List.of(other, otherBuilder, otherGeneral, robots, general, actions, builder)));
+        ok(robotTree.stream().map(ConfigurationTree.Node::path).toList().equals(List.of(other, otherGeneral, otherBuilder, robots, general, actions, builder)));
         System.out.println("Configuration tree tests passed");
     }
 }

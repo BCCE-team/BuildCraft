@@ -123,7 +123,11 @@ public final class ConfigBinding {
             if (key.contains("Sprites") || key.contains("RenderRotation") || key.startsWith("display.pipes.")) return List.of("Rendering");
             return List.of("Interface");
         }
-        if (section == Section.BALANCE) return module.equals("buildcrafttransport") ? List.of("Pipes") : List.of("Energy");
+        if (section == Section.BALANCE) {
+            // Energy loss is a power-system setting; keep its persisted transport ID unchanged.
+            return module.equals("buildcrafttransport") && !key.equals("general.pipes.energyLossEnabled")
+                ? List.of("Pipes") : List.of("Energy");
+        }
         if (key.equals("worldgen.oil.can_burn") || key.equals("worldgen.oil.oilIsDense")
                 || (module.equals("buildcraftcore") && key.equals("general.enableFragileFluidShards"))) return List.of("Gameplay Rules", "Fluids");
         if (key.startsWith("worldgen.")) return key.startsWith("worldgen.oil.spouts.") ? List.of("World Generation", "Oil", "Spouts") : List.of("World Generation", "Oil");

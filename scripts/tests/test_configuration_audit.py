@@ -62,7 +62,7 @@ public class AuditProbe {
         check(active.stream().filter(p->p.file()==BalanceIni.FileKind.ROBOTS).count()==120);
         check(active.stream().filter(p->p.key().equals("work_speed_multiplier")).count()==1);
         check(active.stream().filter(p->p.file()==BalanceIni.FileKind.MACHINES && p.key().equals("energy_cost_multiplier")).count()==7);
-        check(reg.definitions().stream().filter(d->d.id().startsWith("buildcraft:balance/")).count()==202);
+        check(reg.definitions().stream().filter(d->d.id().startsWith("buildcraft:balance/")).count()==204);
         check(reg.value(retired).isEmpty());
         check(reg.definitions().stream().anyMatch(d -> d.id().equals(ConfigurationRegistry.ROBOT_PANEL_ENABLED) && d.section() == Section.WORLD && d.kind() == Kind.BOOLEAN));
         check(BalanceConfig.machine("buildcraftfactory:distiller", "work_speed_multiplier",1)==1);

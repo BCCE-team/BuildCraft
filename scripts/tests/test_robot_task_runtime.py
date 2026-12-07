@@ -332,7 +332,7 @@ public class RobotTaskFixture {
   ok(buildcraft.lib.balance.BalanceConfig.robot("picker", "energy_cost_multiplier", 1.0) == 1.0,
    "built-in robot balance used with no legacy configuration");
   var configuration = buildcraft.lib.internal.config.ConfigurationRegistry.INSTANCE;
-  ok(configuration.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/robot/")).count() == buildcraft.lib.balance.BalanceIni.runtimeParameters().stream().filter(p -> p.file() == buildcraft.lib.balance.BalanceIni.FileKind.ROBOTS).count(),
+  ok(configuration.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/robot/")).count() == buildcraft.lib.balance.BalanceIni.runtimeParameters().stream().filter(p -> p.file() == buildcraft.lib.balance.BalanceIni.FileKind.ROBOTS).count() + 1,
    "robot balance is visible through the ordinary configuration registry");
   configuration.persistDefaults();
   RobotManager.registerAIRobot(AIRobotMain.class,"main");

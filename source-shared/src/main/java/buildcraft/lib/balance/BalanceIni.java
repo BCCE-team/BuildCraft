@@ -19,11 +19,13 @@ import java.util.Set;
 /** Pure-Java, server-authoritative balance INI store. No Minecraft or loader classes here. */
 public final class BalanceIni {
     public enum FileKind {
-        MACHINES("bcce-machine-balance.ini", "buildcraft-machines.ini"),
-        ROBOTS("bcce-robotics-balance.ini", "buildcraft-robots.ini");
+        MACHINES("bcce-machine-balance.ini", "buildcraft-machines.ini", "machine"),
+        ROBOTS("bcce-robotics-balance.ini", "buildcraft-robots.ini", "robot");
         public final String name;
         private final String legacyName;
-        FileKind(String name, String legacyName) { this.name = name; this.legacyName = legacyName; }
+        private final String scope;
+        FileKind(String name, String legacyName, String scope) { this.name = name; this.legacyName = legacyName; this.scope = scope; }
+        public String switchId() { return "buildcraft:balance/" + scope + "/use_config"; }
     }
     public record Parameter(FileKind file, String section, String key, String defaultValue,
                             double minimum, double maximum, boolean integral) {
@@ -45,6 +47,7 @@ public final class BalanceIni {
         }
     }
     private static final int SCHEMA_VERSION = 1;
+    private static final String USE_CONFIG = "meta/use_config";
     private static final String[] MACHINES = {
         "buildcraftfactory:pump", "buildcraftfactory:distiller", "buildcraftfactory:heat_exchanger",
         "buildcraftfactory:mining_well", "buildcraftbuilders:quarry", "buildcraftbuilders:builder",
@@ -257,8 +260,8 @@ public final class BalanceIni {
 
     private final Path configRoot;
     private final Path directory;
-    private record Snapshot(Map<String, Double> values, List<String> warnings) {}
-    private volatile Snapshot snapshot = new Snapshot(Map.of(), List.of());
+    private record Snapshot(Map<String, Double> values, Map<FileKind, Boolean> enabled, List<String> warnings) {}
+    private volatile Snapshot snapshot = new Snapshot(Map.of(), Map.of(), List.of());
     // Only files created by this process are eligible for dedicated-world migration.
     // Keep their exact contents so an explicit edit always wins over a legacy world.
     private final Map<FileKind, String> generatedFiles = new EnumMap<>(FileKind.class);
@@ -306,13 +309,15 @@ public final class BalanceIni {
                 continue;
             }
             writeDefaults(kind);
-            if (kind == FileKind.MACHINES) importLegacyMachineValues();
+            if (kind == FileKind.MACHINES) {
+                importLegacyMachineValues();
+                Map<String, String> raw = parse(kind, file(kind));
+                if (hasCustomValues(kind, raw)) updateValues(kind, Map.of(USE_CONFIG, "true"));
+            }
             created.add(kind);
         }
+        importProperties(directory.resolve("server-defaults.properties"), created);
         Snapshot next = readSnapshot();
-        if (importProperties(directory.resolve("server-defaults.properties"), created)) {
-            next = readSnapshot();
-        }
         for (FileKind kind : created) generatedFiles.put(kind, Files.readString(file(kind), StandardCharsets.UTF_8));
         snapshot = next;
     }
@@ -331,6 +336,27 @@ public final class BalanceIni {
         return changed;
     }
 
+    /** Compare validated numeric values, not formatting, unknown keys or comments. */
+    private static boolean hasCustomValues(FileKind kind, Map<String, String> raw) {
+        for (Parameter p : RUNTIME_PARAMETERS) {
+            if (p.file != kind) continue;
+            String value = raw.get(p.section + "/" + p.key);
+            if (value == null) continue;
+            try {
+                if (p.numeric(p.validate(value)) != p.numeric(p.defaultValue)) return true;
+            } catch (IllegalArgumentException ignored) {
+                // Invalid values never take effect; retain and report them below.
+            }
+        }
+        return false;
+    }
+
+    private static boolean parseSwitch(String value) {
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
+        throw new IllegalArgumentException("Expected true or false: " + value);
+    }
+
     private Snapshot readSnapshot() throws IOException {
         Map<FileKind, Map<String, String>> rawFiles = new EnumMap<>(FileKind.class);
         for (FileKind kind : FileKind.values()) {
@@ -341,9 +367,21 @@ public final class BalanceIni {
 
         Map<String, Double> nextValues = new LinkedHashMap<>();
         List<String> nextWarnings = new ArrayList<>();
+        Map<FileKind, Boolean> nextEnabled = new EnumMap<>(FileKind.class);
         for (FileKind kind : FileKind.values()) {
             Map<String, String> raw = rawFiles.get(kind);
-            Set<String> known = new LinkedHashSet<>(Set.of("meta/schema_version"));
+            Set<String> known = new LinkedHashSet<>(Set.of("meta/schema_version", USE_CONFIG));
+            boolean enabled = false;
+            if (!raw.containsKey(USE_CONFIG)) {
+                // One-time migration from the always-active format (including fresh defaults).
+                enabled = hasCustomValues(kind, raw);
+            } else {
+                try { enabled = parseSwitch(raw.get(USE_CONFIG)); }
+                catch (IllegalArgumentException ex) {
+                    nextWarnings.add("Invalid " + kind.name + " [meta] use_config; using false (file unchanged)");
+                }
+            }
+            nextEnabled.put(kind, enabled);
             for (Parameter param : RUNTIME_PARAMETERS) {
                 if (param.file != kind) continue;
                 String local = param.section + "/" + param.key;
@@ -362,9 +400,9 @@ public final class BalanceIni {
                 if (!known.contains(key)) nextWarnings.add("Removed obsolete or unknown setting " + kind.name + ": " + key);
             }
         }
-        for (FileKind kind : FileKind.values()) synchronizeSchema(kind, rawFiles.get(kind));
+        for (FileKind kind : FileKind.values()) synchronizeSchema(kind, rawFiles.get(kind), nextEnabled.get(kind));
         // All-or-nothing publication of the live gameplay snapshot is done by the caller.
-        return new Snapshot(Map.copyOf(nextValues), List.copyOf(nextWarnings));
+        return new Snapshot(Map.copyOf(nextValues), Map.copyOf(nextEnabled), List.copyOf(nextWarnings));
     }
 
     /** Only absent canonical files are migrated. Properties were the previous runtime authority. */
@@ -389,6 +427,11 @@ public final class BalanceIni {
                 overrides.put(p.section + "/" + p.key, value);
             }
             if (overrides.isEmpty()) continue;
+            // Only untouched, newly generated INIs may import legacy Properties. Re-evaluate
+            // the switch after importing, including the first dedicated-world migration.
+            Map<String, String> merged = parse(kind, file(kind));
+            merged.putAll(overrides);
+            overrides.put(USE_CONFIG, Boolean.toString(hasCustomValues(kind, merged)));
             if (updateValues(kind, overrides)) {
                 System.out.println("[BCCE/Balance] Migrated " + kind.name + " from " + source);
                 changed = true;
@@ -401,6 +444,7 @@ public final class BalanceIni {
     public Map<String, String> editorValues() {
         Map<String, String> values = new LinkedHashMap<>();
         Snapshot current = snapshot;
+        for (FileKind kind : FileKind.values()) values.put(kind.switchId(), Boolean.toString(current.enabled.getOrDefault(kind, false)));
         for (Parameter p : RUNTIME_PARAMETERS) {
             double value = current.values.getOrDefault(path(p.file, p.section, p.key), p.numeric(p.defaultValue));
             values.put(p.id(), p.format(value));
@@ -414,6 +458,10 @@ public final class BalanceIni {
         Set<String> remaining = new LinkedHashSet<>(changes.keySet());
         for (FileKind kind : FileKind.values()) {
             Map<String, String> overrides = new LinkedHashMap<>();
+            if (changes.containsKey(kind.switchId())) {
+                overrides.put(USE_CONFIG, Boolean.toString(parseSwitch(changes.get(kind.switchId()))));
+                remaining.remove(kind.switchId());
+            }
             for (Parameter p : RUNTIME_PARAMETERS) {
                 if (p.file != kind || !changes.containsKey(p.id())) continue;
                 overrides.put(p.section + "/" + p.key, p.validate(changes.get(p.id())));
@@ -425,6 +473,9 @@ public final class BalanceIni {
             validateSchemaVersion(kind, raw);
             // Avoid changing formatting for numerically identical values.
             overrides.entrySet().removeIf(entry -> {
+                if (entry.getKey().equals(USE_CONFIG)) {
+                    return entry.getValue().equalsIgnoreCase(raw.get(USE_CONFIG));
+                }
                 for (Parameter p : RUNTIME_PARAMETERS) if (p.file == kind && entry.getKey().equals(p.section + "/" + p.key)) {
                     try { return raw.containsKey(entry.getKey()) && p.validate(raw.get(entry.getKey())).equals(entry.getValue()); }
                     catch (IllegalArgumentException ex) { return false; }
@@ -572,7 +623,7 @@ public final class BalanceIni {
     }
 
     private static Map<String, String> parse(FileKind kind, Path file) throws IOException {
-        Set<String> recognized = new LinkedHashSet<>(Set.of("meta/schema_version"));
+        Set<String> recognized = new LinkedHashSet<>(Set.of("meta/schema_version", USE_CONFIG));
         for (Parameter p : RUNTIME_PARAMETERS) if (p.file == kind) recognized.add(p.section + "/" + p.key);
         Map<String, String> values = new LinkedHashMap<>();
         String section = "";
@@ -598,10 +649,11 @@ public final class BalanceIni {
     }
 
     /** Reconcile the on-disk keys with the active schema, preserving existing assignments verbatim. */
-    private void synchronizeSchema(FileKind kind, Map<String, String> raw) throws IOException {
+    private void synchronizeSchema(FileKind kind, Map<String, String> raw, boolean enabled) throws IOException {
         Map<String, Map<String, String>> schema = new LinkedHashMap<>();
         Map<String, String> meta = new LinkedHashMap<>();
         meta.put("schema_version", Integer.toString(SCHEMA_VERSION));
+        meta.put("use_config", Boolean.toString(enabled));
         schema.put("meta", meta);
         for (Parameter p : RUNTIME_PARAMETERS) {
             if (p.file == kind) schema.computeIfAbsent(p.section, ignored -> new LinkedHashMap<>()).put(p.key, p.defaultValue);
@@ -706,7 +758,8 @@ public final class BalanceIni {
     }
 
     private static boolean isLegacySwitchComment(String line) {
-        return line.equals("; With modpack_mode = false BCCE always uses its built-in balance values.")
+        return line.equals("; Always active. Edit through the Balance tab (applies on world restart), or edit this file while the game/server is stopped.")
+            || line.equals("; With modpack_mode = false BCCE always uses its built-in balance values.")
             || line.equals("; With modpack_mode = true BCCE applies the values in BOTH INI files.")
             || line.equals("; Set modpack_mode in buildcraft-machines.ini only.")
             || line.equals("; false = built-in BCCE defaults (INI balance values ignored)")
@@ -723,6 +776,9 @@ public final class BalanceIni {
     private static void appendSchemaMissing(FileKind kind, List<String> lines, String section, Map<String, String> entries) {
         if (entries == null) return;
         for (var entry : entries.entrySet()) {
+            if (section.equals("meta") && entry.getKey().equals("use_config")) {
+                lines.add("; false = built-in balance; true = use custom values from this file. Applies on world restart.");
+            }
             for (Parameter p : RUNTIME_PARAMETERS) {
                 if (p.file == kind && p.section.equals(section) && p.key.equals(entry.getKey())) {
                     lines.add("; " + parameterHelp(p));
@@ -738,9 +794,9 @@ public final class BalanceIni {
         Path target = file(kind);
         String scope = kind == FileKind.MACHINES ? "machine" : "robot";
         StringBuilder out = new StringBuilder("; BuildCraft Community Edition " + scope + " balance\n"
-            + "; Always active. Edit through the Balance tab (applies on world restart), or edit this file while the game/server is stopped.\n"
+            + "; Enable custom balance through the Balance tab, or set use_config = true while the game/server is stopped.\n"
             + "; Missing settings are added and obsolete settings removed at startup; existing values are preserved.\n\n"
-            + "[meta]\n" + "schema_version = " + SCHEMA_VERSION + "\n");
+            + "[meta]\n" + "schema_version = " + SCHEMA_VERSION + "\nuse_config = false\n");
         Map<String, List<Parameter>> bySection = new LinkedHashMap<>();
         for (Parameter p : RUNTIME_PARAMETERS) {
             if (p.file == kind) bySection.computeIfAbsent(p.section, ignored -> new ArrayList<>()).add(p);
@@ -942,6 +998,7 @@ public final class BalanceIni {
     }
 
     public List<String> warnings() { return snapshot.warnings; }
+    public boolean enabled(FileKind kind) { return snapshot.enabled.getOrDefault(kind, false); }
     public double decimal(FileKind kind, String section, String key, double fallback) {
         Snapshot current = snapshot;
         return current.values.getOrDefault(path(kind, section, key), fallback);

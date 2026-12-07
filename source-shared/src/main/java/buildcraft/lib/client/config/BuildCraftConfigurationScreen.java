@@ -72,10 +72,15 @@ public final class BuildCraftConfigurationScreen extends Screen {
     private int pendingTicks, pendingAge, pendingBytes;
     private boolean allowed, pending, saving, rebuild, focusSearch;
     private EditBox search;
+    private Button enableBalanceButton;
+    private EnableBalanceBounds enableBalanceBounds;
     private Confirmation confirmation;
     private boolean confirmFocused;
     private int dialogOffset;
 
+    private record EnableBalanceBounds(int x, int y, int width) {
+        boolean contains(int mx,int my) { return mx>=x && mx<x+width && my>=y && my<y+TAB_HEIGHT; }
+    }
     private record Notice(Component text, int color) {}
     private record Confirmation(Component title, List<Notice> body, Component cancel, Component accept, Runnable action) {}
     private record DialogBounds(int x, int y, int width, int height, ConfigurationTooltipLayout.Window content) {
@@ -125,7 +130,9 @@ public final class BuildCraftConfigurationScreen extends Screen {
     /** Never calculate with stale values while the user has an invalid numeric draft. */
     private String previewValue(String id) {
         var definition=definitions.get(id);
-        if(definition==null || numberDrafts.containsKey(id) || !edited.containsKey(id)) return null;
+        if(definition==null || !edited.containsKey(id)) return null;
+        if(!balanceEditable(definition)) return definition.defaultValue();
+        if(numberDrafts.containsKey(id)) return null;
         try { return definition.validate(edited.get(id)); }
         catch(IllegalArgumentException e) { return null; }
     }
@@ -133,16 +140,21 @@ public final class BuildCraftConfigurationScreen extends Screen {
         return ConfigurationCalculatedValues.preview(d,this::previewValue,registry.displayUnits()).stream()
             .map(line->Component.translatable(PREFIX+"calculated."+line.key(),line.arguments().toArray()).getString()).toList();
     }
-    private String catName(String value) { return loc(PREFIX+"category."+value.toLowerCase(Locale.ROOT).replace(' ','_'),value); }
+    private String catName(String value) {
+        return "General".equals(value)?tr("general").getString():loc(PREFIX+"category."+value.toLowerCase(Locale.ROOT).replace(' ','_'),value);
+    }
     private Component tab(Section s) { return tr(s==Section.ADDONS?(addonsView?"bcce":"addons"):s==Section.WORLD?(singleplayer?"world":"server"):s.name().toLowerCase(Locale.ROOT)); }
     private boolean inView(ConfigDefinition d) { return d.isAddon()==addonsView; }
     private boolean inSection(ConfigDefinition d) { return inView(d) && d.editorSection()==section; }
-    private Button button(Component label,Button.OnPress press,int x,int y,int w,int h) {
+    private Button createButton(Component label,Button.OnPress press,int x,int y,int w,int h) {
 //? if >=1.20 {
-        return addRenderableWidget(Button.builder(label,press).bounds(x,y,Math.max(1,w),h).build());
+        return Button.builder(label,press).bounds(x,y,Math.max(1,w),h).build();
 //?} else {
-        return addRenderableWidget(new Button(x,y,Math.max(1,w),h,label,press));
+        return new Button(x,y,Math.max(1,w),h,label,press);
 //?}
+    }
+    private Button button(Component label,Button.OnPress press,int x,int y,int w,int h) {
+        return addRenderableWidget(createButton(label,press,x,y,w,h));
     }
     private void invalidateDirtyPaths() { dirtyPaths=null; }
     private ConfigurationDirtyPaths dirtyPaths() {
@@ -175,12 +187,27 @@ public final class BuildCraftConfigurationScreen extends Screen {
         return !addonsView && section==Section.CLIENT && UPDATE_ACTIONS.equals(category) && query.isBlank();
     }
     private boolean isOilSlider(ConfigDefinition d) { return OIL_CUSTOM.equals(d.id()); }
+    private boolean balanceEditable(ConfigDefinition d) {
+        return ConfigurationBalanceNavigation.editable(d,edited);
+    }
+    private String lockedBalanceSwitch() {
+        return ConfigurationBalanceNavigation.lockedSwitch(addonsView,section,allowed,category,query,definitions,edited);
+    }
     private boolean shownSetting(ConfigDefinition d) {
-        return !isOilSlider(d) || "CUSTOM".equals(edited.get(OIL_PROFILE));
+        return ConfigurationBalanceNavigation.shownSetting(d,edited,!query.isBlank())
+            && (!isOilSlider(d) || "CUSTOM".equals(edited.get(OIL_PROFILE)));
+    }
+    private void validateBalanceSelection() {
+        // Reset or search can disable a group while its former child is selected.
+        if(!addonsView && section==Section.BALANCE && category!=null && definitions.values().stream()
+            .noneMatch(d->inSection(d) && balanceEditable(d) && d.category().equals(category))) {
+            category=null; generalCategory=false; valueOffset=0;
+        }
     }
     private void layout() {
         setFocused(null);
         clearWidgets();
+        enableBalanceButton=null; enableBalanceBounds=null;
         leftWidth=Math.min(180,Math.max(78,width/4)); rightX=leftWidth+15;
         bottom=height-48;
         rowCount=Math.max(0,trackHeight(2)/ROW); treeCount=Math.max(0,trackHeight(1)/TREE_ROW);
@@ -188,13 +215,16 @@ public final class BuildCraftConfigurationScreen extends Screen {
         search.setResponder(value->{}); if(!search.getValue().equals(query))search.setValue(query);
         search.setResponder(value->{query=value;valueOffset=0;focusSearch=true;changed();}); addRenderableWidget(search);
         if(focusSearch) { setFocused(search); focusSearch=false; }
+        validateBalanceSelection();
+        String locked=lockedBalanceSwitch();
         buildTree();
         treeOffset=ConfigurationScroll.clamp(treeOffset,nodes.size(),treeCount);
-        List<ConfigDefinition> filtered=definitions.values().stream()
+        List<ConfigDefinition> filtered=locked!=null?List.of():definitions.values().stream()
             .filter(this::inView)
             .filter(this::shownSetting)
             .filter(d->!query.isBlank() || (d.editorSection()==section && d.category().equals(category)))
-            .filter(this::matches).sorted(Comparator.comparing(d->String.join("/",d.category())+"/"+label(d))).toList();
+            .filter(this::matches).sorted(Comparator.comparing((ConfigDefinition d)->String.join("/",d.category()))
+                .thenComparing(d->!ConfigurationBalanceNavigation.isSwitch(d.id())).thenComparing(this::label)).toList();
         filteredCount=filtered.size();
         valueOffset=ConfigurationScroll.clamp(valueOffset,filteredCount,rowCount);
         visible.clear(); visible.addAll(filtered.subList(valueOffset,Math.min(filtered.size(),valueOffset+rowCount)));
@@ -219,7 +249,7 @@ public final class BuildCraftConfigurationScreen extends Screen {
                 continue;
             }
             if(d.kind()==Kind.BOOLEAN || d.kind()==Kind.ENUM) {
-                button(valueLabel(d),b->{if(d.kind()==Kind.BOOLEAN)edited.put(d.id(),Boolean.toString(!Boolean.parseBoolean(edited.get(d.id()))));else {var choices=d.choices();edited.put(d.id(),choices.get((choices.indexOf(edited.get(d.id()))+1)%choices.size()));} b.setMessage(valueLabel(d));reset.active=!edited.get(d.id()).equals(d.defaultValue());invalidateDirtyPaths();if(OIL_PROFILE.equals(d.id()))changed();},vx,y+4,vw,20).active=!saving;
+                button(valueLabel(d),b->{if(d.kind()==Kind.BOOLEAN)edited.put(d.id(),Boolean.toString(!Boolean.parseBoolean(edited.get(d.id()))));else {var choices=d.choices();edited.put(d.id(),choices.get((choices.indexOf(edited.get(d.id()))+1)%choices.size()));} b.setMessage(valueLabel(d));reset.active=!edited.get(d.id()).equals(d.defaultValue());invalidateDirtyPaths();if(ConfigurationBalanceNavigation.isSwitch(d.id())) { valueOffset=0; changed(); } else if(OIL_PROFILE.equals(d.id()))changed();},vx,y+4,vw,20).active=!saving;
             } else {
                 var format=numberFormat(d);
                 EditBox field=new EditBox(font,vx,y+4,vw,20,Component.literal(label(d))); field.setMaxLength(4096);
@@ -234,6 +264,19 @@ public final class BuildCraftConfigurationScreen extends Screen {
                     invalidateDirtyPaths();
                 }); addRenderableWidget(field);
             }
+        }
+        if(locked!=null) {
+            int w=Math.min(220,Math.max(1,valueRight()-rightX-12));
+            int x=rightX+(valueRight()-rightX-w)/2, y=(VALUE_TOP+bottom-TAB_HEIGHT)/2;
+            enableBalanceBounds=new EnableBalanceBounds(x,y,w);
+            // Register native input/narration without the vanilla widget renderer; draw with the tab skin.
+            enableBalanceButton=addWidget(createButton(tr("enable_balance"),b->{
+                if(!saving && !pending && locked.equals(lockedBalanceSwitch())) {
+                    edited.put(locked,"true"); valueOffset=0; changed();
+                    b.active=false; // Prevent a second click before the next layout.
+                }
+            },x,y,w,TAB_HEIGHT));
+            enableBalanceButton.active=!saving&&!pending;
         }
         if(updateActions()) {
             int actionWidth=Math.max(1,(valueRight()-rightX-6)/2);
@@ -251,7 +294,7 @@ public final class BuildCraftConfigurationScreen extends Screen {
         int bw=Math.max(48,Math.min(116,(width-40)/4));
         button(tr("reset_all"),b->confirmResetAll(),8,height-25,bw,20).active=!saving&&definitions.values().stream().anyMatch(this::inView);
         button(tr(category==null?"reset_section":"reset_category"),b->confirmReset(category,category==null),16+bw,height-25,bw,20)
-            .active=!saving && query.isBlank() && definitions.values().stream().anyMatch(d->inSection(d) && (category==null||d.category().equals(category)));
+            .active=!saving && query.isBlank() && locked==null && definitions.values().stream().anyMatch(d->inSection(d) && balanceEditable(d) && (category==null||d.category().equals(category)));
         button(Component.translatable("gui.cancel"),b->onClose(),width-2*bw-12,height-25,bw,20).active=!saving;
         button(Component.translatable("gui.done"),b->save(false),width-bw-8,height-25,bw,20).active=!saving&&!pending;
     }
@@ -268,7 +311,8 @@ public final class BuildCraftConfigurationScreen extends Screen {
     }
     private void buildTree() {
         nodes.clear();
-        var paths = new ArrayList<>(definitions.values().stream().filter(this::inSection).map(ConfigDefinition::category).toList());
+        var paths = new ArrayList<>(definitions.values().stream().filter(this::inSection).filter(this::balanceEditable)
+            .map(ConfigDefinition::category).toList());
         if(!addonsView && section==Section.CLIENT && definitions.containsKey("buildcraftcore:display/updates/automaticCheck"))
             paths.add(UPDATE_ACTIONS);
         nodes.addAll(ConfigurationTree.visible(paths,expanded));
@@ -280,7 +324,7 @@ public final class BuildCraftConfigurationScreen extends Screen {
     }
     private void confirmResetAll() { boolean targetAddons=addonsView; confirmReset(tr("reset_all"),d->d.isAddon()==targetAddons); }
     private void confirmReset(Component title,java.util.function.Predicate<ConfigDefinition> filter) {
-        var targets=definitions.values().stream().filter(filter).map(ConfigDefinition::id).toList();
+        var targets=definitions.values().stream().filter(filter).filter(this::balanceEditable).map(ConfigDefinition::id).toList();
         showConfirmation(title,List.of(new Notice(tr("reset_confirm"),0xFFDDDDDD)),tr("dialog.reset"),()->{
             for(String id:targets) {
                 var d=definitions.get(id);
@@ -620,6 +664,12 @@ public final class BuildCraftConfigurationScreen extends Screen {
             }
         }
     }
+    private void drawTabFrame(Fill f,int x,int y,int w,boolean selected,boolean hovered,boolean enabled,int count) {
+        int outer=count>0?(selected?DIRTY_TEXT:DIRTY_BORDER):selected?0xFF8A8A8A:hovered&&enabled?0xFF666666:0xFF4F4F4F;
+        int inner=count>0?(selected?0xFF42341E:hovered&&enabled?0xFF342A1C:0xFF252017):selected?0xE01C1C1C:hovered&&enabled?0xDD202020:0xD8121212;
+        f.draw(x,y,x+w,y+TAB_HEIGHT,outer);
+        f.draw(x+1,y+1,x+w-1,y+TAB_HEIGHT-1,inner);
+    }
     private void panels(Fill f,Text t,int mx,int my) {
         f.draw(0,0,width,height,0xA8000000);
         var dirty=dirtyPaths();
@@ -630,10 +680,7 @@ public final class BuildCraftConfigurationScreen extends Screen {
             boolean enabled=tabAllowed(s) || selected;
             // The fourth tab is a view switch: show edits waiting in the destination view.
             int count=s==Section.ADDONS?dirty.view(!addonsView):dirty.section(addonsView,s);
-            int outer=count>0?(selected?DIRTY_TEXT:DIRTY_BORDER):selected?0xFF8A8A8A:hovered&&enabled?0xFF666666:0xFF4F4F4F;
-            int inner=count>0?(selected?0xFF42341E:hovered&&enabled?0xFF342A1C:0xFF252017):selected?0xE01C1C1C:hovered&&enabled?0xDD202020:0xD8121212;
-            f.draw(x,TAB_TOP,x+w,TAB_TOP+TAB_HEIGHT,outer);
-            f.draw(x+1,TAB_TOP+1,x+w-1,TAB_TOP+TAB_HEIGHT-1,inner);
+            drawTabFrame(f,x,TAB_TOP,w,selected,hovered,enabled,count);
             int color=count>0?DIRTY_TEXT:!enabled?0xFF7F7F7F:selected?0xFFFFFFFF:0xFFE0E0E0;
             Component label=Component.literal(countedLabel(tab(s).getString(),count,w-8));
             t.draw(label,x+(w-font.width(label))/2,TAB_TOP+6,color);
@@ -646,7 +693,16 @@ public final class BuildCraftConfigurationScreen extends Screen {
         String path=!query.isBlank()?tr("search_results").getString():category==null?tab(section).getString():String.join(" / ",category.stream().map(this::catName).toList())+(generalCategory?" / "+tr("general").getString():"");
         int pathCount=query.isBlank()?(category==null?dirty.section(addonsView,section):dirty.category(addonsView,section,category,false)):0;
         t.draw(Component.literal(countedLabel(path,pathCount,Math.max(20,width-rightX-12))),rightX,TOP+4,pathCount>0?DIRTY_TEXT:0xFFFFFFFF);
-        if(visible.isEmpty()&&!updateActions())t.draw(tr(pending?"loading":query.isBlank()&&category==null?(nodes.isEmpty()?"empty_section":"select_category"):"empty"),rightX,TOP+30,0xFFBBBBBB);
+        if(enableBalanceButton!=null && enableBalanceBounds!=null) {
+            var bounds=enableBalanceBounds;
+            boolean enabled=enableBalanceButton.active && !saving && !pending;
+            boolean focused=enabled && enableBalanceButton.isFocused();
+            drawTabFrame(f,bounds.x(),bounds.y(),bounds.width(),focused,bounds.contains(mx,my),enabled,0);
+            String label=clip(tr("enable_balance").getString(),Math.max(1,bounds.width()-8));
+            t.draw(Component.literal(label),bounds.x()+(bounds.width()-font.width(label))/2,bounds.y()+6,enabled?0xFFE0E0E0:0xFF7F7F7F);
+            String hint=clip(tr("balance_disabled").getString(),Math.max(1,valueRight()-rightX-8));
+            t.draw(Component.literal(hint),rightX+(valueRight()-rightX-font.width(hint))/2,bounds.y()-15,0xFFBBBBBB);
+        } else if(visible.isEmpty()&&!updateActions())t.draw(tr(pending?"loading":query.isBlank()&&category==null?(nodes.isEmpty()?"empty_section":"select_category"):"empty"),rightX,TOP+30,0xFFBBBBBB);
         if(updateActions() && VALUE_TOP+25<bottom) {
             String key=updateActionMessage.isEmpty()?"update_status."+buildcraft.lib.update.client.UpdateNotificationManager.statusKey():updateActionMessage;
             Component status=Component.translatable(PREFIX+key,buildcraft.lib.update.client.UpdateNotificationManager.latestVersion());

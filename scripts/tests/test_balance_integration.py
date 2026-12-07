@@ -22,13 +22,19 @@ class BalanceIntegrationTest(unittest.TestCase):
             java = balance.parent.parent
             sources = list((java / "api/v2/config").glob("*.java"))
             sources += [java / p for p in ("lib/internal/config/ConfigurationRegistry.java", "lib/platform/config/BCConfigSpec.java",
-                "lib/platform/config/ConfigBinding.java", "lib/platform/config/LegacyToml.java", "lib/net/ConfigurationWire.java")]
+                "lib/platform/config/ConfigBinding.java", "lib/platform/config/LegacyToml.java", "lib/net/ConfigurationWire.java",
+                "lib/client/config/ConfigurationTree.java", "lib/client/config/ConfigurationBalanceNavigation.java")]
             subprocess.run(["javac", "--release", "17", "-d", str(classes), *map(str, sources),
                             str(balance / "BalanceIni.java"), str(balance / "BalanceConfig.java"), str(balance / "EntityBalanceMode.java"),
-                            str(tests / "BalanceIniTester.java"), str(tests / "BalanceConfigRuntimeTester.java")],
+                            str(tests / "BalanceIniTester.java"), str(tests / "BalanceConfigRuntimeTester.java"),
+                            str(tests / "BalanceNavigationTester.java")],
                            check=True, timeout=60)
             subprocess.run(["java", "-cp", str(classes), "BalanceIniTester"], cwd=work, check=True, timeout=30)
-            for mode in ("editor", "fresh", "restart", "panel-migration", "panel-precedence"):
+            navigation = work / "navigation"
+            navigation.mkdir()
+            subprocess.run(["java", "-cp", str(classes), "buildcraft.lib.client.config.BalanceNavigationTester"],
+                           cwd=navigation, check=True, timeout=30)
+            for mode in ("editor", "fresh", "restart", "panel-migration", "panel-precedence", "switches", "default-off"):
                 with self.subTest(mode=mode):
                     game = work / ("editor" if mode == "restart" else mode)
                     game.mkdir(exist_ok=True)
@@ -36,7 +42,7 @@ class BalanceIntegrationTest(unittest.TestCase):
                     for name in ("bcce-machine-balance.ini", "bcce-robotics-balance.ini"):
                         self.assertTrue((game / "config/buildcraft" / name).is_file())
                         self.assertFalse((game / "config" / name).exists())
-                        self.assertNotIn("use_config", (game / "config/buildcraft" / name).read_text())
+                        self.assertRegex((game / "config/buildcraft" / name).read_text(), r"(?m)^use_config = (true|false)$")
 
     def test_shared_runtime_on_all_configured_targets(self):
         from scripts.source_config import target_ids
@@ -61,6 +67,23 @@ class BalanceIntegrationTest(unittest.TestCase):
                 self.assertIn('"bcce-robotics-balance.ini"', store)
                 self.assertIn('configRoot.resolve("buildcraft")', store)
                 self.assertIn('synchronizeSchema(kind, rawFiles.get(kind)', store)
+                self.assertIn('hasCustomValues(kind, raw)', store)
+                self.assertIn('if (machineKey ? !machinesEnabled : !robotsEnabled) return;', registry)
+                screen = read("lib/client/config/BuildCraftConfigurationScreen")
+                navigation = read("lib/client/config/ConfigurationBalanceNavigation")
+                self.assertIn('List.of(group, "General")', balance)
+                self.assertIn('definition.category().equals(category) && !enabled(id, edited)', navigation)
+                self.assertIn('category == null || !query.isBlank()', navigation)
+                self.assertIn('lockedBalanceSwitch()', screen)
+                self.assertIn('enableBalanceButton=addWidget(createButton(tr("enable_balance")', screen)
+                self.assertIn('(VALUE_TOP+bottom-TAB_HEIGHT)/2', screen)
+                self.assertIn('drawTabFrame(f,bounds.x(),bounds.y(),bounds.width()', screen)
+                self.assertIn('drawTabFrame(f,x,TAB_TOP,w,selected,hovered,enabled,count)', screen)
+                self.assertIn('.filter(this::inSection).filter(this::balanceEditable)', screen)
+                self.assertIn('List<ConfigDefinition> filtered=locked!=null?List.of()', screen)
+                self.assertIn('thenComparing(d->!ConfigurationBalanceNavigation.isSwitch(d.id()))', screen)
+                self.assertIn('edited.put(locked,"true")', screen)
+                self.assertNotIn('if(locked.size()==2) nodes.clear()', screen)
                 lifecycle = read("lib/internal/config/ConfigurationLifecycle")
                 self.assertIn("ConfigurationRegistry.INSTANCE.openWorld(root)", lifecycle)
                 self.assertIn("balanceStorage.migrateWorld(nextFile)", registry)

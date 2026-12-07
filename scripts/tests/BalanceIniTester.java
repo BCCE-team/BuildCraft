@@ -25,7 +25,7 @@ public class BalanceIniTester {
         expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "movement_speed_multiplier", 1) == picker, "Wrong robot speed");
         expect(ini.editorValues().get(PUMP).equals(Integer.toString(pump)), "Wrong editor pump value");
         expect(ini.editorValues().get(PICKER).equals(Double.toString(picker)), "Wrong editor robot value");
-        expect(ini.editorValues().size() == BalanceIni.runtimeParameters().size(), "Incomplete editor schema");
+        expect(ini.editorValues().size() == BalanceIni.runtimeParameters().size() + 2, "Incomplete editor schema");
     }
     private static void migration() throws Exception {
         Path dir = Files.createTempDirectory("bcce-balance-migration-");
@@ -39,14 +39,19 @@ public class BalanceIniTester {
         expect(!ini.migrateDedicatedWorld(world), "Existing INIs win over old world");
         expect(read(oldMachines).equals(oldMachineText) && read(oldRobots).equals(oldRobotText), "Historical source files preserved");
         expect(!read(dir.resolve("buildcraft").resolve(FileKind.MACHINES.name)).contains("modpack_mode"), "Old shared switch removed");
-        expect(!read(dir.resolve("buildcraft").resolve(FileKind.ROBOTS.name)).contains("use_config"), "Old per-file switch removed");
+        expect(ini.enabled(FileKind.MACHINES) && !ini.enabled(FileKind.ROBOTS), "Missing switch inferred; explicit false preserved");
+        expect(read(dir.resolve("buildcraft").resolve(FileKind.MACHINES.name)).contains("use_config = true"), "Migrated machine flag saved");
+        expect(read(dir.resolve("buildcraft").resolve(FileKind.ROBOTS.name)).contains("use_config = false"), "Explicit robot flag preserved");
         Path fresh = Files.createTempDirectory("bcce-balance-fresh-");
         BalanceIni generated = new BalanceIni(fresh); generated.load(); values(generated, 10, 1);
+        expect(!generated.enabled(FileKind.MACHINES) && !generated.enabled(FileKind.ROBOTS), "Fresh flags default to false");
         expect(generated.migrateDedicatedWorld(world), "World migration for new INIs"); values(generated, 44, 3);
+        expect(generated.enabled(FileKind.MACHINES) && generated.enabled(FileKind.ROBOTS), "World migration enables changed files");
         expect(!generated.migrateDedicatedWorld(world), "World migration is one-time");
         Path only = Files.createTempDirectory("bcce-balance-properties-");
         properties(only.resolve("buildcraft/server-defaults.properties"), PUMP, "35", PICKER, "2.5");
         BalanceIni imported = new BalanceIni(only); imported.load(); values(imported, 35, 2.5);
+        expect(imported.enabled(FileKind.MACHINES) && imported.enabled(FileKind.ROBOTS), "Properties migration enables changed files");
         edit(only.resolve("buildcraft").resolve(FileKind.MACHINES.name), "energy_per_bucket_mj = 35", "energy_per_bucket_mj = 99");
         expect(imported.migrateDedicatedWorld(world), "Unedited newly generated robot file may migrate"); values(imported, 99, 3);
         BalanceIni restarted = new BalanceIni(only); restarted.load(); values(restarted, 99, 3);
@@ -55,6 +60,7 @@ public class BalanceIniTester {
         Files.writeString(nativeConfig.resolve("buildcraftcore-common.toml"), "pumpMaxDistance = 42\npumpsConsumeWater = true\n");
         Files.writeString(nativeConfig.resolve("buildcraftbuilders-common.toml"), "quarryMaxTasksPerTick = 7\n");
         BalanceIni nativeIni = new BalanceIni(nativeConfig); nativeIni.load();
+        expect(nativeIni.enabled(FileKind.MACHINES) && !nativeIni.enabled(FileKind.ROBOTS), "Native migration enables only changed machines");
         expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "max_distance_blocks", 64) == 42, "Native migration active");
         expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftfactory:pump", "consume_water_sources", 0) == 1, "Native bool migration active");
         expect(nativeIni.integer(FileKind.MACHINES, "machine.buildcraftbuilders:quarry", "max_tasks_per_tick", 4) == 7, "Native quarry migration active");
@@ -76,7 +82,7 @@ public class BalanceIniTester {
         expect(!ini.migrateDedicatedWorld(world), "Relocated files win over legacy overrides");
         String machine = read(machines), robot = read(robots);
         expect(machine.contains("  energy_per_bucket_mj   =   055  \r\n"), "Preserve exact assignment and CRLF");
-        expect(!machine.contains("use_config") && !robot.contains("use_config") && machine.contains("; user comment") && machine.contains("tank_capacity_mb = 24000"), "Remove switches; preserve assignments");
+        expect(machine.contains("use_config = TRUE") && robot.contains("use_config = false") && machine.contains("; user comment") && machine.contains("tank_capacity_mb = 24000"), "Preserve switches and assignments");
         expect(robot.contains("movement_speed_multiplier = 3.250") && robot.contains("energy_cost_multiplier = INVALID"), "Retain existing valid and invalid assignments");
         expect(ini.decimal(FileKind.ROBOTS, "robot.picker", "energy_cost_multiplier", 7) == 1, "Invalid individual value uses default");
         expect(!machine.contains("abbcbd") && !robot.contains("abbcbd") && !machine.contains("[obsolete]") && !robot.contains("[robot.obsolete]") && !machine.contains("work_speed_multiplier = 9") && machine.contains("[machine.buildcraftfactory:distiller]"), "Remove unknown and unused keys and sections");
@@ -86,7 +92,7 @@ public class BalanceIniTester {
         for (FileKind kind : FileKind.values()) {
             long active = BalanceIni.runtimeParameters().stream().filter(p -> p.file() == kind).count();
             long assignments = read(canonical.resolve(kind.name)).lines().filter(line -> !line.strip().startsWith(";") && !line.strip().startsWith("#") && line.contains("=")).count();
-            expect(assignments == active + 1, "Exactly active settings plus schema version: " + kind);
+            expect(assignments == active + 2, "Exactly active settings plus schema version and switch: " + kind);
         }
         try (var files = Files.list(canonical)) {
             var backups = files.filter(p -> p.toString().endsWith(".bak")).toList();
@@ -106,12 +112,41 @@ public class BalanceIniTester {
         try { ini.load(); throw new AssertionError("Accepted unsupported schema"); } catch (IOException expected) {}
         expect(read(robots).equals(unsupported) && read(machines).equals(machine), "Unsupported version does not rewrite files"); values(ini, 55, 3.25);
         Files.writeString(robots, ""); ini.load(); values(ini, 55, 1);
-        expect(read(robots).contains("[meta]") && read(robots).contains("[robot.builder]") && !read(robots).contains("use_config"), "Recreate missing schema in empty INI");
+        expect(read(robots).contains("[meta]") && read(robots).contains("[robot.builder]") && read(robots).contains("use_config = false"), "Recreate missing schema in empty INI");
         Files.writeString(robots, read(robots) + "\n[robot.picker]\nmovement_speed_multiplier = 2\n");
         try { ini.load(); throw new AssertionError("Accepted duplicate active key"); } catch (IOException expected) {}
         values(ini, 55, 1);
     }
+    private static void switchMigration() throws Exception {
+        Path dir = Files.createTempDirectory("bcce-balance-switch-");
+        Path root = dir.resolve("buildcraft"); Files.createDirectories(root);
+        Path machines = root.resolve(FileKind.MACHINES.name), robots = root.resolve(FileKind.ROBOTS.name);
+        Files.writeString(machines, "[meta]\nschema_version = 1\n[machine.buildcraftfactory:pump]\n; user comment\nenergy_per_bucket_mj = 010.00\n[machine.buildcraftfactory:distiller]\nwork_speed_multiplier = 9\n");
+        Files.writeString(robots, "[robot.picker]\nmovement_speed_multiplier = 2.50\n");
+        BalanceIni ini = new BalanceIni(dir); ini.load();
+        expect(!ini.enabled(FileKind.MACHINES) && ini.enabled(FileKind.ROBOTS), "Numerical defaults and obsolete keys do not enable custom balance");
+        expect(read(machines).contains("energy_per_bucket_mj = 010.00"), "Default formatting preserved");
+        String m = read(machines), r = read(robots);
+        var changes = ini.stageEditorChanges(Map.of(FileKind.ROBOTS.switchId(), "false"));
+        expect(changes.size() == 1 && changes.containsKey(robots), "Disable only robots");
+        expect(read(machines).equals(m) && read(robots).equals(r), "Staging is side-effect free");
+        Files.writeString(robots, changes.get(robots));
+        ini.load();
+        expect(!ini.enabled(FileKind.ROBOTS) && !ini.enabled(FileKind.MACHINES), "Explicit false wins over custom values after restart");
+        expect(ini.editorValues().get(PICKER).equals("2.5"), "Disabled values retained");
+        changes = ini.stageEditorChanges(Map.of(FileKind.MACHINES.switchId(), "true"));
+        Files.writeString(machines, changes.get(machines));
+        ini.load();
+        expect(ini.enabled(FileKind.MACHINES) && !ini.enabled(FileKind.ROBOTS), "Explicit true with default-only values retained");
+        try { ini.stageEditorChanges(Map.of(FileKind.MACHINES.switchId(), "invalid")); throw new AssertionError("Invalid flag accepted"); }
+        catch (IllegalArgumentException expected) {}
+        edit(machines, "use_config = true", "use_config = invalid"); ini.load();
+        expect(!ini.enabled(FileKind.MACHINES) && ini.warnings().stream().anyMatch(w -> w.contains("use_config")), "Invalid flag safely disabled and reported");
+        expect(read(machines).contains("use_config = invalid"), "Invalid flag preserved for repair");
+        Files.writeString(machines, read(machines) + "\n[meta]\nuse_config = true\n");
+        try { ini.load(); throw new AssertionError("Accepted duplicate switch"); } catch (IOException expected) {}
+    }
     public static void main(String[] args) throws Exception {
-        migration(); synchronization(); System.out.println("Balance INI migration, synchronization and staging passed");
+        migration(); synchronization(); switchMigration(); System.out.println("Balance INI migration, synchronization and staging passed");
     }
 }

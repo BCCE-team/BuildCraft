@@ -28,6 +28,15 @@ public final class ConfigurationRegistry implements ConfigurationService {
     private volatile Map<String, Map<String, Double>> robotBalance = Map.of();
     private static final String ROBOT_PREFIX = "buildcraft:balance/robot/";
     private static final String MACHINE_PREFIX = "buildcraft:balance/machine/";
+    public static final String MACHINE_BALANCE_SWITCH = MACHINE_PREFIX + "use_config";
+    public static final String ROBOT_BALANCE_SWITCH = ROBOT_PREFIX + "use_config";
+
+    /** Switch owning a built-in numeric balance parameter, or null for other settings. */
+    public static String balanceSwitch(String id) {
+        if (id.startsWith(MACHINE_PREFIX) && !id.equals(MACHINE_BALANCE_SWITCH)) return MACHINE_BALANCE_SWITCH;
+        if (id.startsWith(ROBOT_PREFIX) && !id.equals(ROBOT_BALANCE_SWITCH)) return ROBOT_BALANCE_SWITCH;
+        return null;
+    }
     public static final String ROBOT_PANEL_ENABLED = "buildcraftrobotics:general/robotPanelEnabled";
     private static final String LEGACY_ROBOT_PANEL_ENABLED = "buildcraft:balance/robot/panel/enabled";
     private volatile boolean robotPanelEnabled = true;
@@ -51,9 +60,13 @@ public final class ConfigurationRegistry implements ConfigurationService {
         robotPanelEnabled = Boolean.parseBoolean(active.getOrDefault(ROBOT_PANEL_ENABLED, "true"));
         Map<String, Map<String, Double>> next = new HashMap<>();
         Map<String, Map<String, Double>> robots = new HashMap<>();
+        boolean machinesEnabled = Boolean.parseBoolean(active.getOrDefault(MACHINE_BALANCE_SWITCH, "false"));
+        boolean robotsEnabled = Boolean.parseBoolean(active.getOrDefault(ROBOT_BALANCE_SWITCH, "false"));
         active.forEach((id, value) -> {
-            boolean machineKey = id.startsWith(MACHINE_PREFIX);
-            if (!machineKey && !id.startsWith(ROBOT_PREFIX)) return;
+            String owner = balanceSwitch(id);
+            if (owner == null) return;
+            boolean machineKey = owner.equals(MACHINE_BALANCE_SWITCH);
+            if (machineKey ? !machinesEnabled : !robotsEnabled) return;
             String suffix = id.substring((machineKey ? MACHINE_PREFIX : ROBOT_PREFIX).length());
             int last = suffix.lastIndexOf('/');
             if (last < 0) return;
@@ -170,7 +183,13 @@ public final class ConfigurationRegistry implements ConfigurationService {
     private Path file(Scope scope) { return scope == Scope.SERVER && worldFile != null ? worldFile : globalFile(scope); }
 
     @Override public synchronized List<ConfigDefinition> definitions() { return List.copyOf(definitions.values()); }
-    @Override public synchronized Optional<String> value(String id) { return Optional.ofNullable(active.get(id)); }
+    private String effectiveValue(String id) {
+        String owner = balanceSwitch(id);
+        ConfigDefinition def = definitions.get(id);
+        if (owner != null && def != null && !Boolean.parseBoolean(active.getOrDefault(owner, "false"))) return def.defaultValue();
+        return active.get(id);
+    }
+    @Override public synchronized Optional<String> value(String id) { return Optional.ofNullable(effectiveValue(id)); }
     @Override public synchronized DisplayUnits displayUnits() { return ConfigurationService.super.displayUnits(); }
 
     @Override public synchronized Supplier<String> registerAddon(ConfigDefinition definition) {
@@ -388,7 +407,7 @@ public final class ConfigurationRegistry implements ConfigurationService {
         Map<String, String> values = new LinkedHashMap<>(), effective = new LinkedHashMap<>();
         for (ConfigDefinition def : definitions.values()) if (def.scope() == scope) {
             values.put(def.id(), saved.get(scope).getOrDefault(def.id(), def.defaultValue()));
-            effective.put(def.id(), active.get(def.id()));
+            effective.put(def.id(), effectiveValue(def.id()));
         }
         return new Snapshot(revisions.get(scope), values, effective);
     }

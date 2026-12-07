@@ -27,6 +27,10 @@ public class ExtensionProbe {
  }
  static ConfigDefinition integer(String id,Section sec,Scope scope,ApplyPolicy policy) { return def(id,sec,scope,Kind.INTEGER,"10",List.of(),policy); }
  public static void main(String[] args) throws Exception {
+  // Old settings in the BCCE properties file override old loader TOML.
+  Files.createDirectories(Path.of("config/buildcraft"));
+  Files.writeString(Path.of("config/buildcraft/client.properties"),"buildcraftcore\\:display/useBucketsStatic=false\nbuildcraftcore\\:display/useBucketsFlow=true\nbuildcraftcore\\:display/timeGap=TICKS\n");
+  Files.writeString(Path.of("config/buildcraft/server-defaults.properties"),"buildcrafttransport\\:general/pipes/energyLossEnabled=true\n");
   // Defaults must agree before registration, after fresh registration and after reset.
   var fresh=new ConfigurationRegistry(Path.of("fresh-config"));
   eq(fresh.displayUnits(),new DisplayUnits(RateUnit.TICKS,FluidUnit.MILLIBUCKETS));
@@ -40,9 +44,6 @@ public class ExtensionProbe {
   eq(reopened.displayUnits().formatFluidRate(50),"1 B/s");
   reopened.commit(Scope.CLIENT,reopened.snapshot(Scope.CLIENT).revision(),Map.of(DisplayUnits.RATE_ID,rateDef.defaultValue(),DisplayUnits.FLUID_ID,fluidDef.defaultValue()));
   eq(reopened.displayUnits().formatFluidRate(50),"50 mB/t");
-  // Old settings in the BCCE properties file override old loader TOML.
-  Files.createDirectories(Path.of("config/buildcraft"));
-  Files.writeString(Path.of("config/buildcraft/client.properties"),"buildcraftcore\\:display/useBucketsStatic=false\nbuildcraftcore\\:display/useBucketsFlow=true\nbuildcraftcore\\:display/timeGap=TICKS\n");
   var b=new BCConfigSpec.Builder();b.push("display");
   var rate=b.defineEnum("timeGap",DisplayUnits.DEFAULT.rate());
   var fluid=b.defineEnum("fluidVolumeUnit",DisplayUnits.DEFAULT.fluid());
@@ -56,6 +57,27 @@ public class ExtensionProbe {
   eq(r.definitions().size(),4);ok(r.definitions().stream().noneMatch(ConfigDefinition::isAddon));
   eq(r.definitions().stream().filter(d->d.id().equals(DisplayUnits.RATE_ID)).findFirst().orElseThrow().category(),List.of("Interface","Units"));
   eq(r.definitions().stream().filter(d->d.id().endsWith("zonePlannerMode")).findFirst().orElseThrow().category(),List.of("Interface","Screens"));
+  // Moving the energy-loss option must not change its persisted ID or lifecycle.
+  var transport=new BCConfigSpec.Builder();transport.push("general");
+  var loss=transport.worldRestart().define("pipes.energyLossEnabled",false);
+  transport.worldRestart().defineInRange("pipes.baseFluidRate",10,1,40);
+  transport.worldRestart().defineInRange("pipes.baseFeRate",40,10,4000);
+  transport.worldRestart().defineInRange("pipes.mjPerItem",1000000,50000,Integer.MAX_VALUE);
+  transport.worldRestart().defineInRange("pipes.mjPerMillibucket",1000,100,Integer.MAX_VALUE);
+  transport.pop();ConfigBinding.bind("buildcrafttransport",transport.build(),m->{});
+  String lossId="buildcrafttransport:general/pipes/energyLossEnabled";
+  var lossDef=r.definitions().stream().filter(d->d.id().equals(lossId)).findFirst().orElseThrow();
+  eq(lossDef.category(),List.of("Energy"));eq(lossDef.editorSection(),Section.BALANCE);
+  eq(lossDef.defaultValue(),"false");eq(lossDef.scope(),Scope.SERVER);
+  eq(lossDef.applyPolicy(),ApplyPolicy.WORLD_RESTART);ok(loss.get());
+  for(String pipeKey:List.of("baseFluidRate","baseFeRate","mjPerItem","mjPerMillibucket")) {
+   var pipeDef=r.definitions().stream().filter(d->d.id().equals("buildcrafttransport:general/pipes/"+pipeKey)).findFirst().orElseThrow();
+   eq(pipeDef.category(),List.of("Pipes"));eq(pipeDef.editorSection(),Section.BALANCE);
+  }
+  r.persistDefaults();
+  var persistedLoss=new Properties();
+  try(var reader=Files.newBufferedReader(Path.of("config/buildcraft/server-defaults.properties"))) {persistedLoss.load(reader);}
+  eq(persistedLoss.getProperty(lossId),"true");
   var addonClient=r.registerAddon(integer("testaddon:client",Section.CLIENT,Scope.CLIENT,ApplyPolicy.LIVE));
   var addonWorld=r.registerAddon(integer("testaddon:world",Section.WORLD,Scope.SERVER,ApplyPolicy.WORLD_RESTART));
   var addonBalance=r.registerAddon(integer("testaddon:balance",Section.BALANCE,Scope.SERVER,ApplyPolicy.WORLD_RESTART));

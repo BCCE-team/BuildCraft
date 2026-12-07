@@ -104,7 +104,7 @@ class ConfigurationDirtyPathsTests(unittest.TestCase):
                 # The three input responders refresh counts without rebuilding the edit box.
                 self.assertIn('reset.active=nonDefault(d);\n                    invalidateDirtyPaths();',screen)
                 self.assertEqual(screen.count('reset.active=nonDefault(d);\n                    invalidateDirtyPaths();'),2)
-                self.assertIn('invalidateDirtyPaths();if(OIL_PROFILE.equals(d.id()))changed();',screen)
+                self.assertIn('invalidateDirtyPaths();if(ConfigurationBalanceNavigation.isSwitch(d.id())) { valueOffset=0; changed(); } else if(OIL_PROFILE.equals(d.id()))changed();',screen)
                 self.assertIn('private void changed() { rebuild=true; invalidateDirtyPaths(); }',screen)
                 self.assertIn('edited.put(d.id(),d.defaultValue()); invalidateDirtyPaths();',screen)
                 self.assertIn('numberDrafts.remove(OIL_CUSTOM); changed();',screen)

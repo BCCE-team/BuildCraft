@@ -40,6 +40,17 @@ public final class BalanceConfig {
             } catch (IOException e) {
                 throw new IllegalStateException("Unable to load BuildCraft balance INI files; repair the configuration before starting", e);
             }
+            for (BalanceIni.FileKind kind : BalanceIni.FileKind.values()) {
+                boolean machines = kind == BalanceIni.FileKind.MACHINES;
+                String group = machines ? "Machines" : "Robots";
+                String key = "config.buildcraft.balance." + (machines ? "machines" : "robots") + ".use_config";
+                ConfigurationRegistry.INSTANCE.register(new ConfigDefinition(kind.switchId(), Section.BALANCE,
+                    List.of(group, "General"), Scope.SERVER, Kind.BOOLEAN, "false", 0, 1, List.of(),
+                    key + ".name", key + ".description", key + ".tooltip", "Use Custom Balance",
+                    "Use the custom " + group.toLowerCase(java.util.Locale.ROOT) + " balance instead of built-in values.",
+                    "Disabled: use built-in balance. Enabled: use the saved INI values. Existing values are retained when disabled.",
+                    ApplyPolicy.WORLD_RESTART), null);
+            }
             for (BalanceIni.Parameter p : BalanceIni.runtimeParameters()) {
                 String id = id(p.section(), p.key());
                 String object = p.section().substring(p.section().indexOf('.') + 1);

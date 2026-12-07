@@ -47,6 +47,44 @@ public class BalanceConfigRuntimeTester {
     }
     public static void main(String[] args) throws Exception {
         String mode = args[0];
+        if (mode.equals("switches")) {
+            String machineSwitch = ConfigurationRegistry.MACHINE_BALANCE_SWITCH;
+            String robotSwitch = ConfigurationRegistry.ROBOT_BALANCE_SWITCH;
+            Files.createDirectories(DIRECTORY);
+            Files.writeString(MACHINES, "[meta]\nuse_config = false\n[machine.buildcraftfactory:pump]\nenergy_per_bucket_mj = 55\n");
+            Files.writeString(ROBOTS, "[robot.picker]\nmovement_speed_multiplier = 3.25\n");
+            BalanceConfig.initialize(); var reg = ConfigurationRegistry.INSTANCE;
+            values(reg, "55", "3.25", 10, 3.25);
+            eq(reg.value(machineSwitch).orElseThrow(), "false"); eq(reg.value(robotSwitch).orElseThrow(), "true");
+            eq(reg.value(PUMP).orElseThrow(), "10");
+            eq(BalanceConfig.machine("buildcraftfactory:pump", "energy_per_bucket_mj", 999), 999.0);
+            eq(reg.definitions().stream().filter(d -> d.id().equals(machineSwitch)).findFirst().orElseThrow().applyPolicy(), ApplyPolicy.WORLD_RESTART);
+            reg.persistDefaults(); noBalance(DEFAULTS);
+            // Cancel/reject paths cannot activate the switch. Saving takes effect only at a world boundary.
+            commit(reg, Map.of(machineSwitch,"true", PUMP,"65", robotSwitch,"false"), true);
+            values(reg,"65","3.25",10,3.25);
+            eq(reg.snapshot(Scope.SERVER).values().get(machineSwitch),"true");
+            eq(reg.snapshot(Scope.SERVER).effective().get(machineSwitch),"false");
+            reg.openLocalWorld(); values(reg,"65","3.25",65,1.0);
+            eq(reg.value(robotSwitch).orElseThrow(),"false"); eq(reg.value(PICKER).orElseThrow(),"1.0");
+            commit(reg,Map.of(machineSwitch,"false",robotSwitch,"true"),false);
+            values(reg,"65","3.25",65,1.0); reg.closeWorld(); reg.openLocalWorld();
+            values(reg,"65","3.25",10,3.25); reg.closeWorld(); noBalance(DEFAULTS);
+            check(Files.readString(MACHINES).contains("use_config = false") && Files.readString(MACHINES).contains("energy_per_bucket_mj = 65"), "Disabled machine values lost");
+            check(Files.readString(ROBOTS).contains("use_config = true"), "Robot switch not persisted");
+            var ini = new BalanceIni(Path.of("config")); ini.load();
+            check(!ini.enabled(BalanceIni.FileKind.MACHINES) && ini.enabled(BalanceIni.FileKind.ROBOTS), "Explicit switch lost on disk reload");
+            System.out.println("Independent balance switches, staged edits and world restart passed"); return;
+        }
+        if (mode.equals("default-off")) {
+            BalanceConfig.initialize(); var reg = ConfigurationRegistry.INSTANCE;
+            values(reg,"10","1.0",10,1.0);
+            eq(reg.value(ConfigurationRegistry.MACHINE_BALANCE_SWITCH).orElseThrow(),"false");
+            eq(reg.value(ConfigurationRegistry.ROBOT_BALANCE_SWITCH).orElseThrow(),"false");
+            eq(BalanceConfig.machine("buildcraftfactory:pump", "energy_per_bucket_mj", 123),123.0);
+            eq(BalanceConfig.robot("picker", "movement_speed_multiplier", 7),7.0);
+            System.out.println("Fresh built-in balance passed"); return;
+        }
         if (mode.equals("restart")) {
             BalanceConfig.initialize(); var reg = ConfigurationRegistry.INSTANCE;
             values(reg, "88", "4.0", 88, 4.0); noBalance(DEFAULTS); check(!BalanceConfig.robotPanelEnabled(), "Panel disable lost on restart");
@@ -98,20 +136,20 @@ public class BalanceConfigRuntimeTester {
             System.out.println("First-world migration passed"); return;
         }
         Files.createDirectories(DIRECTORY);
-        Files.writeString(MACHINES, "[meta]\nuse_config = false\n[machine.buildcraftfactory:pump]\n  energy_per_bucket_mj = 055  \n; user comment\ntank_capacity_mb = 24000\n");
+        Files.writeString(MACHINES, "[meta]\nuse_config = true\n[machine.buildcraftfactory:pump]\n  energy_per_bucket_mj = 055  \n; user comment\ntank_capacity_mb = 24000\n");
         Files.writeString(ROBOTS, "[meta]\nuse_config = true\n[robot.picker]\nmovement_speed_multiplier = 3.250\nenergy_cost_multiplier = 1.50\n");
         props(DEFAULTS, Map.of(PUMP,"20", PICKER,"2", RETIRED,"3", OTHER,"12", ADDON,"10", "absent:option", "keep"));
         var reg = ConfigurationRegistry.INSTANCE; reg.register(def(OTHER), null); reg.registerAddon(def(ADDON));
         BalanceConfig.initialize(); reg.freezeSchema(); values(reg,"55","3.25",55,3.25); noBalance(DEFAULTS);
         eq(props(DEFAULTS).getProperty("absent:option"),"keep"); eq(props(DEFAULTS).getProperty(OTHER),"12"); eq(props(DEFAULTS).getProperty(ADDON),"10");
-        eq(reg.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/")).count(), (long) BalanceIni.runtimeParameters().size());
+        eq(reg.definitions().stream().filter(d -> d.id().startsWith("buildcraft:balance/")).count(), (long) BalanceIni.runtimeParameters().size() + 2);
         for (var p : BalanceIni.runtimeParameters()) {
             var d = reg.definitions().stream().filter(entry -> entry.id().equals(p.id())).findFirst().orElseThrow();
             eq(d.section(),Section.BALANCE); eq(d.scope(),Scope.SERVER); eq(d.applyPolicy(),ApplyPolicy.WORLD_RESTART);
             eq(d.category().get(0), p.file()==BalanceIni.FileKind.MACHINES?"Machines":"Robots");
         }
         check(reg.value(RETIRED).isEmpty(),"Retired setting registered");
-        check(!Files.readString(MACHINES).contains("use_config") && !Files.readString(ROBOTS).contains("use_config"), "Legacy switches still present");
+        check(Files.readString(MACHINES).contains("use_config = true") && Files.readString(ROBOTS).contains("use_config = true"), "Switches not persisted");
         reg.persistDefaults(); noBalance(DEFAULTS);
         String originalProps=Files.readString(DEFAULTS), robotOriginal=Files.readString(ROBOTS);
         // Exercise all new schema values against the cached effective gameplay path.
