@@ -8,6 +8,9 @@ def minecraftVersion = bc.minecraftVersion
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
 def projecteDependency = optionalProperty('deps.projecte')
+def forgeConfigApiPortDependency = optionalProperty('deps.forge_config_api_port')
+def nightConfigCoreDependency = optionalProperty('deps.night_config_core')
+def nightConfigTomlDependency = optionalProperty('deps.night_config_toml')
 def modVersion = bc.modVersion
 def sourceDirs = bc.effectiveDirs
 def prepareEffectiveSource = bc.prepareEffectiveSource
@@ -59,6 +62,7 @@ repositories {
         filter {
             includeModule 'curse.maven', 'pf-emi-1654612'
             includeModule 'curse.maven', 'projectef-1618732'
+            includeModule 'curse.maven', 'forge-config-api-port-547434'
         }
     }
     // Cloth Config's Fabric distribution nests basic-math; expose it to javac.
@@ -216,6 +220,15 @@ dependencies {
         add(modCompile, projecteDependency) { transitive = false }
         if (bc.devProjecteRuntime) {
             add(modRuntime, projecteDependency) { transitive = false }
+            if (forgeConfigApiPortDependency) {
+                add(modRuntime, forgeConfigApiPortDependency) { transitive = false }
+            }
+            if (nightConfigCoreDependency) {
+                runtimeOnly nightConfigCoreDependency
+            }
+            if (nightConfigTomlDependency) {
+                runtimeOnly nightConfigTomlDependency
+            }
         }
     }
     add(modImpl, "net.fabricmc:fabric-loader:${requiredProperty('deps.fabric_loader')}")
