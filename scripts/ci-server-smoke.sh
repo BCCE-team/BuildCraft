@@ -308,6 +308,11 @@ while (( SECONDS < deadline )); do
       show_log_tail
       exit 1
     fi
+    if [[ "$runtime_profile" == "base" ]] && ! machine_recipe_datapacks_loaded "${log_files[@]}"; then
+      echo "Installed BuildCraft JAR did not successfully publish machine recipe datapacks."
+      show_log_tail
+      exit 1
+    fi
     if ! kill -0 "$server_pid" 2>/dev/null; then
       echo "Server exited before the smoke gate completed." >&2
       show_log_tail

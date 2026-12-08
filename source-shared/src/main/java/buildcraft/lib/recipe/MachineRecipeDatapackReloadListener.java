@@ -25,8 +25,6 @@ import com.google.gson.JsonParser;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,6 +47,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.core.registries.BuiltInRegistries;
 //?}
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -169,7 +168,7 @@ public final class MachineRecipeDatapackReloadListener
             for (String prefix : List.of("blacklist_recipes", "recipe")) {
             ?*/
             //?}
-                Map<ResourceLocation, List<Object>> files = stackedResources(manager, prefix);
+                Map<ResourceLocation, List<Resource>> files = MachineRecipeResources.stackedResources(manager, prefix);
                 for (var entry : files.entrySet()) {
                     ResourceLocation fileId = entry.getKey();
                     String path = fileId.getPath();
@@ -199,8 +198,8 @@ public final class MachineRecipeDatapackReloadListener
                             continue;
                         }
                         // Every layer is parsed, even if a higher-priority pack replaces this path.
-                        for (Object resource : entry.getValue()) {
-                            String source = packName(resource);
+                        for (Resource resource : entry.getValue()) {
+                            String source = MachineRecipeResources.packName(resource);
                             try {
                                 JsonObject json = readJson(resource);
                                 if (!json.has("recipe") && (json.has("enabled") || json.has("allow") || json.has("action"))) {
@@ -227,13 +226,13 @@ public final class MachineRecipeDatapackReloadListener
                         if (!SUPPORTED.contains(machine) && !fileId.getNamespace().startsWith("buildcraft")
                             && !Set.of("assembly", "special", "plug_gate_create").contains(machine)) continue;
                         // Only the highest-priority recipe of each resource path is loaded.
-                        Object winningResource = winningResource(manager, fileId, entry.getValue());
+                        Resource winningResource = MachineRecipeResources.winningResource(manager, fileId, entry.getValue());
                         try {
                             JsonObject json = readJson(winningResource);
                             if (MANAGED.contains(machine) && !fluidRequirementsMet(json)) continue;
-                            recipes.add(new SourceFile(fileId, packName(winningResource), json));
+                            recipes.add(new SourceFile(fileId, MachineRecipeResources.packName(winningResource), json));
                         } catch (Exception invalid) {
-                            errors.add("Invalid recipe " + fileId + " from " + packName(winningResource) + ": " + invalid.getMessage());
+                            errors.add("Invalid recipe " + fileId + " from " + MachineRecipeResources.packName(winningResource) + ": " + invalid.getMessage());
                         }
                     }
                 }
@@ -576,21 +575,8 @@ public final class MachineRecipeDatapackReloadListener
         return id;
     }
 
-    /** Vanilla's final resource selection is authoritative for recipes; stack order is only
-     * used for finding all bans and reporting duplicate recipe paths. */
-    private static Object winningResource(ResourceManager manager, ResourceLocation id, List<Object> stack) {
-        try {
-            Method getResource = manager.getClass().getMethod("getResource", ResourceLocation.class);
-            Object optional = getResource.invoke(manager, id);
-            if (optional instanceof java.util.Optional<?> value && value.isPresent()) return value.get();
-            if (optional != null && !(optional instanceof java.util.Optional<?>)) return optional;
-        } catch (ReflectiveOperationException ignored) { /* API variant; fall back to stack */ }
-        return stack.get(stack.size() - 1);
-    }
-
-    private static JsonObject readJson(Object resource) throws Exception {
-        Method open = resource.getClass().getMethod("open");
-        try (InputStream stream = (InputStream) open.invoke(resource);
+    private static JsonObject readJson(Resource resource) throws Exception {
+        try (InputStream stream = resource.open();
              Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             JsonElement parsed = JsonParser.parseReader(reader);
             if (!parsed.isJsonObject()) throw new IllegalArgumentException("Expected JSON object");
@@ -598,70 +584,16 @@ public final class MachineRecipeDatapackReloadListener
         }
     }
 
-    /** Pack APIs changed in 26.3: a Selector replaced the Predicate. Reflect only this boundary. */
-    @SuppressWarnings("unchecked")
-    private static Map<ResourceLocation, List<Object>> stackedResources(ResourceManager manager, String prefix) throws Exception {
-        Map<ResourceLocation, List<Object>> result = new LinkedHashMap<>();
-        Method stacked = findListMethod(manager.getClass(), "listResourceStacks");
-        if (stacked != null) {
-            Map<ResourceLocation, ?> files = (Map<ResourceLocation, ?>) stacked.invoke(manager, prefix, acceptAll(stacked.getParameterTypes()[1]));
-            for (var entry : files.entrySet()) result.put(entry.getKey(), new ArrayList<>((List<?>) entry.getValue()));
-            return result;
-        }
-        Method list = findListMethod(manager.getClass(), "listResources");
-        if (list == null) throw new IllegalStateException("ResourceManager cannot list resources");
-        Map<ResourceLocation, ?> files = (Map<ResourceLocation, ?>) list.invoke(manager, prefix, acceptAll(list.getParameterTypes()[1]));
-        for (ResourceLocation id : files.keySet()) {
-            Method stack = findStackMethod(manager.getClass());
-            if (stack != null) result.put(id, new ArrayList<>((List<?>) stack.invoke(manager, id)));
-            else result.put(id, List.of(files.get(id)));
-        }
-        return result;
-    }
-
-    private static Method findListMethod(Class<?> manager, String name) {
-        for (Method m : manager.getMethods()) {
-            if (m.getName().equals(name) && m.getParameterCount() == 2
-                && m.getParameterTypes()[0] == String.class && Map.class.isAssignableFrom(m.getReturnType())) return m;
-        }
-        return null;
-    }
-
-    private static Method findStackMethod(Class<?> manager) {
-        for (Method m : manager.getMethods()) {
-            if ((m.getName().equals("getResourceStack") || m.getName().equals("getResources"))
-                && m.getParameterCount() == 1 && List.class.isAssignableFrom(m.getReturnType())) return m;
-        }
-        return null;
-    }
-
-    private static Object acceptAll(Class<?> selector) {
-        return Proxy.newProxyInstance(selector.getClassLoader(), new Class<?>[]{selector}, (self, method, args) -> {
-            if (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class) return true;
-            if (method.getName().equals("toString")) return "BCCE Recipe Selector";
-            if (method.getName().equals("hashCode")) return System.identityHashCode(self);
-            return null;
-        });
-    }
-
-    private static String packName(Object resource) {
-        for (String getter : List.of("sourcePackId", "sourcePackName", "getSourceName", "getSourcePackId")) {
-            try { return String.valueOf(resource.getClass().getMethod(getter).invoke(resource)); }
-            catch (ReflectiveOperationException ignored) { /* versions differ */ }
-        }
-        return resource.getClass().getSimpleName();
-    }
-
-    private static boolean isBuiltinNeoForgeOverlay(ResourceLocation id, List<Object> resources) {
+    private static boolean isBuiltinNeoForgeOverlay(ResourceLocation id, List<Resource> resources) {
         if (!"minecraft".equals(id.getNamespace()) || resources.size() != 2) return false;
         Set<String> packs = new LinkedHashSet<>();
-        for (Object resource : resources) packs.add(packName(resource));
+        for (Resource resource : resources) packs.add(MachineRecipeResources.packName(resource));
         return packs.equals(Set.of("vanilla", "mod/neoforge"));
     }
 
-    private static String sources(List<Object> resources) {
+    private static String sources(List<Resource> resources) {
         List<String> names = new ArrayList<>();
-        for (Object resource : resources) names.add(packName(resource));
+        for (Resource resource : resources) names.add(MachineRecipeResources.packName(resource));
         return String.join(" -> ", names);
     }
 }

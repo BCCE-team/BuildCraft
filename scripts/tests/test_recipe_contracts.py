@@ -110,8 +110,8 @@ class RecipeContractsTest(unittest.TestCase):
     def test_deny_wins_implementation(self):
         loader = (ROOT / "source-shared/src/main/java/buildcraft/lib/recipe/MachineRecipeDatapackReloadListener.java").read_text(encoding="utf-8")
         policy = (ROOT / "source-shared/src/main/java/buildcraft/lib/recipe/RecipeBlacklist.java").read_text(encoding="utf-8")
-        self.assertIn("listResourceStacks", loader)
-        self.assertIn("for (Object resource : entry.getValue())", loader)
+        self.assertIn("MachineRecipeResources.stackedResources(manager, prefix)", loader)
+        self.assertIn("for (Resource resource : entry.getValue())", loader)
         self.assertIn("mergeFailClosed", loader)
         self.assertIn("mergeFailClosed", policy)
         self.assertIn("new Snapshot(current.generation() + 1", policy)

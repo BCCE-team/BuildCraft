@@ -101,6 +101,20 @@ class InstalledServerBannerTests(unittest.TestCase):
             "[main/INFO]: Done (3.991s)! For help, type \"help\"",
         ]))
 
+    def test_installed_server_requires_actual_machine_recipe_publication(self):
+        marker = "[main/INFO] [BCCE/Recipes/]: Recipe reload published: 76 machine JSON recipes, 0 blacklist rules, 177 warnings"
+        error = "Cannot enumerate datapack recipe/blacklist layers: ResourceManager cannot list resources"
+        for lines, expected in (([marker], 0), (["Done (4s)!"], 1),
+                                ([marker.replace("76 machine", "0 machine")], 1),
+                                ([marker, error], 1), ([error], 1)):
+            with self.subTest(lines=lines), tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp) / "server.log"
+                log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                proc = subprocess.run([BASH, "-c", 'source "$1"; machine_recipe_datapacks_loaded "$2"',
+                                       "_", str(COMMON), str(log)], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, expected, proc.stderr)
+        self.assertIn('machine_recipe_datapacks_loaded "${log_files[@]}"', SMOKE.read_text(encoding="utf-8"))
+
     def test_server_script_calls_exact_version_gate(self):
         self.assertIn('buildcraft_startup_banner_matches "$mod_version" "$expected_buildcraft_version"',
                       SMOKE.read_text(encoding="utf-8"))

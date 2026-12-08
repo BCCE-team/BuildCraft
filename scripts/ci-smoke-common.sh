@@ -91,3 +91,12 @@ buildcraft_startup_banner_matches() {
 api_test_addon_passed() {
   python3 "$(dirname "${BASH_SOURCE[0]}")/ci-api-test-markers.py" "$@"
 }
+
+# A production server may reach Done after the recipe listener caught a mapping
+# error and retained its old registry. Require real non-empty datapack publication.
+machine_recipe_datapacks_loaded() {
+  if grep -Eq 'Cannot enumerate datapack recipe/blacklist layers:|Recipe definitions were not replaced|Machine recipe reload aborted|Recipe registry unavailable; discovered blacklist' "$@" 2>/dev/null; then
+    return 1
+  fi
+  grep -Eq 'Recipe reload published: [1-9][0-9]* machine JSON recipes, [0-9]+ blacklist rules, [0-9]+ warnings' "$@" 2>/dev/null
+}
