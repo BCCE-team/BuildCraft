@@ -40,6 +40,19 @@ def validate_dev_runtime(props):
         source = (root / f'build-logic/loaders/{loader}-target.gradle').read_text(encoding='utf-8')
         assert f'if (bc.devProjecteRuntime) {{\n            {dep}' in source, loader
         assert "gradleProperty('bcceProjecteDev')" not in source, loader
+    fabric = (root / 'build-logic/loaders/fabric-target.gradle').read_text(encoding='utf-8')
+    runtime = fabric.split('if (bc.devProjecteRuntime) {', 1)[1].split('\n        }\n    }', 1)[0]
+    for key, variable, coordinate, declaration in (
+        ('projecte_permissions', 'projectePermissionsDependency', 'me.lucko:fabric-permissions-api:0.3.1',
+         'add(modRuntime, projectePermissionsDependency) { transitive = false }'),
+        ('projecte_math', 'projecteMathDependency', 'org.apache.commons:commons-math3:3.6.1',
+         'runtimeOnly projecteMathDependency'),
+    ):
+        assert f"def {variable} = optionalProperty('deps.{key}')" in fabric
+        assert f'if ({variable}) {{\n                {declaration}' in runtime
+        for target in target_ids(props):
+            value = props.get(f'target.{target}.deps.{key}', '')
+            assert value == (coordinate if target == '1.21.1-fabric' else ''), (target, key)
     for target in target_ids(props):
         if target.endswith('-fabric'):
             continue  # Standalone exports currently support Forge/NeoForge only.

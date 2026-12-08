@@ -11,6 +11,8 @@ def projecteDependency = optionalProperty('deps.projecte')
 def forgeConfigApiPortDependency = optionalProperty('deps.forge_config_api_port')
 def nightConfigCoreDependency = optionalProperty('deps.night_config_core')
 def nightConfigTomlDependency = optionalProperty('deps.night_config_toml')
+def projectePermissionsDependency = optionalProperty('deps.projecte_permissions')
+def projecteMathDependency = optionalProperty('deps.projecte_math')
 def modVersion = bc.modVersion
 def sourceDirs = bc.effectiveDirs
 def prepareEffectiveSource = bc.prepareEffectiveSource
@@ -228,6 +230,14 @@ dependencies {
             }
             if (nightConfigTomlDependency) {
                 runtimeOnly nightConfigTomlDependency
+            }
+            // Loom's remapped CurseForge dependency does not expose all nested ProjectEF libraries.
+            // Permissions is a Fabric mod; Commons Math is an ordinary JVM library.
+            if (projectePermissionsDependency) {
+                add(modRuntime, projectePermissionsDependency) { transitive = false }
+            }
+            if (projecteMathDependency) {
+                runtimeOnly projecteMathDependency
             }
         }
     }
