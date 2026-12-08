@@ -15,7 +15,8 @@
   ],
   "client": [
     "PipeTerrainParticleMixin",
-    "PipeTerrainParticleLoaderMixin"
+    "PipeTerrainParticleLoaderMixin",
+    "RisingGasLiquidRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

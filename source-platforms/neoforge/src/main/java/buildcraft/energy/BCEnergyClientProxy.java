@@ -83,6 +83,15 @@ public abstract class BCEnergyClientProxy {
                 null,
                 FluidTintSources.constant(type.getFluidTintColor())
             );
+            if (type.isLighterThanAir()) {
+                model = new FluidModel.Unbaked(
+                    new Material(type.getStillTextureLocation()),
+                    new Material(type.getFlowTextureLocation()),
+                    null, FluidTintSources.constant(type.getFluidTintColor()),
+                    (renderer, state, level, pos, output, block) ->
+                        buildcraft.lib.client.render.fluid.RisingGasRenderer.renderModern(
+                            level, pos, output, state, type.getFluidTintColor()));
+            }
             event.register(model, source, source.getFlowing());
         }
 
@@ -135,6 +144,20 @@ public abstract class BCEnergyClientProxy {
                     return UNDERWATER_LOCATION;
                 }
 
+//? if <26.1 {
+                @Override
+                public boolean renderFluid(net.minecraft.world.level.material.FluidState state,
+                        net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
+                        com.mojang.blaze3d.vertex.VertexConsumer consumer,
+                        net.minecraft.world.level.block.state.BlockState blockState) {
+                    if (!type.isLighterThanAir()) return false;
+                    var sprites = buildcraft.lib.compat.RenderCompat.blockSprites();
+                    buildcraft.lib.client.render.fluid.RisingGasRenderer.render(level, pos, consumer, state,
+                        sprites.apply(type.getStillTextureLocation()), sprites.apply(type.getFlowTextureLocation()),
+                        type.getFluidTintColor());
+                    return true;
+                }
+//? }
                 @Override
                 public int getTintColor() {
                     return type.getFluidTintColor();

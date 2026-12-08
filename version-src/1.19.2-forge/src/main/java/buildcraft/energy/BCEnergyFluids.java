@@ -8,6 +8,7 @@ import java.util.List;
 
 import buildcraft.core.BCCore;
 import buildcraft.energy.fluid.BoatFluidPhysics;
+import buildcraft.energy.fluid.BCFluidFlowTiming;
 import buildcraft.energy.fluid.BCFluidFog;
 import buildcraft.energy.fluid.BCFluidType;
 import buildcraft.energy.fluid.BCLiquidBlock;
@@ -217,7 +218,7 @@ public class BCEnergyFluids {
             });
         BCRegistryEntry<LiquidBlock> FUEL_GAS_COOL_BLOCK = BCEnergyBlocks.BLOCKS.register(fullName, () ->
             new BCLiquidBlock(SOURCE, BlockBehaviour.Properties.of(FLAMMABLELIQUID).noCollission().strength(100.0F).noLootTable(), sticky, igniteOdds, burnOdds));
-        ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(TYPE, SOURCE, FLOWING).bucket(BUCKET).block(FUEL_GAS_COOL_BLOCK).tickRate(10 + 10*(2 - heat))/*.levelDecreasePerBlock(boilAdjustedDensity)*/;//.slopeFindDistance(0);
+        ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(TYPE, SOURCE, FLOWING).bucket(BUCKET).block(FUEL_GAS_COOL_BLOCK).tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat));
         refs.source = FLUIDS.register(fullName, () -> new BCFluid.Source(properties).setHeat(heat));
         refs.flowing = FLUIDS.register(fullName+"_flowing", () -> new BCFluid.Flowing(properties).setHeat(heat));
         OIL_TYPE.add(TYPE);

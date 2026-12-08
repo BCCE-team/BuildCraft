@@ -145,6 +145,18 @@ public class BCFluidType extends FluidType{
             }
 
             @Override
+            public boolean renderFluid(net.minecraft.world.level.material.FluidState state,
+                    net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
+                    com.mojang.blaze3d.vertex.VertexConsumer consumer,
+                    net.minecraft.world.level.block.state.BlockState blockState) {
+                if (!BCFluidType.this.isLighterThanAir()) return false;
+                var sprites = Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
+                buildcraft.lib.client.render.fluid.RisingGasRenderer.render(level, pos, consumer, state,
+                    sprites.apply(stillTexture), sprites.apply(flowTexture), tintColor);
+                return true;
+            }
+
+            @Override
             public int getTintColor() {
                 return tintColor;
             }

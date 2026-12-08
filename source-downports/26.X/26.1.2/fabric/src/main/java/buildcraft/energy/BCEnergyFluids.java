@@ -5,6 +5,7 @@
 package buildcraft.energy;
 
 import buildcraft.energy.fluid.BoatFluidPhysics;
+import buildcraft.energy.fluid.BCFluidFlowTiming;
 import buildcraft.energy.fluid.BCLiquidBlock;
 import buildcraft.lib.fluid.BCFluid;
 import buildcraft.lib.fluid.FluidCompatRegistry;
@@ -205,11 +206,9 @@ public final class BCEnergyFluids {
                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollision()
                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
                 sticky, data[7], data[8]));
-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
-        // Keep the exact per-heat tick rate from the original oil registry.
+        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
+            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
             .color(0xFFFFFFFF).flammable(data[8] > 0);
         // Like NeoForge, ordinary oil has no special source-radius restriction.
         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.

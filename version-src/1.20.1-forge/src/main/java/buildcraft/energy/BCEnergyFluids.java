@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import buildcraft.energy.fluid.BoatFluidPhysics;
+import buildcraft.energy.fluid.BCFluidFlowTiming;
 import buildcraft.energy.fluid.BCFluidFog;
 import buildcraft.energy.fluid.BCFluidType;
 import buildcraft.energy.fluid.BCLiquidBlock;
@@ -220,7 +221,7 @@ public final class BCEnergyFluids {
         ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(type, source, flowing)
             .bucket(bucket)
             .block(block)
-            .tickRate(10 + 10 * (2 - heat));
+            .tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat));
 
         refs.source = FLUIDS.register(fullName, () -> new BCFluid.Source(properties).setHeat(heat));
         refs.flowing = FLUIDS.register(fullName + "_flowing", () -> new BCFluid.Flowing(properties).setHeat(heat));
