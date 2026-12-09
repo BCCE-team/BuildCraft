@@ -125,6 +125,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test Guide Book filtering pagination and live previews", _unittest_command("test_guide_book_features.py")),
     ("Test ownership persistence and ledgers", _unittest_command("test_ownership_ledgers.py")),
     ("Test canonical resource pipeline", _unittest_command("test_resource_pipeline.py")),
+    ("Test petroleum mode and native fluid names", _unittest_command("test_oil_industry.py")),
     ("Test localization key deduplication", _unittest_command("test_localization_dedupe.py")),
     ("Test external localization packaging", _unittest_command("test_localization_packaging.py")),
     ("Test native facade rendering and materials", _unittest_command("test_facade_rendering.py")),
