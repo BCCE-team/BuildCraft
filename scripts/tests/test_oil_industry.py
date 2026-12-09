@@ -57,10 +57,19 @@ class OilIndustryTest(unittest.TestCase):
                 self.assertIn("return classicName == null ? block.getName() : Component.translatable(classicName);", jade)
                 if target.endswith("-fabric"):
                     fluids = read_materialized_java(target, "src/main/java/buildcraft/energy/BCEnergyFluids.java")
-                    for entry in ['crudeOil[0], "oil"', 'fuelDense[0], "fuel_dense"', 'SPOUT_OIL_SOURCE.get(), "spout_oil"']:
-                        self.assertIn("registerPetroleumName(" + entry + ");", fluids)
+                    self.assertIn('registerPetroleumName(SPOUT_OIL_SOURCE.get(), "spout_oil");', fluids)
+                    self.assertIn('for (int i=0; i<OIL_SOURCE.size(); i++) {', fluids)
+                    self.assertIn('registerPetroleumName(OIL_SOURCE.get(i).get(), name + (heat == 0 ? "" : "_heat_" + heat));', fluids)
                     self.assertIn("FluidVariantAttributes.register(source, new FluidVariantAttributeHandler()", fluids)
-                    self.assertIn("FluidVariantAttributeHandler.super.getName(variant)", fluids)
+                    self.assertIn("Component.translatable(OilIndustry.petroleumFluidDescriptionId(path))", fluids)
+                    self.assertNotIn("FluidVariantAttributeHandler.super.getName(variant)", fluids)
+                    if target in ("1.20.1-fabric", "1.21.1-fabric"):
+                        block = read_materialized_java(target, "src/main/java/buildcraft/energy/fluid/BCLiquidBlock.java")
+                        self.assertIn("OilIndustry.petroleumFluidDescriptionId(", block)
+                        self.assertNotIn('makeDescriptionId("fluid",', block)
+                    else:
+                        self.assertIn('.overrideDescription("fluid_type.buildcraftenergy." + fluidName)', fluids)
+                        self.assertIn('.overrideDescription("fluid_type.buildcraftenergy.oil")', fluids)
                 else:
                     fluid_type = read_materialized_java(target, "src/main/java/buildcraft/energy/fluid/BCFluidType.java")
                     self.assertIn("OilIndustry.fluidDescriptionId(super.getDescriptionId())", fluid_type)
@@ -69,6 +78,11 @@ class OilIndustryTest(unittest.TestCase):
         self.assertEqual("Fuel", lang["fluid_type.buildcraftenergy.classic.fuel"])
         self.assertIn("Cool", lang["fluid_type.buildcraftenergy.oil"])
         self.assertIn("Dense Fuel", lang["fluid_type.buildcraftenergy.fuel_dense"])
+        for name in ("oil", "oil_residue", "oil_heavy", "oil_dense", "oil_distilled",
+                     "fuel_dense", "fuel_mixed_heavy", "fuel_light", "fuel_mixed_light", "fuel_gaseous"):
+            for heat, label in enumerate(("Cool", "Hot", "Searing")):
+                key = "fluid_type.buildcraftenergy." + name + ("" if heat == 0 else f"_heat_{heat}")
+                self.assertIn(label, lang[key], key)
 
     def test_classic_input_recovery_all_targets(self):
         props = load_properties()
@@ -127,10 +141,28 @@ class OilIndustryTest(unittest.TestCase):
 import buildcraft.energy.OilIndustry;
 public class Exercise {
     static void check(boolean value) { if (!value) throw new AssertionError(); }
+    static void checkPetroleumNames(boolean classic) {
+        String prefix = "fluid_type.buildcraftenergy.";
+        for (String name : new String[]{"oil", "oil_residue", "oil_heavy", "oil_dense", "oil_distilled",
+            "fuel_dense", "fuel_mixed_heavy", "fuel_light", "fuel_mixed_light", "fuel_gaseous"}) {
+            for (int heat = 0; heat < 3; heat++) {
+                String path = name + (heat == 0 ? "" : "_heat_" + heat);
+                String expected = prefix + path;
+                if (classic && heat == 0 && name.equals("oil")) expected = prefix + "classic.oil";
+                if (classic && heat == 0 && name.equals("fuel_dense")) expected = prefix + "classic.fuel";
+                check(OilIndustry.petroleumFluidDescriptionId(path).equals(expected));
+                check(OilIndustry.petroleumFluidDescriptionId(path + "_flowing").equals(expected));
+            }
+        }
+        for (String path : new String[]{"spout_oil", "spout_oil_flowing"}) {
+            check(OilIndustry.petroleumFluidDescriptionId(path).equals(prefix + (classic ? "classic.oil" : "oil")));
+        }
+    }
     public static void main(String[] args) {
         var modern = OilIndustry.Mode.MODERN;
         var classic = OilIndustry.Mode.CLASSIC;
         check(!OilIndustry.classic());
+        checkPetroleumNames(false);
         check(OilIndustry.classicFluidName("buildcraftenergy", "oil") == null);
         check(OilIndustry.fluidDescriptionId("fluid_type.buildcraftenergy.fuel_dense").equals("fluid_type.buildcraftenergy.fuel_dense"));
         for (String oil : new String[]{"oil", "oil_heat_1", "oil_heat_2"}) {
@@ -161,6 +193,7 @@ public class Exercise {
             "buildcraftfactory", "distiller/buildcraftenergy/oil_distilled"));
         OilIndustry.setRemoteMode(classic);
         check(OilIndustry.classic());
+        checkPetroleumNames(true);
         for (String oil : new String[]{"oil", "oil_flowing", "spout_oil", "spout_oil_flowing"}) {
             check(OilIndustry.classicFluidName("buildcraftenergy", oil).equals("fluid_type.buildcraftenergy.classic.oil"));
         }
@@ -198,6 +231,7 @@ public class Exercise {
         OilIndustry.setServerMode(modern);
         OilIndustry.setServerRunning(false);
         check(!OilIndustry.classic());
+        checkPetroleumNames(false);
         check(OilIndustry.fluidDescriptionId("fluid_type.buildcraftenergy.oil").equals("fluid_type.buildcraftenergy.oil"));
     }
 }

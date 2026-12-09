@@ -289,6 +289,8 @@ jobs:
 
       - name: Test canonical resource pipeline
         run: python -m unittest discover -s scripts/tests -p test_resource_pipeline.py -v
+      - name: Test petroleum mode and native fluid names
+        run: python -m unittest discover -s scripts/tests -p test_oil_industry.py -v
       - name: Test localization key deduplication
         run: python -m unittest discover -s scripts/tests -p test_localization_dedupe.py -v
       - name: Test external localization packaging

@@ -118,12 +118,12 @@ public final class BCEnergyFluids {
         index = copyTriple(fuelLight, index);
         index = copyTriple(fuelMixedLight, index);
         copyTriple(fuelGaseous, index);
-        registerPetroleumName(crudeOil[0], "oil");
-        registerPetroleumName(fuelDense[0], "fuel_dense");
+        // FluidVariant normalizes flowing fluids to their source; one handler per source is enough.
         registerPetroleumName(SPOUT_OIL_SOURCE.get(), "spout_oil");
         for (int i=0; i<OIL_SOURCE.size(); i++) {
             int heat = i % HEAT_NAMES.length;
             String name = NAME[i / HEAT_NAMES.length];
+            registerPetroleumName(OIL_SOURCE.get(i).get(), name + (heat == 0 ? "" : "_heat_" + heat));
             String commonName = heat == 0 ? name : HEAT_NAMES[heat] + "_" + name;
             FluidCompatRegistry.registerCanonical(TagKey.create(Registries.FLUID,
                 ResourceLocation.fromNamespaceAndPath("c", commonName)), OIL_SOURCE.get(i).get());
@@ -148,9 +148,7 @@ public final class BCEnergyFluids {
         FluidVariantAttributes.register(source, new FluidVariantAttributeHandler() {
             @Override
             public Component getName(FluidVariant variant) {
-                String classicName = OilIndustry.classicFluidName(BCEnergy.MODID, path);
-                return classicName == null ? FluidVariantAttributeHandler.super.getName(variant)
-                    : Component.translatable(classicName);
+                return Component.translatable(OilIndustry.petroleumFluidDescriptionId(path));
             }
         });
     }

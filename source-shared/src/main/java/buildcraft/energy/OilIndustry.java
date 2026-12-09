@@ -86,6 +86,13 @@ public final class OilIndustry {
         };
     }
 
+    /** Canonical localized name for a registered built-in petroleum fluid (Fabric has no FluidType). */
+    public static String petroleumFluidDescriptionId(String path) {
+        String base = path.endsWith("_flowing") ? path.substring(0, path.length() - 8) : path;
+        if (base.equals("spout_oil")) base = "oil";
+        return fluidDescriptionId("fluid_type.buildcraftenergy." + base);
+    }
+
     /** FluidType uses the same lookup for the bare type and the stack-aware name. */
     public static String fluidDescriptionId(String normalKey) {
         String prefix = "fluid_type.buildcraftenergy.";

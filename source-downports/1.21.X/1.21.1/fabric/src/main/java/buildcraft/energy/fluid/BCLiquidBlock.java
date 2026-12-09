@@ -39,8 +39,9 @@ public class BCLiquidBlock extends LiquidBlock {
 
     @Override
     public String getDescriptionId() {
-        // Reuse the registered fluid type name, including its hot/searing variants.
-        return net.minecraft.Util.makeDescriptionId("fluid", net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(sourceFluid));
+        // Use the same localized petroleum key as the native Fabric fluid name handler.
+        return buildcraft.energy.OilIndustry.petroleumFluidDescriptionId(
+            net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(sourceFluid).getPath());
     }
 
 	@Override
