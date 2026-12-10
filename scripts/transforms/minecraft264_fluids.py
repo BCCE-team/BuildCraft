@@ -10,13 +10,6 @@ def migrate_fluid_calls(text: str, *, relative: str, platform: str) -> str:
     if platform == 'fabric':
         if relative.endswith('/FabricFactoryFluidPlacement.java'):
             text = text.replace('        if (fluid instanceof FlowingFluid flowing) fluid = flowing.getSource();\n', '')
-        if relative.endswith('/BuildCraftGameTests.java'):
-            text = text.replace('Fluid flowing = source.getFlowing();', 'var flowing = source.getFlowing(7);')
-            text = re.sub(r'Identifier expectedFlowingId = Identifier.fromNamespaceAndPath\(\s*fluidId.getNamespace\(\), fluidId.getPath\(\) \+ "_flowing"\);\s*', '', text)
-            text = text.replace('source.getSource() != source', '!source.getSource().isSource() || source.getSource().getType() != source')
-            text = text.replace('flowing == null || flowing == source', 'flowing.isSource() || flowing.getType() != source')
-            text = text.replace('                || !expectedFlowingId.equals(BuiltInRegistries.FLUID.getKey(flowing))\n', '')
-            text = text.replace('                || !flowing.isSame(source)', '                || flowing.getAmount() != 7')
         return text
     text = text.replace('net.neoforged.neoforge.fluids.FluidType.BUCKET_VOLUME', _PHYSICS + '.BUCKET_VOLUME')
     text = text.replace('FluidType.BUCKET_VOLUME', _PHYSICS + '.BUCKET_VOLUME')

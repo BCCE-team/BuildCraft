@@ -11,6 +11,7 @@ from source_preprocessor import version_tuple
 from .minecraft264_fluids import migrate_fluid_calls
 from .minecraft264_compile import migrate_compile_calls, migrate_sounds_and_textures
 from .minecraft264_neoforge import migrate_neoforge_264
+from .minecraft264_gametest import migrate_gametest_calls
 
 _GUI_METHOD = r"extractRenderState|extractContents|extractLabels|extractBackground|extractWidgetRenderState"
 _GUI_DECL = re.compile(
@@ -160,4 +161,4 @@ def upgrade_minecraft_264_apis(text: str, *, minecraft: str, relative: str, plat
     text = _rendering_runtime(text, relative, platform)
     if platform == "neoforge":
         text = migrate_neoforge_264(text, relative=relative)
-    return text
+    return migrate_gametest_calls(text, relative=relative, platform=platform)

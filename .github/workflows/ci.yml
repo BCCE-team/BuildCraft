@@ -123,6 +123,9 @@ jobs:
 
       - name: Test balance INI and independent use_config modes
         run: python -m unittest discover -s scripts/tests -p test_balance_integration.py -v
+      - name: Test Minecraft 26.4 GameTest registration and API migration
+        run: python -m unittest discover -s scripts/tests -p test_minecraft264_gametests.py -v
+
       - name: Test cross-target live GameTest trace collector
         run: python -m unittest discover -s scripts/tests -p test_system_trace_parity.py -v
       - name: Test modpack join and datapack-reload integration harness

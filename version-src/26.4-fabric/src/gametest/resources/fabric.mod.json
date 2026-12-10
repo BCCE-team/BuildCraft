@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "buildcraft-fabric-gametest",
+  "version": "1.0.0",
+  "name": "BuildCraft Fabric 26.4 GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "buildcraft.gametest.FabricInfrastructureGameTests",
+      "buildcraft.gametest.FabricTankStorageGameTests",
+      "buildcraft.gametest.FabricRedstoneControlModuleGameTests",
+      "buildcraft.gametest.FabricParityGameTests"
+    ]
+  },
+  "depends": {
+    "buildcraftlib": "*",
+    "fabric-api": ">=0.169.3",
+    "minecraft": "26.4",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25"
+  }
+}

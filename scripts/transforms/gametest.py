@@ -226,6 +226,7 @@ def generate_gametest_registry(
 ) -> int:
     if version_tuple(minecraft) < version_tuple("1.21.11") or platform != "neoforge":
         return 0
+    modern_264 = version_tuple(minecraft) >= version_tuple("26.4")
     game_root = destination_root / "src" / "gametest" / "java"
     entries = _read_markers(game_root)
     if not entries:
@@ -305,6 +306,9 @@ def generate_gametest_registry(
         )
     if namespaces:
         lines.append("")
+    # 26.4 TestData includes the dimension and per-test structure padding.
+    # Retain the old implicit Overworld, required test, no retries and enclosed
+    # structure semantics; use the upstream default padding (one block).
     for index, entry in enumerate(entries):
         ns = str(entry["test_namespace"])
         template_ns = str(entry["template_namespace"])
@@ -318,8 +322,10 @@ def generate_gametest_registry(
             f"            ResourceKey.create(BuiltInRegistries.TEST_FUNCTION.key(), test{index}),",
             "            new TestData<>(",
             f"                {env_vars[ns]},",
+            *(["                net.minecraft.world.level.Level.OVERWORLD,"] if modern_264 else []),
             f"                Identifier.fromNamespaceAndPath({template_ns}, {template}),",
-            f"                {timeout}, 0, true, Rotation.NONE",
+            (f"                {timeout}, 0, true, Rotation.NONE, false, 1, 1, false, 1"
+             if modern_264 else f"                {timeout}, 0, true, Rotation.NONE"),
             "            )",
             "        ));",
         ])
