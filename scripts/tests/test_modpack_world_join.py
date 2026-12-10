@@ -38,7 +38,7 @@ class ModpackWorldJoinTest(unittest.TestCase):
 
     def test_unsupported_modpack_target_fails_closed(self):
         with self.assertRaises(ValueError):
-            probe.resolve_locked_mods("26.4-neoforge")
+            probe.resolve_locked_mods("26.4-forge")
 
     def test_startup_probe_does_not_confuse_atlas_with_world_entry(self):
         startup = "Created: minecraft:textures/atlas/blocks.png-atlas"
