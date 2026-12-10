@@ -17,7 +17,7 @@ class ClassicPipesDevRuntimeTests(unittest.TestCase):
     def test_pins_match_supported_targets(self):
         props = load_properties()
         targets = target_ids(props)
-        supported = {t for t in targets if not t.startswith(('1.19.2-', '26.3-'))}
+        supported = {t for t in targets if not t.startswith(('1.19.2-', '26.3-', '26.4-'))}
         self.assertEqual(10, len(supported))
         self.assertEqual('true', props['common.dev_classic_pipes'])
         for target in targets:

@@ -20,6 +20,10 @@ def effectiveSourceDir = bc.effectiveSourceDir
 def pythonExecutable = bc.pythonExecutable
 def centralJarOutputDir = bc.centralJarOutputDir
 
+// A new Minecraft target may compile against the previous viewer API while its
+// native runtime is not yet available. Never put those jars on the run classpath.
+def reiRuntimeAvailable = bc.booleanProperty('compat.rei.runtime.enabled', true)
+def emiRuntimeAvailable = bc.booleanProperty('compat.emi.runtime.enabled', true)
 def ciWorldJoin = providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)
 def ciWorldJoinAddress = providers.gradleProperty('ci_world_join_address').getOrElse('127.0.0.1:25588')
 def ciWorldJoinClientSlot = providers.gradleProperty('ci_world_join_client_slot').getOrElse('1')
@@ -44,8 +48,8 @@ def loomRunDirectory = { File directory ->
             .toString().replace(File.separator, '/')
 }
 
-if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.20.1', '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3'])) {
-    throw new GradleException("Fabric adapter supports 1.20.1-fabric, 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric and 26.3-fabric, received ${targetName}")
+if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.20.1', '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3', '26.4'])) {
+    throw new GradleException("Fabric adapter supports 1.20.1-fabric, 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric and 26.4-fabric, received ${targetName}")
 }
 
 repositories {
@@ -63,6 +67,9 @@ repositories {
         }
         filter {
             includeModule 'curse.maven', 'pf-emi-1654612'
+            includeModule 'curse.maven', 'jei-238222'
+            includeModule 'curse.maven', 'mezzconfig-1689768'
+            includeModule 'curse.maven', 'jade-324717'
             includeModule 'curse.maven', 'projectef-1618732'
             includeModule 'curse.maven', 'forge-config-api-port-547434'
         }
@@ -259,16 +266,34 @@ dependencies {
         } else {
             add(modRuntime, requiredProperty('deps.jei'))
         }
+        // CurseMaven's JEI JAR does not carry its external MezzConfig dependency.
+        def jeiConfigDependency = optionalProperty('deps.jei_config')
+        if (jeiConfigDependency) {
+            add(modRuntime, jeiConfigDependency) { transitive = false }
+        }
     }
     ['deps.rei', 'deps.rei_architectury', 'deps.rei_cloth'].each { key ->
         add(modCompile, requiredProperty(key))
-        if (selectedRecipeViewer == 'rei') add(modRuntime, requiredProperty(key))
+        if (reiRuntimeAvailable) {
+            if (selectedRecipeViewer == 'rei') add(modRuntime, requiredProperty(key))
+        }
     }
     // REI's widget signatures use Point/Rectangle from Cloth Config's nested jar.
     // Runtime obtains basic-math from Cloth Config itself; do not bundle it twice.
     compileOnly requiredProperty('deps.rei_math')
     add(modCompile, requiredProperty('deps.emi'))
-    if (selectedRecipeViewer == 'emi') add(modRuntime, requiredProperty('deps.emi'))
+    if (emiRuntimeAvailable) {
+        if (selectedRecipeViewer == 'emi') add(modRuntime, requiredProperty('deps.emi'))
+    }
+    if ((selectedRecipeViewer == 'rei' && !reiRuntimeAvailable) ||
+            (selectedRecipeViewer == 'emi' && !emiRuntimeAvailable)) {
+        // All targets in this Gradle root are configured, even when only one runs.
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                throw new GradleException("${selectedRecipeViewer.toUpperCase(java.util.Locale.ROOT)} runtime is not yet supported for ${targetName}; use -Precipe_viewer_mod=jei")
+            }
+        }
+    }
     add(modRuntime, requiredProperty('deps.jade'))
     if (bc.devClassicPipesDependency) {
         add(modRuntime, bc.devClassicPipesDependency) { transitive = false }

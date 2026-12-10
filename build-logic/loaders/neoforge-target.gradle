@@ -34,6 +34,9 @@ def effectiveSourceDir = bc.effectiveSourceDir
 def effectiveDirs = bc.effectiveDirs
 def centralJarOutputDir = bc.centralJarOutputDir
 def emiDependency = optionalProperty('deps.emi')
+// Compile-time API fallback must not become a runtime mod on a newer target.
+def reiRuntimeAvailable = booleanProperty('compat.rei.runtime.enabled', true)
+def emiRuntimeAvailable = booleanProperty('compat.emi.runtime.enabled', true)
 def jeiCompatEnabled = booleanProperty('compat.jei.enabled', true)
 def jadeCompatEnabled = booleanProperty('compat.jade.enabled', true)
 def ic2CompatEnabled = booleanProperty('compat.ic2.enabled', false)
@@ -442,6 +445,9 @@ repositories {
         }
         filter {
             includeModule 'curse.maven', 'classic-pipes-1351745'
+            includeModule 'curse.maven', 'jei-238222'
+            includeModule 'curse.maven', 'mezzconfig-1689768'
+            includeModule 'curse.maven', 'jade-324717'
             includeModule 'curse.maven', 'projecte-226410'
         }
     }
@@ -464,6 +470,11 @@ dependencies {
         compileOnly jeiDependency
         if (recipeViewerRuntimeEnabled('jei')) {
             localRuntime jeiDependency
+            // CurseMaven's JEI JAR does not carry its external MezzConfig dependency.
+            def jeiConfigDependency = optionalProperty('deps.jei_config')
+            if (jeiConfigDependency) {
+                localRuntime(jeiConfigDependency) { transitive = false }
+            }
         }
     }
 
@@ -471,19 +482,28 @@ dependencies {
     ['deps.rei', 'deps.rei_architectury', 'deps.rei_cloth'].each { key ->
         def dependency = requiredProperty(key)
         compileOnly dependency
-        if (recipeViewerRuntimeEnabled('rei')) {
+        if (reiRuntimeAvailable && recipeViewerRuntimeEnabled('rei')) {
             localRuntime dependency
+        }
+    }
+    if (!reiRuntimeAvailable && recipeViewerRuntimeEnabled('rei')) {
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                throw new GradleException("REI runtime is not yet supported for ${targetName}; use -Precipe_viewer_mod=jei")
+            }
         }
     }
     if (emiDependency) compileOnly emiDependency
     if (recipeViewerRuntimeEnabled('emi')) {
-        if (emiDependency) {
+        if (emiDependency && emiRuntimeAvailable) {
             localRuntime emiDependency
         } else {
             // Do not fail configuration of other targets sharing this Gradle root.
             tasks.matching { it.name == 'runClient' }.configureEach {
                 doFirst {
-                    throw new GradleException("No verified EMI build for ${targetName}; set target.${targetName}.deps.emi or pass -Pdeps.emi=<Maven coordinate>")
+                    throw new GradleException(emiRuntimeAvailable
+                            ? "No verified EMI build for ${targetName}; set target.${targetName}.deps.emi or pass -Pdeps.emi=<Maven coordinate>"
+                            : "EMI runtime is not yet supported for ${targetName}; use -Precipe_viewer_mod=jei")
                 }
             }
         }
@@ -534,7 +554,7 @@ tasks.named('test', Test) {
     dependsOn prepareEffectiveSource
     workingDir effectiveSourceRoot.get().asFile
     systemProperty 'buildcraft.expectedPackFormat', requiredProperty('pack.format')
-    if (targetName == '26.3-neoforge') {
+    if (targetName == '26.3-neoforge' || targetName == '26.4-neoforge') {
         // On ModDevGradle 2.0.148 the test runtime can resolve /pack.mcmeta from
         // Minecraft instead of BuildCraft, while sourceSets.main.output.resourcesDir
         // is not guaranteed to point to processResources' actual output. Use the

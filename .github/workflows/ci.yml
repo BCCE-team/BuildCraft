@@ -372,7 +372,7 @@ jobs:
           sudo apt-get install -y xvfb xdotool libgl1-mesa-dri libglx-mesa0
           # Minecraft 26.3 uses SDL3/RenderPearl: Xvfb cannot create its requested GLX
           # visual, so install Mesa's CPU Vulkan implementation as a real fallback.
-          if [[ "${STONECUTTER_TARGET}" == "26.3-neoforge" || "${STONECUTTER_TARGET}" == "26.3-fabric" ]]; then
+          if [[ "${STONECUTTER_TARGET}" == "26.3-neoforge" || "${STONECUTTER_TARGET}" == "26.3-fabric" || "${STONECUTTER_TARGET}" == "26.4-neoforge" || "${STONECUTTER_TARGET}" == "26.4-fabric" ]]; then
             sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools
           fi
 

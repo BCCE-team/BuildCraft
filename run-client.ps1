@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("1.19.2", "1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3")]
+    [ValidateSet("1.19.2", "1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3", "26.4")]
     [string] $Version,
 
     [ValidateSet("auto", "neoforge", "fabric")]
@@ -21,11 +21,12 @@ $Targets = @{
     "26.1.2"  = @{ Generation = "26.X"; Target = "26.1.2-neoforge" }
     "26.2"    = @{ Generation = "26.X"; Target = "26.2-neoforge" }
     "26.3"    = @{ Generation = "26.X"; Target = "26.3-neoforge" }
+    "26.4"    = @{ Generation = "26.X"; Target = "26.4-neoforge" }
 }
 
 $Config = $Targets[$Version]
 if ($Loader -eq "fabric") {
-    if ($Version -notin @("1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3")) { throw "Fabric is supported on Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3" }
+    if ($Version -notin @("1.20.1", "1.21.1", "1.21.11", "26.1.2", "26.2", "26.3", "26.4")) { throw "Fabric is supported on Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4" }
     $Config = @{ Generation = $(if ($Version -eq "1.20.1") { "old" } elseif ($Version -in @("1.21.1", "1.21.11")) { "1.21.X" } else { "26.X" }); Target = "$Version-fabric" }
 }
 $BuildRoot = Join-Path $RepositoryRoot "builds/$($Config.Generation)"

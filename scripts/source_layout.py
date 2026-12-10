@@ -55,6 +55,7 @@ from source_preprocessor import (
     version_tuple,
 )
 from transforms import apply_text_transforms, generate_target_files
+from transforms.minecraft264 import upgrade_minecraft_264_apis
 from transforms.java_symbols import downport_fabric_test_identifiers
 
 
@@ -96,6 +97,9 @@ def _materialize_text_file(
             raw = downport_fabric_test_identifiers(
                 raw.decode("utf-8"), minecraft=minecraft, relative=logical_relative
             ).encode("utf-8")
+        if preprocess and version_tuple(minecraft) >= version_tuple("26.4") and logical_relative.endswith(".java"):
+            raw = upgrade_minecraft_264_apis(raw.decode("utf-8"), minecraft=minecraft,
+                relative=logical_relative, platform=platform).encode("utf-8")
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(raw)
         shutil.copymode(source_path, output)

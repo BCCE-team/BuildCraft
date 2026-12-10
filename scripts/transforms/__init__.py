@@ -7,6 +7,7 @@ from .java_compat import upgrade_symbols
 from .neoforge263 import (bridge_internal_power_actions, relocate_removed_neoforge_apis,
                           upgrade_minecraft_263_apis, uses_internal_storage_contracts)
 from source_preprocessor import version_tuple
+from .minecraft264 import upgrade_minecraft_264_apis
 from .gametest import generate_gametest_registry, transform_gametest_source
 from .java_symbols import downport_symbols
 from .lib_symbols import upgrade_lib_symbols
@@ -33,6 +34,7 @@ def apply_text_transforms(
     if uses_internal_storage_contracts(minecraft, platform) and version_tuple(minecraft) < version_tuple("26.3"):
         text = bridge_internal_power_actions(text, relative=relative)
     text = transform_gametest_source(text, minecraft=minecraft, relative=relative)
+    text = upgrade_minecraft_264_apis(text, minecraft=minecraft, relative=relative, platform=platform)
     return apply_resource_transforms(text, minecraft=minecraft, relative=relative)
 
 

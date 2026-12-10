@@ -17,19 +17,17 @@ Make sure to download the version matching your Minecraft version and mod loader
 <!-- BCCE TARGETS BEGIN -->
 | Minecraft | Forge | NeoForge | Fabric |
 | --- | --- | --- | --- |
-| 1.19.2 | Core | — | — |
-| 1.20.1 | Core | — | Medium |
-| 1.21.1 | — | Core | Medium |
-| 1.21.11 | — | Low | High |
-| 26.1.2 | — | Medium | Low |
-| 26.2 | — | Low | Low |
-| 26.3 | — | Medium | High |
-| 26.4 | — | Planned | Planned |
+| 1.19.2 | Primary (Core) | — | — |
+| 1.20.1 | Primary (Core) | — | Experimental (Medium) |
+| 1.21.1 | — | Primary (Core) | Supported (Medium) |
+| 1.21.11 | — | Supported (Low) | Supported (High) |
+| 26.1.2 | — | Supported (Medium) | Supported (Low) |
+| 26.2 | — | Supported (Low) | Supported (Low) |
+| 26.3 | — | Supported (Medium) | Supported (High) |
+| 26.4 | — | Experimental (Medium) | Experimental (High) |
 
-Support for 1.21.11 and 26.2 NeoForge may be dropped in a future release.
-
-The table is generated from `build-config/targets.properties`. After changing the registry, run
-`python scripts/target_matrix.py write-readme` and commit the refreshed table.
+**15 configured build targets.** All configured targets, including experimental ones,
+participate in CI and release publication. Status and priority describe support, not a bypass of quality gates.
 <!-- BCCE TARGETS END -->
 ## Roadmap
 

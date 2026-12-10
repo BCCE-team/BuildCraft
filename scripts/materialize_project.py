@@ -468,6 +468,9 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
         if dep and _compat_enabled(properties, target, name):
             deps.append(f"    compileOnly {_groovy(dep)}")
             deps.append(f"    localRuntime {_groovy(dep)}")
+    jei_config = _target_property(properties, target, "deps.jei_config")
+    if jei_config and _compat_enabled(properties, target, "jei"):
+        deps.append(f"    localRuntime({_groovy(jei_config)}) {{ transitive = false }}")
     patchouli = _target_property(properties, target, "deps.patchouli")
     if patchouli and _compat_enabled(properties, target, "forestry"):
         deps.append(f"    localRuntime {_groovy(patchouli)}")
@@ -566,6 +569,9 @@ repositories {{
         forRepository {{ maven {{ name = 'CurseMaven'; url = 'https://cursemaven.com' }} }}
         filter {{
             includeModule 'curse.maven', 'classic-pipes-1351745'
+            includeModule 'curse.maven', 'jei-238222'
+            includeModule 'curse.maven', 'jade-324717'
+            includeModule 'curse.maven', 'mezzconfig-1689768'
             includeModule 'curse.maven', 'projecte-226410'
         }}
     }}

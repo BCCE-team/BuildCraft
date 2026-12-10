@@ -1,0 +1,9 @@
+{
+  "break_sound": "minecraft:block.slime_block.break",
+  "step_sound": "minecraft:block.slime_block.step",
+  "place_sound": "minecraft:block.slime_block.place",
+  "hit_sound": "minecraft:block.slime_block.hit",
+  "fall_sound": "minecraft:block.slime_block.fall",
+  "pitch": 0.8,
+  "volume": 1.0
+}

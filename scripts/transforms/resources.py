@@ -764,4 +764,16 @@ def generate_target_resources(
     generated += generate_legacy_resources_from_modern_canonical(
         destination_root, minecraft=minecraft, family=family, platform=platform
     )
+    if _version_tuple(minecraft) >= _version_tuple("26.4"):
+        for path in destination_root.glob("src/main/resources/data/*/tags/fluid/*.json"):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            values = data.get("values", [])
+            def legacy_flowing(entry):
+                identifier = entry if isinstance(entry, str) else entry.get("id", "")
+                return identifier.startswith("buildcraftenergy:") and identifier.endswith("_flowing")
+            filtered = [entry for entry in values if not legacy_flowing(entry)]
+            if filtered != values:
+                data["values"] = filtered
+                path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                generated += 1
     return generated

@@ -5,7 +5,7 @@ plugins {
     id 'eclipse'
     id 'maven-publish'
     // Pin a published release: the 1.18-SNAPSHOT marker may no longer resolve reliably.
-    id 'net.fabricmc.fabric-loom' version '1.18.4'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
 ext.bcBuildGeneration = '26.X'
