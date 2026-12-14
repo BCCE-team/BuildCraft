@@ -437,6 +437,9 @@ dependencies {
     if (bc.devClassicPipesDependency) {
         runtimeOnly(fg.deobf(bc.devClassicPipesDependency)) { transitive = false }
     }
+    if (bc.devPneumaticCraftDependency) {
+        runtimeOnly(fg.deobf(bc.devPneumaticCraftDependency)) { transitive = false }
+    }
 
     def ic2Dependency = optionalProperty('deps.ic2')
     def carbonConfigDependency = optionalProperty('deps.carbon_config')
@@ -462,9 +465,16 @@ dependencies {
     }
 
     def patchouliDependency = optionalProperty('deps.patchouli')
-    if (forestryCompatEnabled && patchouliDependency) {
-        compileOnly fg.deobf(patchouliDependency)
-        if (runtimeEnabled('forestry', true)) {
+    // PneumaticCraft 4.3.15 requires Patchouli even when Forestry is disabled.
+    def pneumaticCraftNeedsPatchouli = bc.devPneumaticCraftDependency && minecraftVersion == '1.19.2'
+    if (pneumaticCraftNeedsPatchouli && !patchouliDependency) {
+        throw new GradleException('PneumaticCraft on 1.19.2 requires a pinned Patchouli runtime.')
+    }
+    if (patchouliDependency) {
+        if (forestryCompatEnabled) {
+            compileOnly fg.deobf(patchouliDependency)
+        }
+        if (pneumaticCraftNeedsPatchouli || (forestryCompatEnabled && runtimeEnabled('forestry', true))) {
             runtimeOnly fg.deobf(patchouliDependency)
         }
     }

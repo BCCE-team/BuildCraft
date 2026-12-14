@@ -85,6 +85,7 @@ public final class BCEnergyRecipes {
         registerClassicFuel("fuel", BCEnergyFluids.fuelDense[0], 6, 100_000);
 
         buildcraft.energy.fluid.ForestryFluidCompat.register(energyFluids());
+        buildcraft.energy.fluid.PneumaticCraftFluidCompat.register(energyFluids());
 
         // The identical packaged JSON is also used for local client-side recipe previews.
         // An authoritative server datapack reload replaces this fallback catalogue.

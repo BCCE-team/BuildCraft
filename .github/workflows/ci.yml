@@ -131,6 +131,9 @@ jobs:
       - name: Test modpack join and datapack-reload integration harness
         run: python -m unittest discover -s scripts/tests -p test_modpack_world_join.py -v
 
+      - name: Test PneumaticCraft development runtime configuration
+        run: python -m unittest discover -s scripts/tests -p test_pneumaticcraft_dev_runtime.py -v
+
       - name: Test machine recipe syncing
         run: python -m unittest discover -s scripts/tests -p test_machine_recipe_sync.py -v
       - name: Test Programming Table tooltip ranges

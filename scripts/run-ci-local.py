@@ -73,6 +73,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test Minecraft 26.4 GameTest registration and API migration", _unittest_command("test_minecraft264_gametests.py")),
     ("Test cross-target live GameTest trace collector", _unittest_command("test_system_trace_parity.py")),
     ("Test modpack join and datapack-reload integration harness", _unittest_command("test_modpack_world_join.py")),
+    ("Test PneumaticCraft development runtime configuration", _unittest_command("test_pneumaticcraft_dev_runtime.py")),
     ("Test machine recipe syncing", _unittest_command("test_machine_recipe_sync.py")),
     ("Test Programming Table tooltip ranges", _unittest_command("test_programming_tooltip_range.py")),
     ("Test machine recipe datapacks and recovery", _unittest_command("test_recipe_*.py")),

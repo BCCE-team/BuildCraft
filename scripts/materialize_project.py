@@ -266,6 +266,20 @@ def _classic_pipes_gradle_header(properties: dict[str, str], target: str) -> str
     )
 
 
+def _pneumaticcraft_gradle_header(properties: dict[str, str], target: str) -> str:
+    dependency = _target_property(properties, target, "deps.pneumaticcraft")
+    default_enabled = str(_bool_property(properties, target, "dev_pneumaticcraft", True)).lower()
+    return (
+        "def pneumaticCraftRequested = (providers.gradleProperty('dev_pneumaticcraft')"
+        f".map {{ it.toBoolean() }}.getOrElse({default_enabled})\n"
+        "        && !gameTestRunRequested\n"
+        "        && !providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && !providers.gradleProperty('use_production_jar_runtime').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && (providers.gradleProperty('ci_runtime_profile').map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default') in ['default', 'all']))\n"
+        f"def pneumaticCraftDependency = pneumaticCraftRequested ? providers.gradleProperty('deps.pneumaticcraft').getOrElse({_groovy(dependency)}).trim() : ''\n\n"
+    )
+
+
 def _projecte_gradle_header(properties: dict[str, str], target: str) -> str:
     dependency = _target_property(properties, target, "deps.projecte")
     if not dependency:
@@ -309,6 +323,15 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
     if patchouli and _compat_enabled(properties, target, "forestry"):
         deps.append(f"    compileOnly fg.deobf({_groovy(patchouli)})")
         deps.append(f"    runtimeOnly fg.deobf({_groovy(patchouli)})")
+    elif minecraft == "1.19.2":
+        # PneumaticCraft 4.3.15 requires Patchouli independently of Forestry.
+        deps.extend([
+            "    if (pneumaticCraftDependency) {",
+            f"        def patchouliDependency = providers.gradleProperty('deps.patchouli').getOrElse({_groovy(patchouli)}).trim()",
+            "        if (!patchouliDependency) throw new GradleException('PneumaticCraft on 1.19.2 requires a pinned Patchouli runtime.')",
+            "        runtimeOnly fg.deobf(patchouliDependency)",
+            "    }",
+        ])
 
     junit = _target_property(properties, target, "deps.junit")
     deps.extend(
@@ -320,12 +343,13 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
     )
 
     deps.append("    if (classicPipesDependency) runtimeOnly(fg.deobf(classicPipesDependency)) { transitive = false }")
+    deps.append("    if (pneumaticCraftDependency) runtimeOnly(fg.deobf(pneumaticCraftDependency)) { transitive = false }")
     if _target_property(properties, target, "deps.projecte"):
         deps.extend([
             "    compileOnly(fg.deobf(projecteDependency)) { transitive = false }",
             "    if (devProjecteRuntime) runtimeOnly(fg.deobf(projecteDependency)) { transitive = false }",
         ])
-    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
+    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
 
 def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
@@ -486,12 +510,13 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
     )
 
     deps.append("    if (classicPipesDependency) localRuntime(classicPipesDependency) { transitive = false }")
+    deps.append("    if (pneumaticCraftDependency) localRuntime(pneumaticCraftDependency) { transitive = false }")
     if _target_property(properties, target, "deps.projecte"):
         deps.extend([
             "    compileOnly(projecteDependency) { transitive = false }",
             "    if (devProjecteRuntime) localRuntime(projecteDependency) { transitive = false }",
         ])
-    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def runDirectory = file('run')
+    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
 def generatedResources = layout.buildDirectory.dir('generated-resources/datagen').get().asFile
 

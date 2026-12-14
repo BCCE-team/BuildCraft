@@ -520,6 +520,9 @@ dependencies {
     if (bc.devClassicPipesDependency) {
         localRuntime(bc.devClassicPipesDependency) { transitive = false }
     }
+    if (bc.devPneumaticCraftDependency) {
+        localRuntime(bc.devPneumaticCraftDependency) { transitive = false }
+    }
 
     if (ic2CompatEnabled) {
         throw new GradleException('IC2 compatibility is enabled, but no NeoForge 1.21.1 IC2 dependency is configured.')

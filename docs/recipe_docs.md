@@ -67,6 +67,19 @@ These are clean fuels. Liquid crushed ice (`forestry:ice` or `forestry:crushed_i
 
 The optional Distiller recipes `buildcraftfactory:distiller/forestry/ethanol` and `buildcraftfactory:distiller/forestry/bio_ethanol` convert 10 mB of biomass into 3 mB of ethanol. They preserve Forestry's Still output ratio. BuildCraft charges 60 MJ per batch to account for the difference between the fuel energy values (125 MJ of biomass versus 180 MJ of ethanol). Only one recipe is enabled: the modern ethanol ID takes precedence if both are present. Neither recipe loads without its required fluids.
 
+### PneumaticCraft: Repressurized compatibility
+
+The combustion engine also accepts four optional PneumaticCraft source fluids when their exact registry IDs exist. Their nominal energy per bucket follows PneumaticCraft's default fuel quality (compressed air per mB), converted using the default Pneumatic Dynamo rate of 40 FE per 100 mL air and the standard 10 FE/MJ ratio. The output rate is scaled from a BCCE reference of 4 MJ/t using PneumaticCraft's relative burn rates.
+
+| Fluid | MJ/t | Ticks per bucket | MJ per bucket |
+| --- | ---: | ---: | ---: |
+| Diesel (`pneumaticcraft:diesel`) | 3.2 | 12500 | 40000 |
+| Kerosene (`pneumaticcraft:kerosene`) | 4 | 11000 | 44000 |
+| Gasoline (`pneumaticcraft:gasoline`) | 6 | 10000 | 60000 |
+| LPG (`pneumaticcraft:lpg`) | 5 | 14400 | 72000 |
+
+All four are clean fuels with heat output equal to their MJ output. They work in both Classic and Modern oil modes. They use the standard Energy Fluid API and combustion recipe viewer, and do not require PneumaticCraft at compile time or when absent at runtime. These are fixed BCCE balance values: changes to PneumaticCraft's configuration or fuel-quality recipes and BCCE's FE conversion rate do not change them. No duplicate fluids, oil-refining recipes, or fuel-cracking recipes are added.
+
 ## Heat Exchanger recipe
 
 `data/my_pack/recipe/heat_exchanger/heating/water_to_hot_water.json`:

@@ -60,6 +60,12 @@ Normal development runs (`runClient` and `runServer`, including the checked-in I
 
 Classic Pipes releases exist for 1.20.1 (Forge/Fabric), 1.21.1, 1.21.11, 26.1.2 and 26.2 (NeoForge/Fabric). 1.19.2 and 26.3 targets skip the mod until matching releases are available. The normal CI base, viewer and modpack profiles and GameTests remain isolated; the `all` runtime profile includes Classic Pipes where configured. To launch without the mod, pass `-Pdev_classic_pipes=false` to Gradle or set `common.dev_classic_pipes=false` in `build-config/common.properties`.
 
+### PneumaticCraft compatibility testing
+
+Normal development runs (`runClient` and `runServer`, including IDE launch configurations) automatically load PneumaticCraft: Repressurized from the pinned `deps.pneumaticcraft` coordinate on Minecraft 1.19.2 Forge (4.3.15), 1.20.1 Forge (6.0.23) and 1.21.1 NeoForge (8.2.24). Patchouli is required on 1.19.2 and is resolved even if Forestry integration is disabled. The other targets have no compatible upstream release and skip PneumaticCraft. Standalone Forge/NeoForge exports use the same runtime pins; regenerate existing exports after updating the repository.
+
+The dependency is runtime-only and is never bundled or required by published BuildCraft releases. GameTests, production-JAR runs and isolated CI profiles (including modpack joins) remain unchanged; the `all` runtime profile includes PneumaticCraft in normal development runs. To run without it, pass `-Pdev_pneumaticcraft=false` or set `common.dev_pneumaticcraft=false` in `build-config/common.properties`.
+
 ## Where changes belong
 
 **Do not assume `version-src/` is the main source directory.** Effective target sources are assembled from multiple maintained layers:
