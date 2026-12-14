@@ -16,7 +16,7 @@ final class PipeCraftingCategoryExtension implements ICraftingCategoryExtension<
 
     @Override
     public List<SlotDisplay> getIngredients(RecipeHolder<PipeRecipe> holder) {
-        return holder.value().placementInfo().ingredients().stream().map(Ingredient::display).toList();
+        return holder.value().getIngredients().stream().map(Ingredient::display).toList();
     }
 
     @Override

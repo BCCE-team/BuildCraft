@@ -58,6 +58,8 @@ public final class BCTransport {
         BCTransportRegistries.preInit();
         BCTransportConfig.preInit();
         BCTransportRecipes.preInit(RegistryBinding.direct());
+        // Vanilla no longer sends custom crafting recipes to clients automatically.
+        net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization.synchronizeRecipeSerializer(BCTransportRecipes.PIPE.get());
         BCTransportPipes.preInit();
         BCTransportPlugs.preInit();
         BCTransportBlocks.registry(RegistryBinding.direct());

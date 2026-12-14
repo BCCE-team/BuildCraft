@@ -7,6 +7,8 @@ PipeRecipe intentionally represents two different crafting semantics:
 
 JEI cannot infer this from the recipe class alone, so every supported target must
 register a vanilla crafting-category extension that supplies the correct layout.
+Modern targets must also opt the recipes into loader-native client synchronization;
+otherwise the crafting grid is correct but JEI never receives the recipes.
 """
 from __future__ import annotations
 
@@ -14,12 +16,14 @@ import json
 import sys
 from pathlib import Path
 
-from source_layout import effective_source_files, load_properties, resolve_effective_source, target_ids, target_layout, version_tuple
+from source_layout import effective_source_files, load_properties, preprocess_text, resolve_effective_source, target_ids, target_layout, version_tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_REL = Path("src/main/java/buildcraft/compat/jei/BuildCraftJeiPlugin.java")
 EXT_REL = Path("src/main/java/buildcraft/compat/jei/PipeCraftingCategoryExtension.java")
 RECIPE_REL = Path("src/main/java/buildcraft/transport/recipe/PipeRecipe.java")
+TRANSPORT_REL = Path("src/main/java/buildcraft/transport/BCTransport.java")
+SYNC_REL = Path("src/main/java/buildcraft/transport/BCTransportRecipeSync.java")
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -42,7 +46,35 @@ def validate_target(target: str, props: dict[str, str], errors: list[str]) -> tu
     extension = ext_path.read_text(encoding="utf-8")
     recipe = recipe_path.read_text(encoding="utf-8")
 
-    native_displays = version_tuple(props[f"target.{target}.deps.minecraft"]) >= version_tuple("1.21.11")
+    minecraft = props[f"target.{target}.deps.minecraft"]
+    native_displays = version_tuple(minecraft) >= version_tuple("1.21.11")
+    transport_path = resolve_effective_source(layout, props, TRANSPORT_REL)
+    sync_path = resolve_effective_source(layout, props, SYNC_REL)
+    if transport_path is None:
+        fail(errors, f"{target}: missing transport bootstrap")
+    else:
+        transport = preprocess_text(transport_path.read_text(encoding="utf-8"), minecraft=minecraft,
+                                    family=layout.family, platform=layout.platform)
+        fabric_sync = "RecipeSynchronization.synchronizeRecipeSerializer(BCTransportRecipes.PIPE.get());"
+        if native_displays and layout.platform == "fabric":
+            registration = "BCTransportRecipes.preInit(RegistryBinding.direct());"
+            if transport.count(fabric_sync) != 1 or registration not in transport or transport.index(fabric_sync) < transport.index(registration):
+                fail(errors, f"{target}: pipe recipe serializer must opt into Fabric sync after registration")
+        elif "RecipeSynchronization" in transport:
+            fail(errors, f"{target}: modern Fabric recipe sync leaked into an unsupported target")
+    if native_displays and layout.platform == "neoforge":
+        if sync_path is None:
+            fail(errors, f"{target}: missing NeoForge pipe recipe synchronization subscriber")
+        else:
+            sync = sync_path.read_text(encoding="utf-8")
+            for token in ("@EventBusSubscriber(modid = BCTransport.MODID)", "@SubscribeEvent",
+                          "onDatapackSync(OnDatapackSyncEvent event)", "event.sendRecipes(RecipeType.CRAFTING);"):
+                if token not in sync:
+                    fail(errors, f"{target}: NeoForge pipe recipe sync lost {token!r}")
+            if "mezz.jei" in sync or "net.minecraft.client" in sync:
+                fail(errors, f"{target}: recipe synchronization must be safe without JEI and on dedicated servers")
+    elif sync_path is not None:
+        fail(errors, f"{target}: NeoForge recipe sync subscriber leaked into an unsupported target")
     if "registerVanillaCategoryExtensions" not in plugin:
         fail(errors, f"{target}: JEI plugin does not register vanilla crafting extensions")
     if "PipeRecipe.class" not in plugin:
@@ -64,7 +96,7 @@ def validate_target(target: str, props: dict[str, str], errors: list[str]) -> tu
         "hasShapedBasePattern() ? 1 : 0",
     ]
     if native_displays:
-        layout_tokens.extend(("List<SlotDisplay> getIngredients", "Ingredient::display"))
+        layout_tokens.extend(("List<SlotDisplay> getIngredients", "holder.value().getIngredients().stream()", "Ingredient::display"))
         for token in ("PlacementInfo.create(ingredients)", "new ShapedCraftingRecipeDisplay(3, 1,",
                       "new ShapelessCraftingRecipeDisplay("):
             if token not in recipe:
@@ -129,7 +161,7 @@ def main() -> int:
             print(f" - {error}")
         return 1
 
-    print("JEI crafting layout parity OK:")
+    print("JEI crafting layout and client synchronization parity OK:")
     for summary in summaries:
         print(f" - {summary}")
     return 0
