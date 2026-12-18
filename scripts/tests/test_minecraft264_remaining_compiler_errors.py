@@ -103,6 +103,38 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
         self.assertIn('dumpAllSprites(', self.materialized(target, 'lib/client/sprite/SpriteHolderRegistry'))
         self.assertNotIn('import net.neoforged.neoforge.fluids.FluidType;', self.materialized(target, 'compat/jei/BuildCraftJeiPlugin'))
 
+    def test_neoforge_264_menu_payloads_use_provider_hook(self):
+        target = '26.4-neoforge'
+        self.assertEqual(self.props['target.' + target + '.deps.neoforge'], '26.4.0.34-beta')
+        self.assertEqual(self.props['target.' + target + '.neoforge.version_range'], '[26.4.0.34-beta,)')
+        factory = self.materialized(target, 'lib/platform/registry/PlatformMenus')
+        self.assertIn('IMenuTypeExtension.create(factory::create)', factory)
+        self.assertNotIn('IContainerFactory', factory)
+        helper = self.materialized(target, 'lib/platform/registry/MenuPayloadOpening')
+        self.assertIn('player.openMenu(new MenuProvider()', helper)
+        self.assertLess(helper.index('provider.writeClientSideData('), helper.index('payload.accept('))
+        table = self.materialized(target, 'silicon/tile/TileAssemblyTable')
+        self.assertIn('MenuPayloadOpening.open(splayer, this, buffer -> buffer.writeBlockPos(worldPosition))', table)
+        gate = self.materialized(target, 'silicon/plug/PluggableGate')
+        self.assertIn('MenuPayloadOpening.open(splayer, this, buf -> {', gate)
+        self.assertLess(gate.index('buf.writeBlockPos(pos)'), gate.index('buf.writeEnum(side)'))
+        old = self.materialized('26.3-neoforge', 'silicon/tile/TileAssemblyTable')
+        self.assertIn('splayer.openMenu(this, buffer -> buffer.writeBlockPos(worldPosition))', old)
+        fabric = self.materialized('26.4-fabric', 'silicon/tile/TileAssemblyTable')
+        self.assertNotIn('MenuPayloadOpening', fabric)
+
+    def test_neoforge_264_loader_pin_migrates_remaining_abi(self):
+        target = '26.4-neoforge'
+        tile = self.materialized(target, 'lib/block/BlockBCTile_Neptune')
+        self.assertNotIn('public void onNeighborChange(', tile)
+        self.assertIn('tileBC.onNeighbourBlockChanged(state, neighbourPos)', tile)
+        self.assertIn('tileBC.neighbourBlockChanged(state, fromPos, harvest)', tile)
+        tank = self.materialized(target, 'lib/fluid/Tank')
+        self.assertNotIn('bucketItem.content', tank)
+        self.assertIn('new FluidStack(bucketItem.getContent(),', tank)
+        self.assertIn('stack.is(Tags.BlockItems.ORES.item())', self.materialized(target, 'lib/recipe/ChangingItemStack'))
+        self.assertIn('state.is(Tags.BlockItems.ORES.block())', self.materialized(target, 'robotics/boards/BoardRobotMiner'))
+
     def test_windows_line_endings_and_old_target_passthrough(self):
         source = ('package test;\r\nimport net.neoforged.neoforge.fluids.FluidType;\r\n'
                   'class Test { int volume = FluidType.BUCKET_VOLUME; }\r\n')

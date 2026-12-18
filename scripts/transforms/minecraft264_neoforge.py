@@ -19,6 +19,30 @@ _EVENT_OWNERS = {
 
 def migrate_neoforge_264(text: str, *, relative: str) -> str:
     filename = relative.rsplit("/", 1)[-1]
+    # The new MenuProvider hook replaces NeoForge's two-argument openMenu overload.
+    # Preserve the per-call payload and order for all position/hand/side-backed menus.
+    text = re.sub(
+        r"\b(splayer|serverPlayer|player)\.openMenu\((\w+),\s*(?=\w+\s*->)",
+        r"buildcraft.lib.platform.registry.MenuPayloadOpening.open(\1, \2, ",
+        text,
+    )
+    if filename == "BlockBCTile_Neptune.java":
+        # .9-beta removed the block-entity-only hook. Keep the existing vanilla
+        # updateShape/neighborChanged callbacks; do not make BCCE consume comparator updates.
+        text = re.sub(
+            r"(?m)^[ \t]*//Only Update for tileEntity changed\n"
+            r"[ \t]*public void onNeighborChange\([^\n]*\) \{\n.*?"
+            r"^[ \t]*super\.onNeighborChange\([^\n]*\);\n[ \t]*\}\n",
+            "",
+            text,
+            flags=re.S,
+        )
+    if filename == "Tank.java":
+        text = text.replace("bucketItem.content", "bucketItem.getContent()")
+    if filename == "ChangingItemStack.java":
+        text = text.replace("Tags.Items.ORES", "Tags.BlockItems.ORES.item()")
+    if filename == "BoardRobotMiner.java":
+        text = text.replace("Tags.Blocks.ORES", "Tags.BlockItems.ORES.block()")
     if filename in _EVENT_OWNERS:
         text = re.sub(r"^import net\.neoforged\.neoforge\.client\.event\.(?:RegisterMenuScreensEvent|RegisterRangeSelectItemModelPropertyEvent|EntityRenderersEvent|RegisterDebugEntriesEvent);\n", "", text, flags=re.M)
         text = re.sub(r"^(package [\w.]+;)$",
