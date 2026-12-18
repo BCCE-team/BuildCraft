@@ -1080,6 +1080,8 @@
   "buildcraft.jade.pipe.wire.powered": "powered",
   "buildcraft.jade.engine.heat": "Heat: %s",
   "buildcraft.jade.engine.output": "Output: %s",
+  "buildcraft.jade.engine.input": "Input: %s",
+  "buildcraft.jade.engine.motor_rpm": "Generated: %s RPM (set: %s RPM)",
   "buildcraft.jade.engine.redstone": "Redstone: %s",
   "buildcraft.jade.engine.stage.blue": "Blue",
   "buildcraft.jade.engine.stage.green": "Green",
@@ -2118,5 +2120,10 @@
   "fluid_type.buildcraftenergy.classic.oil": "Oil",
   "fluid_type.buildcraftenergy.classic.fuel": "Fuel",
   "item.buildcraftenergy.classic.oil_bucket": "Oil Bucket",
-  "item.buildcraftenergy.classic.fuel_bucket": "Fuel Bucket"
+  "item.buildcraftenergy.classic.fuel_bucket": "Fuel Bucket",
+  "block.buildcraftenergy.engine_create": "Kinetic MJ Motor",
+  "buildcraftenergy.create_motor.setting": "Motor: %s RPM | %s MJ/t | buffer: %s MJ",
+  "buildcraftenergy.create_motor.tooltip": "Converts MJ to rotation. Apply a redstone signal to run.",
+  "buildcraftenergy.create_motor.unavailable": "Requires a supported version of Create.",
+  "buildcraftenergy.create_motor.controls": "Empty-hand use: speed. Sneak-use: reverse."
 }

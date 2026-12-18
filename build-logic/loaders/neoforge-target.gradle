@@ -9,6 +9,8 @@ def configuredProperty = bc.configuredProperty
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
 def projecteDependency = optionalProperty('deps.projecte')
+def createMotorDependency = optionalProperty('deps.create_motor')
+def createMotorPonderDependency = createMotorDependency ? requiredProperty('deps.create_motor_ponder') : null
 def booleanProperty = bc.booleanProperty
 def minecraftVersion = bc.minecraftVersion
 def neoForgeVersion = requiredProperty('deps.neoforge')
@@ -106,8 +108,10 @@ if (!jeiCompatEnabled) {
 if (!jadeCompatEnabled) {
     sourceSets.main.java.exclude 'buildcraft/compat/jade/**'
 }
-// Keep Create out of compiled classes and distributed JARs.
-sourceSets.main.java.exclude 'buildcraft/compat/create/**'
+// Compile the optional Create potion adapter only on the supported motor target.
+if (!createMotorDependency) {
+    sourceSets.main.java.exclude 'buildcraft/compat/create/**'
+}
 if (!ic2CompatEnabled) {
     sourceSets.main.java.exclude 'buildcraft/compat/ic2/**'
 }
@@ -247,7 +251,7 @@ if (ciWorldJoin && targetName == '26.2-neoforge') {
 def ciRuntimeProfile = providers.gradleProperty('ci_runtime_profile')
         .map { it.trim().toLowerCase() }
         .getOrElse('default')
-def knownCiRuntimeProfiles = ['default', 'base', 'forestry', 'ic2', 'jei', 'rei', 'emi', 'jade', 'all', 'modpack']
+def knownCiRuntimeProfiles = ['default', 'base', 'forestry', 'ic2', 'jei', 'rei', 'emi', 'jade', 'create', 'all', 'modpack']
 if (!knownCiRuntimeProfiles.contains(ciRuntimeProfile)) {
     throw new GradleException("Unsupported ci_runtime_profile '${ciRuntimeProfile}'. Expected one of: ${knownCiRuntimeProfiles.sort().join(', ')}")
 }
@@ -276,6 +280,11 @@ def buildcraftModIdList = buildcraftModIds.join(',')
 // Exactly one active viewer; CI modpack fixtures intentionally remain on JEI.
 def selectedRecipeViewer = ciRuntimeProfile == 'modpack' ? 'jei' :
         (ciRuntimeProfile in ['jei', 'rei', 'emi'] ? ciRuntimeProfile : bc.recipeViewerMod)
+// The release stays optional: add the complete published Create mod only to
+// developer runs (and to an explicitly enabled Create GameTest run).
+def createMotorRuntimeEnabled = !booleanProperty('use_production_jar_runtime', false) &&
+        ciRuntimeProfile in ['default', 'create', 'all'] &&
+        booleanProperty('enable_create_runtime', runtimeEnabled('create', true))
 def recipeViewerRuntimeEnabled = { String viewer ->
     viewer == selectedRecipeViewer && runtimeEnabled(viewer, true)
 }
@@ -319,6 +328,9 @@ neoForge {
 
         gameTestServer {
             type = 'gameTestServer'
+            if (createMotorDependency && createMotorRuntimeEnabled) {
+                systemProperty 'bcce.gametest.require_create', 'true'
+            }
             // GameTest sources are merged into main only for this run so BuildCraft
             // is exposed as one module/source set at runtime.
             sourceSet = sourceSets.main
@@ -426,6 +438,15 @@ tasks.matching { it.name == 'createMinecraftArtifacts' }.configureEach {
 repositories {
     mavenCentral()
 
+    if (createMotorPonderDependency) {
+        exclusiveContent {
+            forRepository {
+                maven { name = 'Create Ponder'; url = 'https://maven.createmod.net' }
+            }
+            filter { includeGroup 'net.createmod.ponder' }
+        }
+    }
+
     exclusiveContent {
         forRepository {
             maven {
@@ -459,6 +480,16 @@ repositories {
 }
 
 dependencies {
+    if (createMotorDependency) {
+        compileOnly(createMotorDependency) { transitive = false }
+        // SmartBlockEntity implements Ponder's VirtualBlockEntity. javac cannot
+        // read nested Jar-in-Jar classes; the published Create supplies them at runtime.
+        compileOnly(createMotorPonderDependency) { transitive = false }
+        if (createMotorRuntimeEnabled) {
+            localRuntime(createMotorDependency) { transitive = false }
+            if (gameTestRequested) gameTestRuntimeOnly(createMotorDependency) { transitive = false }
+        }
+    }
     if (projecteDependency) {
         compileOnly(projecteDependency) { transitive = false }
         if (bc.devProjecteRuntime) {

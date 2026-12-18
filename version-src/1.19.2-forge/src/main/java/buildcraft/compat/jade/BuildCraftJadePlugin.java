@@ -35,6 +35,9 @@ import buildcraft.energy.tile.TileDynamoMJ;
 import buildcraft.factory.tile.TileTank;
 import buildcraft.lib.BCLibConfig;
 import buildcraft.lib.block.BlockBCTile_Neptune;
+import buildcraft.energy.create.CreateMotorRegistration;
+import buildcraft.energy.create.CreateMotorTelemetry;
+import buildcraft.energy.create.MotorBalance;
 import buildcraft.lib.engine.TileEngineBase_BC8;
 import buildcraft.lib.fluid.Tank;
 import buildcraft.lib.fluid.FluidDisplayHelper;
@@ -125,6 +128,7 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
     @Override
     public void register(IWailaCommonRegistration registration) {
         registration.registerBlockDataProvider(BlockProvider.INSTANCE, TileBC_Neptune.class);
+        if (CreateMotorRegistration.available()) CreateMotorJade.register(registration);
         registration.registerEntityDataProvider(RobotProvider.INSTANCE, EntityRobot.class);
 
         registration.registerItemStorage(ItemStorageProvider.INSTANCE, TileBC_Neptune.class);
@@ -149,6 +153,7 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
         registration.addConfig(CONFIG_ROBOT, true);
 
         registration.registerBlockComponent(BlockProvider.INSTANCE, BlockBCTile_Neptune.class);
+        if (CreateMotorRegistration.available()) CreateMotorJade.registerClient(registration);
         registration.registerEntityComponent(RobotProvider.INSTANCE, EntityRobot.class);
 
         registration.registerItemStorageClient(ItemStorageProvider.INSTANCE);
@@ -165,6 +170,18 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
             }
         }
         registration.addTooltipCollectedCallback(1000, BuildCraftJadePlugin::preserveBuildCraftTitleColours);
+    }
+
+    /** The optional Create block and tile classes only link after the compatibility gate. */
+    private static final class CreateMotorJade {
+        private static void register(IWailaCommonRegistration registration) {
+            registration.registerBlockDataProvider(BlockProvider.INSTANCE, buildcraft.energy.create.TileCreateMotor.class);
+            registration.registerEnergyStorage(MjStorageProvider.INSTANCE, buildcraft.energy.create.TileCreateMotor.class);
+        }
+
+        private static void registerClient(IWailaClientRegistration registration) {
+            registration.registerBlockComponent(BlockProvider.INSTANCE, buildcraft.energy.create.BlockCreateMotor.class);
+        }
     }
 
     private static void appendFluidNamesWithoutAmounts(CompoundTag root, TileBC_Neptune tile) {
@@ -196,7 +213,14 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
 
         @Override
         public void appendServerData(CompoundTag data, ServerPlayer player, Level world, BlockEntity blockEntity, boolean showDetails) {
-            if (!(blockEntity instanceof TileBC_Neptune tile)) {
+            BlockEntity target = blockEntity;
+            if (target instanceof CreateMotorTelemetry motor) {
+                CompoundTag root = new CompoundTag();
+                appendCreateMotor(root, target, motor);
+                data.put(DATA_ROOT, root);
+                return;
+            }
+            if (!(target instanceof TileBC_Neptune tile)) {
                 return;
             }
 
@@ -514,6 +538,13 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
                 group.getExtraData().putString("Unit", "MJ");
                 return List.of(group);
             }
+            if (target instanceof CreateMotorTelemetry motor) {
+                CompoundTag tag = mjEnergyTag(motor.storedMj(), MotorBalance.BUFFER);
+                ViewGroup<CompoundTag> group = new ViewGroup<>(List.of(tag));
+                group.id = "mj";
+                group.getExtraData().putString("Unit", "MJ");
+                return List.of(group);
+            }
             if (!(target instanceof TileBC_Neptune tile)) {
                 return null;
             }
@@ -685,6 +716,22 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
         }
     }
 
+    private static void appendCreateMotor(CompoundTag root, BlockEntity tile, CreateMotorTelemetry motor) {
+        CompoundTag tag = new CompoundTag();
+        int rpm = Math.round(motor.generatedRpm());
+        tag.putString("NameKey", "block.buildcraftenergy.engine_create");
+        tag.putString("Stage", motor.heatStage().name().toLowerCase(Locale.ROOT));
+        tag.putDouble("Heat", motor.heatCelsius());
+        tag.putInt("GeneratedRpm", rpm);
+        tag.putInt("SelectedRpm", motor.signedRpm());
+        if (!BCLibConfig.hidePowerValues && rpm != 0) {
+            tag.putLong("InputMj", MotorBalance.cost(Math.abs(rpm)));
+        }
+        Level level = tile.getLevel();
+        tag.putBoolean("Redstone", level != null && level.hasNeighborSignal(tile.getBlockPos()));
+        root.put("Engine", tag);
+    }
+
     private static void appendEngine(CompoundTag root, TileBC_Neptune tile) {
         if (!(tile instanceof TileEngineBase_BC8 engine)) {
             return;
@@ -802,6 +849,13 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
                 ? Component.translatable("buildcraft.value.hidden")
                 : tag.getBoolean("OutputFe") ? LocaleUtil.localizeFeFlow(output) : LocaleUtil.localizeMjFlow(output);
             tooltip.add(line("engine.output", value.withStyle(ChatFormatting.WHITE)));
+        }
+        if (tag.contains("GeneratedRpm")) {
+            tooltip.add(Component.translatable("buildcraft.jade.engine.motor_rpm",
+                tag.getInt("GeneratedRpm"), tag.getInt("SelectedRpm")));
+        }
+        if (!BCLibConfig.hidePowerValues && tag.getLong("InputMj") > 0L) {
+            tooltip.add(line("engine.input", LocaleUtil.localizeMjFlow(tag.getLong("InputMj")).withStyle(ChatFormatting.WHITE)));
         }
         tooltip.add(line("engine.redstone", bool(tag.getBoolean("Redstone"))));
     }

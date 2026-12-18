@@ -19,6 +19,9 @@ public final class BuildCraftCompat {
     public BuildCraftCompat() {
         buildcraft.lib.platform.config.ConfigScreenRegistration.register();
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        if (ModList.get().isLoaded("create")) {
+            invokeOptionalRegistration("buildcraft.compat.create.CreateCompat", modBus);
+        }
         if (ModList.get().isLoaded("forestry")) {
             invokeOptionalRegistration("buildcraft.compat.forestry.ForestryCompat", modBus);
         }

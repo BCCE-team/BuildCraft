@@ -668,13 +668,13 @@ def validate_resource_parity() -> None:
 
     loot = {target: loot_inventory(target) for target in TARGETS}
     baseline_ids = set(loot["1.19.2-forge"])
-    # Robot Processor adds one normal block-drop table to the original 31.
-    # Guard its identity as well as the total, so accidental deletion cannot
-    # be hidden by adding an unrelated loot table.
-    if len(baseline_ids) != 32:
-        fail(f"1.19.2-forge: expected 32 loot tables, found {len(baseline_ids)}")
-    if "buildcraftrobotics:blocks/robot_processor" not in baseline_ids:
-        fail("1.19.2-forge: Robot Processor loot table is missing")
+    # Robot Processor and the optional Create motor add normal block-drop
+    # tables to the original 31. Guard identities as well as the total.
+    if len(baseline_ids) != 33:
+        fail(f"1.19.2-forge: expected 33 loot tables, found {len(baseline_ids)}")
+    for item in ("buildcraftrobotics:blocks/robot_processor", "buildcraftenergy:blocks/engine_create"):
+        if item not in baseline_ids:
+            fail(f"1.19.2-forge: missing required loot table {item}")
     for target in NEWER:
         if set(loot[target]) != baseline_ids:
             fail(f"{target}: loot-table ID inventory differs from 1.19.2")
@@ -1429,7 +1429,7 @@ def main() -> None:
     print(
         "Behavior parity OK: 2 newer targets locked to the 1.19.2 reference; "
         f"{len(recipe_inventory('1.19.2-forge'))} recipes compared per target, "
-        "32 loot tables and 192 advancements validated"
+        "33 loot tables and 192 advancements validated"
     )
 
 

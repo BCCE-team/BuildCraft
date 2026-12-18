@@ -1,0 +1,40 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "buildcraftenergy:create_motor_available"
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " C ",
+          "DPS",
+          " G "
+        ],
+        "key": {
+          "C": {
+            "item": "create:precision_mechanism"
+          },
+          "D": {
+            "item": "buildcraftenergy:mj_dynamo"
+          },
+          "P": {
+            "item": "minecraft:piston"
+          },
+          "S": {
+            "item": "create:shaft"
+          },
+          "G": {
+            "item": "buildcraftcore:gears/gear_gold"
+          }
+        },
+        "result": {
+          "item": "buildcraftenergy:engine_create"
+        }
+      }
+    }
+  ]
+}

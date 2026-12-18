@@ -1,0 +1,81 @@
+{
+  "textures": {
+    "chamber_base": "buildcraftenergy:block/engine_create/chamber_base",
+    "back": "buildcraftenergy:block/engine_create/back",
+    "side": "buildcraftenergy:block/engine_create/side",
+    "trunk": "buildcraftenergy:block/engine_create/trunk",
+    "axis": "buildcraftenergy:block/engine_create/axis",
+    "axis_top": "buildcraftenergy:block/engine_create/axis_top",
+    "particle": "buildcraftenergy:block/engine_create/side"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        4,
+        4
+      ],
+      "to": [
+        12,
+        14,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            0,
+            16,
+            12
+          ],
+          "texture": "#trunk"
+        },
+        "south": {
+          "uv": [
+            8,
+            0,
+            16,
+            12
+          ],
+          "texture": "#trunk"
+        },
+        "east": {
+          "uv": [
+            8,
+            0,
+            16,
+            12
+          ],
+          "texture": "#trunk"
+        },
+        "west": {
+          "uv": [
+            8,
+            0,
+            16,
+            12
+          ],
+          "texture": "#trunk"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": "#trunk"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            8,
+            8
+          ],
+          "texture": "#trunk"
+        }
+      }
+    }
+  ]
+}

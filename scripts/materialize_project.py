@@ -171,7 +171,8 @@ def _expand_target_resources(project_root: Path, properties: dict[str, str], tar
 def _apply_compile_exclusions(project_root: Path, properties: dict[str, str], target: str) -> None:
     java_root = project_root / "src/main/java"
     for name in COMPAT_NAMES:
-        if not _compat_enabled(properties, target, name):
+        motor_create_enabled = name == "create" and bool(_target_property(properties, target, "deps.create_motor"))
+        if not motor_create_enabled and not _compat_enabled(properties, target, name):
             shutil.rmtree(java_root / "buildcraft/compat" / name, ignore_errors=True)
 
     if not _target_property(properties, target, "deps.projecte"):
@@ -294,6 +295,64 @@ def _projecte_gradle_header(properties: dict[str, str], target: str) -> str:
     )
 
 
+def _create_motor_gradle(properties: dict[str, str], target: str) -> tuple[str, list[str], str]:
+    """Compile against Create, add it to ordinary dev runs, never to the mod JAR."""
+    pin = _target_property(properties, target, "deps.create_motor")
+    if not pin:
+        return "", [], ""
+
+    header = (
+        "def createRuntimeProfile = providers.gradleProperty('ci_runtime_profile')"
+        ".map { it.trim().toLowerCase(java.util.Locale.ROOT) }.getOrElse('default')\n"
+        "def createMotorDevRuntime = providers.gradleProperty('enable_create_runtime')"
+        ".map { it.toBoolean() }.getOrElse(true)\n"
+        "        && !providers.gradleProperty('ci_world_join').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && !providers.gradleProperty('use_production_jar_runtime').map { it.toBoolean() }.getOrElse(false)\n"
+        "        && ((createRuntimeProfile == 'default' && !gameTestRunRequested)"
+        " || createRuntimeProfile in ['create', 'all'])\n\n"
+    )
+    if target.endswith("-neoforge"):
+        deps = [
+            f"    compileOnly({_groovy(pin)}) {{ transitive = false }}",
+            f"    if (createMotorDevRuntime) localRuntime({_groovy(pin)}) {{ transitive = false }}",
+            f"    if (createMotorDevRuntime && gameTestRunRequested) gameTestRuntimeOnly({_groovy(pin)}) {{ transitive = false }}",
+        ]
+        ponder = _target_property(properties, target, "deps.create_motor_ponder")
+        repo = ""
+        if ponder:
+            # Create supplies Ponder at runtime as a nested JAR. Javac needs its API separately.
+            deps.append(f"    compileOnly({_groovy(ponder)}) {{ transitive = false }}")
+            repo = "    maven { url = 'https://maven.createmod.net'; content { includeGroup 'net.createmod.ponder' } }\n"
+        return header, deps, repo
+
+    if target == "1.20.1-forge":
+        ponder = "net.createmod.ponder:Ponder-Forge-1.20.1:1.0.91"
+        flywheel_api = "dev.engine-room.flywheel:flywheel-forge-api-1.20.1:1.0.5"
+        flywheel = "dev.engine-room.flywheel:flywheel-forge-1.20.1:1.0.5"
+        registrate = "com.tterrag.registrate:Registrate:MC1.20-1.3.3"
+        compile_deps = [pin, ponder, flywheel_api, registrate]
+        runtime_deps = [pin, ponder, flywheel, registrate]
+        repositories = """    maven { url = 'https://maven.createmod.net'; content {
+        includeGroup 'com.simibubi.create'
+        includeGroup 'net.createmod.ponder'
+        includeGroup 'dev.engine-room.flywheel'
+    } }
+    maven { url = 'https://maven.ithundxr.dev/mirror'; content { includeGroup 'com.tterrag.registrate' } }
+"""
+    else:
+        compile_deps = runtime_deps = [pin]
+        repositories = ""
+    dependencies = [
+        f"    compileOnly(fg.deobf({_groovy(dep)})) {{ transitive = false }}" for dep in compile_deps
+    ] + [
+        f"    if (createMotorDevRuntime) runtimeOnly(fg.deobf({_groovy(dep)})) {{ transitive = false }}"
+        for dep in runtime_deps
+    ]
+    if target == "1.20.1-forge":
+        dependencies.append("    if (createMotorDevRuntime) runtimeOnly 'io.github.llamalad7:mixinextras-forge:0.4.1'")
+    return header, dependencies, repositories
+
+
 def _classic_pipes_gradle_footer() -> str:
     return (
         "\nproject.ext.classicPipesDevRequested = classicPipesRequested\n"
@@ -333,6 +392,9 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
             "    }",
         ])
 
+    create_header, create_deps, create_repositories = _create_motor_gradle(properties, target)
+    deps.extend(create_deps)
+    require_create = "if (createMotorDevRuntime) property 'bcce.gametest.require_create', 'true'" if create_header else ""
     junit = _target_property(properties, target, "deps.junit")
     deps.extend(
         [
@@ -349,7 +411,7 @@ def _forge_build_gradle(properties: dict[str, str], target: str) -> str:
             "    compileOnly(fg.deobf(projecteDependency)) { transitive = false }",
             "    if (devProjecteRuntime) runtimeOnly(fg.deobf(projecteDependency)) { transitive = false }",
         ])
-    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def minecraftVersion = {_groovy(minecraft)}
+    return _common_gradle_header(properties, target, neo=False) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + create_header + f"""def minecraftVersion = {_groovy(minecraft)}
 
 def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
@@ -381,7 +443,7 @@ minecraft {{
             if (classicPipesDependency) property 'buildcraft.dev.requireClassicPipes', 'true'
             args '--nogui'
         }}
-        gameTestServer {{ }}
+        gameTestServer {{ {require_create} }}
         data {{
             workingDirectory dataRunDirectory
             args '--mod', {_groovy(mod_id)}, '--all', '--output', generatedResources,
@@ -398,7 +460,7 @@ tasks.matching {{ it.name == 'runData' }}.configureEach {{
 }}
 
 repositories {{
-    exclusiveContent {{
+{create_repositories}    exclusiveContent {{
         forRepository {{
             maven {{
                 name = 'Modrinth'
@@ -411,7 +473,10 @@ repositories {{
     exclusiveContent {{
         forRepository {{ maven {{ name = 'CurseMavenProjectE'; url = 'https://cursemaven.com' }} }}
         forRepositories(fg.repository)
-        filter {{ includeModule 'curse.maven', 'projecte-226410' }}
+        filter {{
+            includeModule 'curse.maven', 'projecte-226410'
+            includeModule 'curse.maven', 'create-328085'
+        }}
     }}
     maven {{
         name = 'Sponge'
@@ -498,6 +563,9 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
     patchouli = _target_property(properties, target, "deps.patchouli")
     if patchouli and _compat_enabled(properties, target, "forestry"):
         deps.append(f"    localRuntime {_groovy(patchouli)}")
+    create_header, create_deps, create_repositories = _create_motor_gradle(properties, target)
+    deps.extend(create_deps)
+    require_create = "if (createMotorDevRuntime) systemProperty 'bcce.gametest.require_create', 'true'" if create_header else ""
     junit = _target_property(properties, target, "deps.junit")
     deps.extend(
         [
@@ -516,7 +584,7 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
             "    compileOnly(projecteDependency) { transitive = false }",
             "    if (devProjecteRuntime) localRuntime(projecteDependency) { transitive = false }",
         ])
-    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + f"""def runDirectory = file('run')
+    return _common_gradle_header(properties, target, neo=True) + _classic_pipes_gradle_header(properties, target) + _pneumaticcraft_gradle_header(properties, target) + _projecte_gradle_header(properties, target) + create_header + f"""def runDirectory = file('run')
 def dataRunDirectory = file('run-data')
 def generatedResources = layout.buildDirectory.dir('generated-resources/datagen').get().asFile
 
@@ -550,6 +618,7 @@ neoForge {{
             systemProperty 'neoforge.enabledGameTestNamespaces', 'buildcraftlib'
         }}
         gameTestServer {{
+            {require_create}
             type = 'gameTestServer'
             sourceSet = sourceSets.main
             gameDirectory = runDirectory
@@ -580,7 +649,7 @@ tasks.matching {{ it.name == 'runData' }}.configureEach {{
 }}
 
 repositories {{
-    mavenCentral()
+{create_repositories}    mavenCentral()
     exclusiveContent {{
         forRepository {{
             maven {{

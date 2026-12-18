@@ -154,3 +154,6 @@ source-family-platforms/old/fabric/src/main/java/buildcraft/robotics/compat/Robo
 source-family-platforms/old/fabric/src/main/java/buildcraft/transport/client/render/PipeFlowRendererFluids.java
 source-family-platforms/old/fabric/src/main/java/buildcraft/transport/client/render/PipeWireRenderer.java
 source-family-platforms/old/fabric/src/main/java/buildcraft/transport/pipe/flow/PipeFlowFluids.java
+
+# Legacy Forge Create kinetic tile owns Forge capability exposure and chunk lifecycle.
+source-family-platforms/old/forge/src/main/java/buildcraft/energy/create/TileCreateMotor.java

@@ -1,0 +1,29 @@
+{
+  "variants": {
+    "facing=up": {
+      "model": "buildcraftenergy:block/engine_create/base"
+    },
+    "facing=down": {
+      "model": "buildcraftenergy:block/engine_create/base",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "buildcraftenergy:block/engine_create/base",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "buildcraftenergy:block/engine_create/base",
+      "x": 270
+    },
+    "facing=east": {
+      "model": "buildcraftenergy:block/engine_create/base",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west": {
+      "model": "buildcraftenergy:block/engine_create/base",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

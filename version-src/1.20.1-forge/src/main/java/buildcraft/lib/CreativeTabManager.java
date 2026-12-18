@@ -103,6 +103,7 @@ public final class CreativeTabManager {
             "buildcraftcore:engine_creative",
             "buildcraftenergy:engine_fe",
             "buildcraftenergy:mj_dynamo",
+            "buildcraftenergy:engine_create",
 
             // Core items
             "buildcraftcore:gears/gear_wood",

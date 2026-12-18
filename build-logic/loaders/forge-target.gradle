@@ -9,6 +9,7 @@ def configuredProperty = bc.configuredProperty
 def requiredProperty = bc.requiredProperty
 def optionalProperty = bc.optionalProperty
 def projecteDependency = optionalProperty('deps.projecte')
+def createMotorDependency = optionalProperty('deps.create_motor')
 def booleanProperty = bc.booleanProperty
 def minecraftVersion = bc.minecraftVersion
 def forgeVersion = requiredProperty('deps.forge')
@@ -99,8 +100,10 @@ if (!jeiCompatEnabled) {
 if (!jadeCompatEnabled) {
     sourceSets.main.java.exclude 'buildcraft/compat/jade/**'
 }
-// Keep Create out of compiled classes and distributed JARs.
-sourceSets.main.java.exclude 'buildcraft/compat/create/**'
+// Compile the guarded integration only on targets with a verified Create API pin.
+if (!createMotorDependency) {
+    sourceSets.main.java.exclude 'buildcraft/compat/create/**'
+}
 if (!ic2CompatEnabled) {
     sourceSets.main.java.exclude 'buildcraft/compat/ic2/**'
 }
@@ -228,7 +231,7 @@ def ciWorldJoinRoot = new File(repositoryRoot, "run-modpack-join/${buildGenerati
 def ciRuntimeProfile = providers.gradleProperty('ci_runtime_profile')
         .map { it.trim().toLowerCase() }
         .getOrElse('default')
-def knownCiRuntimeProfiles = ['default', 'base', 'forestry', 'ic2', 'jei', 'rei', 'emi', 'jade', 'all', 'modpack']
+def knownCiRuntimeProfiles = ['default', 'base', 'forestry', 'ic2', 'jei', 'rei', 'emi', 'jade', 'create', 'all', 'modpack']
 if (!knownCiRuntimeProfiles.contains(ciRuntimeProfile)) {
     throw new GradleException("Unsupported ci_runtime_profile '${ciRuntimeProfile}'. Expected one of: ${knownCiRuntimeProfiles.sort().join(', ')}")
 }
@@ -242,6 +245,11 @@ def runtimeEnabled = { String profile, boolean defaultEnabled ->
     ciRuntimeProfile == 'all' || ciRuntimeProfile == profile ||
         (ciRuntimeProfile == 'modpack' && ['jei', 'jade', 'forestry', 'ic2'].contains(profile))
 }
+
+// Ordinary dev client/server runs get Create automatically. Minimal CI, default
+// GameTests and the isolated production-JAR smoke retain a no-Create runtime.
+def enableCreateRuntime = !useProductionJarRuntime && booleanProperty('enable_create_runtime', true)
+    && runtimeEnabled('create', true)
 
 // Exactly one active viewer; CI modpack fixtures intentionally remain on JEI.
 def selectedRecipeViewer = ciRuntimeProfile == 'modpack' ? 'jei' :
@@ -313,6 +321,9 @@ minecraft {
         }
 
         gameTestServer {
+            if (ciRuntimeProfile == 'create' && createMotorDependency) {
+                property 'bcce.gametest.require_create', 'true'
+            }
             // GameTest sources are merged into main only for this run. Loading
             // sourceSets.gameTest as a second exploded mod breaks discovery on
             // the maintained legacy Forge targets.
@@ -338,6 +349,14 @@ tasks.matching { it.name == 'runData' }.configureEach {
 }
 
 repositories {
+    if (createMotorDependency && minecraftVersion == '1.20.1') {
+        maven { url = 'https://maven.createmod.net'; content {
+            includeGroup 'com.simibubi.create'
+            includeGroup 'net.createmod.ponder'
+            includeGroup 'dev.engine-room.flywheel'
+        } }
+        maven { url = 'https://maven.ithundxr.dev/mirror'; content { includeGroup 'com.tterrag.registrate' } }
+    }
     // ForgeGradle supplies the Forge and Minecraft repositories.
     exclusiveContent {
         forRepository {
@@ -353,10 +372,13 @@ repositories {
 
     exclusiveContent {
         forRepository {
-            maven { name = 'CurseMavenProjectE'; url = 'https://cursemaven.com' }
+            maven { name = 'CurseMavenMods'; url = 'https://cursemaven.com' }
         }
         forRepositories(fg.repository)
-        filter { includeModule 'curse.maven', 'projecte-226410' }
+        filter {
+            includeModule 'curse.maven', 'projecte-226410'
+            includeModule 'curse.maven', 'create-328085'
+        }
     }
 
     // Resolve Forge's own ModLauncher from the Forge Maven, not NeoForge Maven.
@@ -395,6 +417,31 @@ configurations.configureEach {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}"
+
+    // Optional Create motor: dependencies are development inputs, never bundled.
+    if (createMotorDependency && minecraftVersion == '1.19.2') {
+        // Create 0.5.1i is the full official jar, with its own Flywheel and
+        // Registrate Jar-in-Jar payloads. Ponder is part of Create in this version.
+        compileOnly(fg.deobf(createMotorDependency)) { transitive = false }
+        if (enableCreateRuntime) {
+            runtimeOnly(fg.deobf(createMotorDependency)) { transitive = false }
+        }
+    } else if (createMotorDependency && minecraftVersion == '1.20.1') {
+        def motorCompile = [
+            createMotorDependency,
+            'net.createmod.ponder:Ponder-Forge-1.20.1:1.0.91',
+            'dev.engine-room.flywheel:flywheel-forge-api-1.20.1:1.0.5',
+            'com.tterrag.registrate:Registrate:MC1.20-1.3.3'
+        ]
+        motorCompile.each { dep -> compileOnly(fg.deobf(dep)) { transitive = false } }
+        if (enableCreateRuntime) {
+            motorCompile.findAll { !it.contains('flywheel-forge-api') }.each { dep ->
+                runtimeOnly(fg.deobf(dep)) { transitive = false }
+            }
+            runtimeOnly(fg.deobf('dev.engine-room.flywheel:flywheel-forge-1.20.1:1.0.5')) { transitive = false }
+            runtimeOnly 'io.github.llamalad7:mixinextras-forge:0.4.1'
+        }
+    }
 
     if (projecteDependency) {
         compileOnly(fg.deobf(projecteDependency)) { transitive = false }

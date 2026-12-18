@@ -1,5 +1,6 @@
 package buildcraft.energy;
 
+import buildcraft.energy.create.CreateMotorRegistration;
 import buildcraft.lib.platform.events.PlatformEvents;
 import buildcraft.lib.platform.events.BCEvents;
 import buildcraft.lib.platform.registry.RegistryBinding;
@@ -57,12 +58,14 @@ public class BCEnergy {
         modEventBus.addListener(this::registerCapabilities);
 
         BCEnergyFluids.registry(modEventBus);
+        CreateMotorRegistration.init(modEventBus);
         BCEnergyBlocks.init(RegistryBinding.on(modEventBus));
         BCEnergyGuis.init();
         BCEnergyWorldGen.preInit(RegistryBinding.on(modEventBus));
         BCEnergyConfig.preInit();
 
         BCCore.BUILDCRAFT_TAB.addItemProvider(BCEnergyBlocks::getCreativeTabItems);
+        BCCore.BUILDCRAFT_TAB.addItemProvider(CreateMotorRegistration::getCreativeTabItems);
         BCCore.tabFluids.addItemProvider(BCEnergyFluids::getCreativeTabItems);
 
         ConfigBinding.bind(MODID, BCEnergyConfig.config, BCEnergyConfig::onReloadConfig);

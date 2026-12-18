@@ -100,6 +100,8 @@ jobs:
         run: python -m unittest discover -s scripts/tests -p test_machine_runtime.py -v
       - name: Test addon engine MJ runtime and persisted thermal stages
         run: python -m unittest discover -s scripts/tests -p test_engine_runtime.py -v
+      - name: Test Create kinetic motor target registrations and balance
+        run: python -m unittest discover -s scripts/tests -p 'test_create_motor*.py' -v
       - name: Test persisted robot task lifecycle and leases
         run: python -m unittest discover -s scripts/tests -p test_robot_task_runtime.py -v
       - name: Test robot work reservations and cancellation

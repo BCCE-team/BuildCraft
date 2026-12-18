@@ -1,6 +1,7 @@
 package buildcraft.core.client.render;
 
 import buildcraft.lib.engine.TileEngineBase_BC8;
+import buildcraft.lib.internal.enums.EnumPowerStage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -174,7 +175,6 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         }
 		matrix.pushPose();
 		matrix.translate(0.5f, 0.5f, 0.5f);
-        PoseStack.Pose pose = matrix.last();
 //        VertexConsumer builder = buffer.getBuffer(RenderType.solid());
 
         float offset  = tile.getRenderProgress(partialTicks) * 8/16f;
@@ -229,19 +229,45 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
             break;
         }
 //        renderStatic(BACK,SIDE, pose, builder, light, 0,overlay);
-        renderMovingBack(FRONT, pose, builder, light, offset,overlay);
-        for(int i=0;i<4;i++) {
-        	renderLight(LIGHT, pose, builder, 15728880, offset,overlay,texoffset);
-        	renderMovingSide(SIDE, pose, builder, light, offset,overlay);
-        	renderChamber(CHAMBER, pose, builder, light, offset,overlay);
-        	matrix.mulPose(Axis.YP.rotationDegrees(90));
-        }
+        renderAssembly(FRONT, SIDE, matrix, builder, light, offset, overlay, texoffset);
 
 
 
 		matrix.popPose();
 
 	}
+
+    /** Draws the native redstone head and chamber, shortened along the output axis for the Create motor. */
+    public static void renderShortRedstoneHead(PoseStack matrix, MultiBufferSource buffers, int light,
+                                               int overlay, float offset, EnumPowerStage stage) {
+        int heatSpriteOffset = switch (stage) {
+            case GREEN -> 2;
+            case YELLOW -> 4;
+            case RED -> 6;
+            case OVERHEAT -> 8;
+            default -> 0;
+        };
+        matrix.pushPose();
+        // Preserve the seat at y=4px; shorten just the head and its travel along the shaft.
+        matrix.translate(.5, .25, .5);
+        matrix.scale(1, .75f, 1);
+        matrix.translate(0, .25, 0);
+        renderAssembly(REDSTONE_BACK, REDSTONE_SIDE, matrix, buffers.getBuffer(RenderType.solid()),
+            light, offset, overlay, heatSpriteOffset);
+        matrix.popPose();
+    }
+
+    private static void renderAssembly(TextureAtlasSprite front, TextureAtlasSprite side, PoseStack matrix,
+                                       VertexConsumer builder, int light, float offset, int overlay, int heatSpriteOffset) {
+        PoseStack.Pose pose = matrix.last();
+        renderMovingBack(front, pose, builder, light, offset, overlay);
+        for (int face = 0; face < 4; face++) {
+            renderLight(LIGHT, pose, builder, 15728880, offset, overlay, heatSpriteOffset);
+            renderMovingSide(side, pose, builder, light, offset, overlay);
+            renderChamber(CHAMBER, pose, builder, light, offset, overlay);
+            matrix.mulPose(Axis.YP.rotationDegrees(90));
+        }
+    }
 	private static void renderMovingBack(TextureAtlasSprite back,PoseStack.Pose pose, VertexConsumer builder, int light,float offset, int overlay) {
 		float width = 1f;
         float minU = back.getU((0) / 16.0F);

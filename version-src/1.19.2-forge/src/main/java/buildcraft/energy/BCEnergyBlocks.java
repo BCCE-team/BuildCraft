@@ -1,5 +1,7 @@
 package buildcraft.energy;
 
+import buildcraft.energy.create.CreateMotorItem;
+import buildcraft.energy.create.CreateMotorRegistration;
 import buildcraft.lib.platform.registry.BCRegistryBinder;
 import buildcraft.lib.platform.registry.BCRegistryEntry;
 import buildcraft.lib.platform.registry.BCDeferredRegister;
@@ -19,6 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 
 public class BCEnergyBlocks {
@@ -32,6 +35,19 @@ public class BCEnergyBlocks {
 
     public static final BCRegistryEntry<BlockDynamoMJ> DYNAMO_MJ = BLOCKS.register("mj_dynamo", () -> new BlockDynamoMJ(BlockBehaviour.Properties.of(Material.METAL).strength(5.0F).explosionResistance(10.0F)));
     public static final BCRegistryEntry<BlockItem> DYNAMO_MJ_ITEM = BCEnergy.ITEMS.register("mj_dynamo", () -> new BlockItem(DYNAMO_MJ.get(), new Item.Properties().tab(BCCore.BUILDCRAFT_TAB)));
+
+    public static final BCRegistryEntry<Block> CREATE_MOTOR = BLOCKS.register(
+        "engine_create", () -> CreateMotorRegistration.block(BlockBehaviour.Properties.of(Material.METAL)
+            .strength(5.0F, 10.0F).noOcclusion().requiresCorrectToolForDrops())
+    );
+    public static final BCRegistryEntry<BlockItem> CREATE_MOTOR_ITEM = BCEnergy.ITEMS.register("engine_create", () -> {
+        Item.Properties properties = new Item.Properties();
+        if (CreateMotorRegistration.available()) properties.tab(BCCore.BUILDCRAFT_TAB);
+        return new CreateMotorItem(CREATE_MOTOR.get(), properties);
+    });
+    public static final BCRegistryEntry<BlockEntityType<BlockEntity>> CREATE_MOTOR_TILE = BLOCK_ENTITYS.register(
+        "entity_engine_create", () -> BlockEntityType.Builder.of(CreateMotorRegistration::tile, CREATE_MOTOR.get()).build(null)
+    );
 
     public static final BCRegistryEntry<BlockEntityType<TileEngineStone_BC8>> ENGINE_STONE_TILE_BC8 = BLOCK_ENTITYS.register("entity_stone_engine",
             () -> BlockEntityType.Builder.of(TileEngineStone_BC8::new, BCCoreBlocks.ENGINE_BC8.get()).build(null));

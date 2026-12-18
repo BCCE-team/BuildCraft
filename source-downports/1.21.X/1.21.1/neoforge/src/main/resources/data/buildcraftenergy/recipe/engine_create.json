@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " C ",
+    "DPS",
+    " G "
+  ],
+  "key": {
+    "C": {
+      "item": "create:precision_mechanism"
+    },
+    "D": {
+      "item": "buildcraftenergy:mj_dynamo"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "G": {
+      "item": "buildcraftcore:gears/gear_gold"
+    }
+  },
+  "result": {
+    "id": "buildcraftenergy:engine_create",
+    "count": 1
+  },
+  "neoforge:conditions": [
+    {
+      "type": "buildcraftenergy:create_motor_available"
+    }
+  ]
+}
