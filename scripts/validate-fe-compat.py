@@ -83,6 +83,8 @@ def validate_converters() -> None:
         "dynamo": "buildcraft/energy/tile/TileDynamoMJ.java",
         "upgrades": "buildcraft/energy/tile/ConverterUpgradeInventory.java",
         "base": "buildcraft/lib/engine/TileEngineBase_BC8.java",
+        "engine_gui": "buildcraft/energy/client/gui/GuiEngineFE.java",
+        "dynamo_gui": "buildcraft/energy/client/gui/GuiDynamoMJ.java",
     }
     with tempfile.TemporaryDirectory(prefix="bcce-fe-compat-") as temporary:
         for target in target_ids(props):
@@ -99,7 +101,23 @@ def validate_converters() -> None:
                 sources[key] = dest.read_text(encoding="utf-8")
             if len(sources) != len(names):
                 continue
-            engine, dynamo, upgrades, base = (sources[key] for key in names)
+            engine, dynamo, upgrades, base = (sources[key] for key in ("engine", "dynamo", "upgrades", "base"))
+            # Match the two wells in the shipped artwork, and bind each to its own synced buffer.
+            for key, mj_x, fe_x, mj_value, mj_max, tile_class in (
+                ("engine_gui", 17, 30, "getEnergyStored", "getMaxPower", "TileEngineFE"),
+                ("dynamo_gui", 138, 151, "getMjStored", "getMjCapacity", "TileDynamoMJ"),
+            ):
+                label = f"{target} {names[key]}"
+                require_text(label, sources[key],
+                    f"RECT_MJ_BATTERY = new GuiRectangle({mj_x}, 17, 8, 62)",
+                    f"RECT_FE_BATTERY = new GuiRectangle({fe_x}, 17, 8, 62)",
+                    "MJ = new GuiIcon(TEXTURE, 192, 0, 16, 60)",
+                    "FE = new GuiIcon(TEXTURE, 176, 0, 16, 60)",
+                    f"MJ, RECT_MJ_BATTERY, tile.{mj_value}(), tile.{mj_max}()",
+                    f"FE, RECT_FE_BATTERY, tile.getCurrentFe(), {tile_class}.MAX_FE",
+                    f"ConverterGaugeText.mj(tile.{mj_value}(), tile.{mj_max}())",
+                    "frame.y + 1 + innerHeight - height",
+                )
             require_text(target + " shared upgrades", upgrades,
                 "UPGRADE_SLOTS = 4", "BASE_RATE = 4L * MjAmount.MICRO_MJ_PER_MJ",
                 "setLimitedInsertor(1)", "long rate = BASE_RATE;", "return rate;")

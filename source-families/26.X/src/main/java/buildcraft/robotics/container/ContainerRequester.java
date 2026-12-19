@@ -88,12 +88,13 @@ public class ContainerRequester extends ContainerBCTile<TileRequester> {
 
         ItemStack carried = clickType == ContainerInput.QUICK_MOVE ? ItemStack.EMPTY : getCarried();
         ItemStack toSet = carried.isEmpty() ? ItemStack.EMPTY : carried.copy();
+        // Write through the handler only. NeoForge copy slots can replay a stale
+        // stack on setChanged(), undoing this request update.
         if (tile != null) {
             tile.setRequest(slot.handlerIndex, toSet);
         } else {
             requestInventory.setStackInSlot(slot.handlerIndex, toSet);
         }
-        slot.setChanged();
     }
 
     private static class SlotRequesterTemplate extends SlotPhantom {

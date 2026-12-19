@@ -33,11 +33,13 @@ import net.minecraft.world.item.ItemStack;
 public class GuiDynamoMJ extends GuiBC8<ContainerDynamoMJ> {
     private static final ResourceLocation TEXTURE = new ResourceLocation("buildcraftenergy:textures/gui/mj_dynamo_gui.png");
     private static final GuiIcon GUI = new GuiIcon(TEXTURE, 0, 0, 176, 177);
+    private static final GuiIcon MJ = new GuiIcon(TEXTURE, 192, 0, 16, 60);
     private static final GuiIcon FE = new GuiIcon(TEXTURE, 176, 0, 16, 60);
     private static final GuiIcon OVERLAY = new GuiIcon(TEXTURE, 39, 18, 80, 23);
     private static final GuiRectangle RECT_UPGRADES = new GuiRectangle(42, 42, 74, 20);
     private static final GuiRectangle RECT_UPGRADE_TYPES = new GuiRectangle(42, 20, 74, 20);
-    private static final GuiRectangle RECT_FE_BATTERY = new GuiRectangle(138, 17, 8, 62);
+    private static final GuiRectangle RECT_MJ_BATTERY = new GuiRectangle(138, 17, 8, 62);
+    private static final GuiRectangle RECT_FE_BATTERY = new GuiRectangle(151, 17, 8, 62);
 
     public GuiDynamoMJ(ContainerDynamoMJ container, Inventory inventory, Component title) {
         super(container, inventory, title);
@@ -66,6 +68,21 @@ public class GuiDynamoMJ extends GuiBC8<ContainerDynamoMJ> {
                 tooltips.add(new ToolTip(lines));
             }
         });
+        mainGui.shownElements.add(new GuiElementSimple(mainGui, RECT_MJ_BATTERY.offset(mainGui.rootElement)) {
+            @Override
+            public void addHelpElements(List<HelpPosition> elements) {
+                elements.add(new ElementHelpInfo("buildcraft.help.converter.mj_buffer.title",
+                    0xFF_FF_FF_FF, "buildcraft.help.mj_dynamo.mj_buffer.desc").target(this));
+            }
+
+            @Override
+            public void addToolTips(List<ToolTip> tooltips) {
+                TileDynamoMJ tile = container.tile;
+                if (tile != null && contains(mainGui.mouse)) {
+                    tooltips.add(new ToolTip(ConverterGaugeText.mj(tile.getMjStored(), tile.getMjCapacity())));
+                }
+            }
+        });
         mainGui.shownElements.add(new GuiElementSimple(mainGui, RECT_FE_BATTERY.offset(mainGui.rootElement)) {
             @Override
             public void addHelpElements(List<HelpPosition> elements) {
@@ -79,7 +96,7 @@ public class GuiDynamoMJ extends GuiBC8<ContainerDynamoMJ> {
 
             @Override
             public void addToolTips(List<ToolTip> tooltips) {
-                if (contains(mainGui.mouse)) {
+                if (container.tile != null && contains(mainGui.mouse)) {
                     tooltips.add(new ToolTip(Component.literal(
                         LocaleUtil.localizeFe(container.tile.getCurrentFe()).getString() + " / "
                             + LocaleUtil.localizeFe(TileDynamoMJ.MAX_FE).getString())));
@@ -103,11 +120,10 @@ public class GuiDynamoMJ extends GuiBC8<ContainerDynamoMJ> {
     @Override
     protected void drawBackgroundLayer(PoseStack pose, int mouseX, int mouseY, float partialTicks) {
         GUI.drawAt(pose, mainGui.rootElement);
-        if (container.tile != null) {
-            double height = 60.0 * container.tile.getCurrentFe() / TileDynamoMJ.MAX_FE;
-            double scale = minecraft.getWindow().getGuiScale();
-            height = Math.round(height * scale) / scale;
-            FE.drawCutInside(pose, new GuiRectangle(139, 78 - height, 6, height).offset(mainGui.rootElement));
+        TileDynamoMJ tile = container.tile;
+        if (tile != null) {
+            drawBattery(pose, MJ, RECT_MJ_BATTERY, tile.getMjStored(), tile.getMjCapacity());
+            drawBattery(pose, FE, RECT_FE_BATTERY, tile.getCurrentFe(), TileDynamoMJ.MAX_FE);
         }
 
         // Original BC8 draw order: base GUI -> gear icons -> translucent slot overlay.
@@ -124,5 +140,16 @@ public class GuiDynamoMJ extends GuiBC8<ContainerDynamoMJ> {
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
 
+    }
+
+    private void drawBattery(PoseStack pose, GuiIcon sprite, GuiRectangle frame, long stored, long capacity) {
+        if (stored <= 0 || capacity <= 0) return;
+        // The one-pixel frame stays visible; the fill grows from the bottom.
+        double innerHeight = frame.height - 2;
+        double scale = minecraft.getWindow().getGuiScale();
+        double height = Math.round(innerHeight * Math.min(1.0, stored / (double) capacity) * scale) / scale;
+        if (height <= 0) return;
+        sprite.drawCutInside(pose, new GuiRectangle(frame.x + 1, frame.y + 1 + innerHeight - height,
+            frame.width - 2, height).offset(mainGui.rootElement));
     }
 }
