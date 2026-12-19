@@ -339,7 +339,9 @@ def validate_metadata(props: dict[str, str]) -> None:
         if len(parts) not in (2, 3):
             fail(f"{target}: expected x.y or x.y.z Minecraft version, got {version}")
         upper = ".".join(map(str, (*parts[:-1], parts[-1] + 1)))
-        expected = f"[{version},{upper})"
+        # These two patch releases ship as separate targets. Neither JAR
+        # should claim the other's Minecraft version.
+        expected = f"[{version}]" if version in ("26.4", "26.4.1") else f"[{version},{upper})"
         actual = props.get(f"target.{target}.minecraft.version_range")
         if actual != expected:
             fail(f"{target}: Minecraft range must be exact release line {expected}, got {actual}")

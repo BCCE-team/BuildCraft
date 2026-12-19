@@ -75,6 +75,14 @@ class MetadataRanges(unittest.TestCase):
                     invalid[f"target.{target}.minecraft.version_range"] = "[1,99)"
                     with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                         validator.validate_metadata(invalid)
+            for version, wider in (("26.4", "[26.4,26.5)"), ("26.4.1", "[26.4.1,26.4.2)")):
+                for loader in ("fabric", "neoforge"):
+                    target = f"{version}-{loader}"
+                    with self.subTest(target=target):
+                        invalid = dict(props)
+                        invalid[f"target.{target}.minecraft.version_range"] = wider
+                        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                            validator.validate_metadata(invalid)
         finally:
             validator._RESOURCE_TEMP.cleanup()
 

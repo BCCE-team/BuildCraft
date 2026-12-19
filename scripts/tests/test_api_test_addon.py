@@ -112,6 +112,8 @@ IDENTIFIER_TYPES = {
     '26.2-fabric': 'Identifier',
     '26.3-neoforge': 'Identifier',
     '26.3-fabric': 'Identifier',
+    '26.4-neoforge': 'Identifier',
+    '26.4-fabric': 'Identifier',
     '26.4.1-neoforge': 'Identifier',
     '26.4.1-fabric': 'Identifier',
 }

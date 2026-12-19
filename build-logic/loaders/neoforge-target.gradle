@@ -480,6 +480,17 @@ repositories {
     }
 }
 
+// Gradle configures siblings even for :<target>:runServer. Validate the
+// JEI/Jade runtime only when this target is actually launched, not while a
+// different target is being configured or tests/assemblies are being built.
+if (!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')) {
+    tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
+        doFirst {
+            throw new GradleException("Full JEI/Jade world-join is blocked: no compatible JEI runtime is pinned for ${targetName}")
+        }
+    }
+}
+
 dependencies {
     if (createMotorDependency) {
         compileOnly(createMotorDependency) { transitive = false }
@@ -508,10 +519,6 @@ dependencies {
                 localRuntime(jeiConfigDependency) { transitive = false }
             }
         }
-    }
-
-    if (!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')) {
-        throw new GradleException("Full JEI/Jade world-join is blocked: no compatible JEI runtime is pinned for ${targetName}")
     }
 
     // Native REI integration is always compiled; only the selected viewer runs.

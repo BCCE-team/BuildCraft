@@ -68,6 +68,10 @@ class Minecraft264RuntimeMetadataTests(unittest.TestCase):
         self.assertEqual(self.props[f'target.{target}.compat.jei.runtime.enabled'], 'false')
         adapter = (ROOT / 'build-logic/loaders/neoforge-target.gradle').read_text(encoding='utf-8')
         self.assertIn("!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')", adapter)
+        guard = adapter.split("!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')", 1)[1]
+        guard = guard.split("dependencies {", 1)[0]
+        self.assertIn("tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach", guard)
+        self.assertLess(guard.index("doFirst {"), guard.index("throw new GradleException"))
 
     def test_26_4_is_a_downport_of_the_same_overlay(self):
         targets = {t.id for t in parse_targets(self.props)}
