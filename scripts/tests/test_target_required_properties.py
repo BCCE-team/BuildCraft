@@ -21,6 +21,10 @@ class RequiredTargetPropertiesTests(unittest.TestCase):
             # Include literal calls as well as the REI dependency loop using a variable key.
             keys = set(re.findall(r"requiredProperty\('([^']+)'\)", common + '\n' + adapter))
             keys.update(('deps.rei', 'deps.rei_architectury', 'deps.rei_cloth'))
+            # The NeoForge loader reads the Ponder API pin only for targets that
+            # declare a Create motor dependency (not for the 26.x targets).
+            if not props.get(f'target.{target}.deps.create_motor', '').strip():
+                keys.discard('deps.create_motor_ponder')
             for key in sorted(keys):
                 with self.subTest(target=target, key=key):
                     self.assertTrue(props.get(f'target.{target}.{key}', props.get(f'common.{key}', '')).strip(),
@@ -29,7 +33,7 @@ class RequiredTargetPropertiesTests(unittest.TestCase):
     def test_264_previous_viewers_are_not_runtime_dependencies(self):
         props = read_properties(TARGETS_PROPERTIES)
         for loader in ('fabric', 'neoforge'):
-            target = f'target.26.4-{loader}.'
+            target = f'target.26.4.1-{loader}.'
             for viewer in ('rei', 'emi'):
                 with self.subTest(loader=loader, viewer=viewer):
                     self.assertTrue(props[target + f'deps.{viewer}'])

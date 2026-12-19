@@ -51,6 +51,8 @@ EXPECTED_PRESENCE = {
     "26.3-fabric": (False, False, False, False),
     "26.4-fabric": (False, False, False, False),
     "26.4-neoforge": (False, False, False, False),
+    "26.4.1-fabric": (False, False, False, False),
+    "26.4.1-neoforge": (False, False, False, False),
     "26.2-fabric": (False, False, False, False),
     "26.1.2-fabric": (False, False, False, False),
 }
@@ -1076,7 +1078,7 @@ def prepare_headless_client_environment(target: str, env: dict[str, str]) -> Non
     # It preserves sound initialization while keeping the real render/game path.
     env["ALSOFT_DRIVERS"] = "null"
     env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-    if target not in ("26.3-neoforge", "26.3-fabric", "26.4-neoforge", "26.4-fabric") or os.name == "nt":
+    if target not in ("26.3-neoforge", "26.3-fabric", "26.4-neoforge", "26.4-fabric", "26.4.1-neoforge", "26.4.1-fabric") or os.name == "nt":
         return
     candidates = (Path("/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"),
                   Path("/usr/share/vulkan/icd.d/lvp_icd.json"))
@@ -1086,7 +1088,7 @@ def prepare_headless_client_environment(target: str, env: dict[str, str]) -> Non
     env["VK_DRIVER_FILES"] = str(icd)
     env["VK_ICD_FILENAMES"] = str(icd)
     env["SDL_VIDEO_DRIVER"] = "x11"
-    if target.startswith("26.4-"):
+    if target.startswith(("26.4-", "26.4.1-")):
         # 26.4 RenderPearl skips CPU devices unless this setting is present.
         # Let the real client render through the Lavapipe ICD we just selected.
         cpu_vulkan = "-Drenderpearl.vulkan.allowcpudevice=true"
@@ -1210,7 +1212,7 @@ def create_run_directories(generation: str, target: str, mods: dict[str, str], p
             (directory / "options.txt").write_text(
                 "renderDistance:2\n"
                 # Modern 26.2+ clients reject simulationDistance=2 (minimum is 5).
-                f"simulationDistance:{5 if target in ('26.2-neoforge', '26.2-fabric', '26.3-neoforge', '26.3-fabric', '26.4-neoforge', '26.4-fabric') else 2}\n"
+                f"simulationDistance:{5 if target in ('26.2-neoforge', '26.2-fabric', '26.3-neoforge', '26.3-fabric', '26.4-neoforge', '26.4-fabric', '26.4.1-neoforge', '26.4.1-fabric') else 2}\n"
                 "skipMultiplayerWarning:true\n"
                 "joinedFirstServer:true\n"
                 "maxFps:10\n"

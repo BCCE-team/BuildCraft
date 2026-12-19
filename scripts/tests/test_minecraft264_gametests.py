@@ -31,7 +31,7 @@ class Minecraft264GameTests(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.root = Path(tmp.name)
         props = load_properties()
-        for version in ('26.3', '26.4'):
+        for version in ('26.3', '26.4.1'):
             for loader in ('fabric', 'neoforge'):
                 target = version + '-' + loader
                 layout = target_layout(target, props)
@@ -56,7 +56,7 @@ class Minecraft264GameTests(unittest.TestCase):
 
     def test_fabric_packs_match_resource_and_data_formats(self):
         props = load_properties()
-        for version in ('26.1.2', '26.2', '26.3', '26.4'):
+        for version in ('26.1.2', '26.2', '26.3', '26.4', '26.4.1'):
             target = version + '-fabric'
             with self.subTest(target=target):
                 layout = target_layout(target, props)
@@ -72,10 +72,10 @@ class Minecraft264GameTests(unittest.TestCase):
 
     def test_neoforge_preserves_functions_instances_and_metadata(self):
         before = self.markers('26.3-neoforge')
-        after = self.markers('26.4-neoforge')
+        after = self.markers('26.4.1-neoforge')
         self.assertGreaterEqual(len(after), 227)
         self.assertEqual(before, after)
-        generated = self.code('26.4-neoforge', 'BuildCraftGeneratedGameTests')
+        generated = self.code('26.4.1-neoforge', 'BuildCraftGeneratedGameTests')
         expected = Counter((e['method'].lower(), e['owner'] + '::' + e['method']) for e in after)
         registered = Counter(re.findall(r'registry\.register\(Identifier\.fromNamespaceAndPath\([^,]+, "([^"]+)"\), helper -> invoke\(helper, ([\w.:]+)\)\);', generated))
         self.assertEqual(expected, registered)
@@ -88,7 +88,7 @@ class Minecraft264GameTests(unittest.TestCase):
                          .replace('Rotation.NONE, false, 1, 1, false, 1', 'Rotation.NONE'),
                          self.code('26.3-neoforge', 'BuildCraftGeneratedGameTests'))
         for structure in ('empty3x3x3', 'empty7x3x7'):
-            self.assertTrue((self.root / '26.4-neoforge' / GAME / 'resources/data/buildcraftlib/structure' / (structure + '.nbt')).is_file())
+            self.assertTrue((self.root / '26.4.1-neoforge' / GAME / 'resources/data/buildcraftlib/structure' / (structure + '.nbt')).is_file())
         print(f'NeoForge: {len(after)} unchanged GameTest IDs and metadata')
 
     def fabric_entries(self, target):
@@ -101,7 +101,7 @@ class Minecraft264GameTests(unittest.TestCase):
             methods = FABRIC_ANNOTATION.findall(source)
             self.assertTrue(methods, entrypoint)
             for annotation, method in methods:
-                # Fabric API 26.4 requires public, non-static, single-helper methods.
+                # Fabric API 26.4.1 requires public, non-static, single-helper methods.
                 entries.append((entrypoint, method, annotation))
                 structure = re.search(r'structure\s*=\s*"buildcraftlib:([^"]+)"', annotation)
                 if structure:
@@ -111,19 +111,19 @@ class Minecraft264GameTests(unittest.TestCase):
 
     def test_fabric_preserves_all_discoverable_annotations(self):
         old, before = self.fabric_entries('26.3-fabric')
-        new, after = self.fabric_entries('26.4-fabric')
+        new, after = self.fabric_entries('26.4.1-fabric')
         self.assertGreaterEqual(len(after), 232)
         self.assertEqual(old['id'], new['id'])
         self.assertEqual(old['entrypoints'], new['entrypoints'])
         self.assertEqual(before, after)
-        self.assertEqual(new['depends']['minecraft'], '26.4')
+        self.assertEqual(new['depends']['minecraft'], '26.4.1')
         self.assertEqual(new['depends']['java'], '>=25')
         # Every delegated static test body remains reachable from its wrapper.
-        parity = self.code('26.4-fabric', 'FabricParityGameTests')
+        parity = self.code('26.4.1-fabric', 'FabricParityGameTests')
         calls = re.findall(r'([A-Z]\w+GameTests)\.(\w+)\(helper\);', parity)
         self.assertTrue(calls)
         sources = {p.stem: p.read_text(encoding='utf-8') for p in
-                   (self.root / '26.4-fabric' / GAME / 'java').rglob('*.java')}
+                   (self.root / '26.4.1-fabric' / GAME / 'java').rglob('*.java')}
         for owner, method in calls:
             self.assertIn(owner, sources)
             self.assertRegex(sources[owner], r'public static void ' + re.escape(method) + r'\(GameTestHelper \w+\)')
@@ -132,7 +132,7 @@ class Minecraft264GameTests(unittest.TestCase):
     def test_single_fluid_family_assertions_keep_registration_contracts(self):
         for loader in ('fabric', 'neoforge'):
             with self.subTest(loader=loader):
-                code = self.code('26.4-' + loader, 'BuildCraftGameTests')
+                code = self.code('26.4.1-' + loader, 'BuildCraftGameTests')
                 for expected in ('source.getFlowing(7)', '!source.getSource().isSource()',
                                  'source.getSource().getType() != source', 'flowing.isSource()',
                                  'flowing.getType() != source', 'flowing.getAmount() != 7',
@@ -149,14 +149,14 @@ class Minecraft264GameTests(unittest.TestCase):
                               'BCEnergyFluids.allFluids.get(index) != source', code)
 
     def test_pump_and_bucket_tests_use_native_fluid_and_item_identity(self):
-        neo = self.code('26.4-neoforge', 'BuildCraftLogicGameTests')
+        neo = self.code('26.4.1-neoforge', 'BuildCraftLogicGameTests')
         self.assertNotIn('getFluidType().getFluidType()', neo)
         self.assertNotIn('oil.getFluidType()', neo)
         self.assertNotRegex(neo, r'readField\(pump, "scanFluid"\)\)\.getFluidType\(')
         self.assertIn('tank.getFluidAmount() == 1_000 && tank.getFluidType() == oil', neo)
         self.assertIn('readField(pump, "scanFluid") == BCEnergyFluids.OIL_SOURCE.get(0).get()', neo)
         for loader in ('fabric', 'neoforge'):
-            code = self.code('26.4-' + loader, 'BuildCraftLogicGameTests')
+            code = self.code('26.4.1-' + loader, 'BuildCraftLogicGameTests')
             self.assertNotIn('new ItemStack(fuel.getBucket())', code)
             self.assertEqual(code.count('BuiltInRegistries.ITEM.getValue(fuel.getBucket())'), 2)
             self.assertIn('player.getItemInHand(InteractionHand.MAIN_HAND).is(Items.BUCKET)', code)
@@ -165,7 +165,7 @@ class Minecraft264GameTests(unittest.TestCase):
 
     def test_world_source_assertions_are_not_weakened(self):
         for loader in ('fabric', 'neoforge'):
-            target = '26.4-' + loader
+            target = '26.4.1-' + loader
             code = self.code(target, 'WaterloggingGameTests')
             self.assertIn('!wet.getFluidState().isSource()', code)
             self.assertIn('!stored.getFluidState().isSource()', code)

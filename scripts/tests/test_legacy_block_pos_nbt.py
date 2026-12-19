@@ -159,7 +159,7 @@ def caller_sources(target, modern):
              else 'net.neoforged.neoforge.fluids')
     sources[fluid.replace('.', '/') + '/FluidStack.java'] = (
         'package ' + fluid + '; public final class FluidStack {}')
-    registry_type = 'HolderGetter' if target.startswith('26.4-') else 'HolderLookup'
+    registry_type = 'HolderGetter' if target.startswith(('26.4-', '26.4.1-')) else 'HolderLookup'
     if registry_type == 'HolderGetter':
         sources['net/minecraft/core/HolderGetter.java'] = (
             'package net.minecraft.core; public interface HolderGetter { interface Provider {} }')

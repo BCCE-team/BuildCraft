@@ -445,8 +445,10 @@ def main() -> None:
         layout.family_downport_root for layout in layouts if layout.family_downport_root is not None
     })
     family_platform_downport_roots = sorted({
-        (layout.platform, layout.family_platform_downport_root)
-        for layout in layouts if layout.family_platform_downport_root is not None
+        (layout.platform, root)
+        for layout in layouts
+        for root in (layout.family_platform_downport_root, layout.overlay_downport_root)
+        if root is not None
     }, key=lambda item: (item[0], str(item[1])))
     for layout in layouts:
         for layer in layout.layers:

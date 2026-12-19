@@ -110,6 +110,7 @@ def _write_buildcraft_target(project_root: Path, properties: dict[str, str], tar
         f"    public static final String LOADER = {java_literal(loader)};\n"
         f"    public static final String NETWORK_PROTOCOL = {java_literal(protocol)};\n"
         f"    public static final String MOD_VERSION = {java_literal(version)};\n"
+        f"    public static final String TARGET_ID = {java_literal(target)};\n"
         f"    public static final String GIT_BRANCH = {java_literal(branch)};\n"
         f"    public static final String GIT_COMMIT_HASH = {java_literal(commit_hash)};\n"
         f"    public static final String GIT_COMMIT_MESSAGE = {java_literal(commit_message)};\n"
@@ -552,13 +553,15 @@ def _neoforge_build_gradle(properties: dict[str, str], target: str) -> str:
     neoforge = _target_property(properties, target, "deps.neoforge")
     pack_format = _target_property(properties, target, "pack.format")
     deps: list[str] = []
+    jei_runtime = _target_property(properties, target, "compat.jei.runtime.enabled").lower() != "false"
     for name in ("jei", "jade", "forestry", "create"):
         dep = _target_property(properties, target, f"deps.{name}")
         if dep and _compat_enabled(properties, target, name):
             deps.append(f"    compileOnly {_groovy(dep)}")
-            deps.append(f"    localRuntime {_groovy(dep)}")
+            if name != "jei" or jei_runtime:
+                deps.append(f"    localRuntime {_groovy(dep)}")
     jei_config = _target_property(properties, target, "deps.jei_config")
-    if jei_config and _compat_enabled(properties, target, "jei"):
+    if jei_config and jei_runtime and _compat_enabled(properties, target, "jei"):
         deps.append(f"    localRuntime({_groovy(jei_config)}) {{ transitive = false }}")
     patchouli = _target_property(properties, target, "deps.patchouli")
     if patchouli and _compat_enabled(properties, target, "forestry"):

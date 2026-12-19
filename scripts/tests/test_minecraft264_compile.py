@@ -42,7 +42,7 @@ boolean tagged = fluid.is(tag);
         }
         props = load_properties()
         for loader in ('fabric', 'neoforge'):
-            layout = target_layout('26.4-' + loader, props)
+            layout = target_layout('26.4.1-' + loader, props)
             with tempfile.TemporaryDirectory() as tmp:
                 for name, expectations in checks.items():
                     rel = 'src/main/java/' + name
@@ -59,7 +59,7 @@ boolean tagged = fluid.is(tag);
 
     def test_gel_sound_sets(self):
         for loader in ('fabric', 'neoforge'):
-            base = ROOT / 'version-src' / ('26.4-' + loader) / 'src/main/resources/data/buildcraftfactory/block_sound_set/water_gel'
+            base = ROOT / 'version-src' / ('26.4.1-' + loader) / 'src/main/resources/data/buildcraftfactory/block_sound_set/water_gel'
             files = sorted(base.glob('*.json'))
             self.assertEqual(len(files), 7)
             for f in files:

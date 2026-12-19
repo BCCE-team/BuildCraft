@@ -36,7 +36,7 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
 
     def test_custom_tooltip_hook_is_invoked_with_live_graphics(self):
         for loader in ('fabric', 'neoforge'):
-            target = '26.4-' + loader
+            target = '26.4.1-' + loader
             base = self.materialized(target, 'lib/gui/GuiBC8')
             self.assertIn('protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY)', base)
             self.assertNotIn('super.extractTooltip(', base)
@@ -50,7 +50,7 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
 
     def test_gas_quads_and_dispenser_use_new_api(self):
         for loader in ('fabric', 'neoforge'):
-            target = '26.4-' + loader
+            target = '26.4.1-' + loader
             gas = self.materialized(target, 'lib/client/render/fluid/RisingGasRenderer')
             self.assertIn('output.put(info.layer(), x, y, z, quad, tint, brightness, light)', gas)
             self.assertNotIn('output.put(x, y, z', gas)
@@ -61,7 +61,7 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
 
     def test_neoforge_client_registry_handlers_guard_event_phase(self):
         for name in ('builders/BCBuilders', 'core/client/BCCoreClientModEvents', 'energy/BCEnergyClientProxy', 'factory/BCFactory', 'robotics/BCRobotics', 'silicon/BCSilicon', 'transport/BCTransportEventDist'):
-            text = self.materialized('26.4-neoforge', name)
+            text = self.materialized('26.4.1-neoforge', name)
             with self.subTest(name=name):
                 for obsolete in ('RegisterMenuScreensEvent', 'RegisterRangeSelectItemModelPropertyEvent', 'EntityRenderersEvent.RegisterRenderers', 'RegisterColorHandlersEvent.ItemTintSources', 'RegisterDebugEntriesEvent'):
                     self.assertNotIn(obsolete, text)
@@ -71,42 +71,42 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
                 for arg, first_line in handlers:
                     self.assertIn(f'{arg}.getRegistryKey().equals(ClientRegistries.', first_line)
                     self.assertIn('return;', first_line)
-        adapter = self.materialized('26.4-neoforge', 'lib/platform/client/PlatformClientRegistration')
+        adapter = self.materialized('26.4.1-neoforge', 'lib/platform/client/PlatformClientRegistration')
         for key in ('MENU_SCREEN', 'BLOCK_ENTITY_RENDERER', 'ENTITY_RENDERER', 'RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE', 'ITEM_TINT_SOURCE_TYPE'):
             self.assertIn(f'event.getRegistryKey().equals(ClientRegistries.{key})', adapter)
             self.assertIn(f'Registry.register(BuiltInClientRegistries.{key}', adapter)
-        debug = self.materialized('26.4-neoforge', 'core/client/BCCoreClientModEvents')
+        debug = self.materialized('26.4.1-neoforge', 'core/client/BCCoreClientModEvents')
         self.assertIn('AppendDebugScreenProfilesEvent', debug)
         self.assertIn('event.includeInProfile(BUILDCRAFT_TARGET_DEBUG', debug)
         self.assertIn('RenderTickListener.renderDebugInfo(displayer)', debug)
-        robotics = self.materialized('26.4-neoforge', 'robotics/BCRobotics')
+        robotics = self.materialized('26.4.1-neoforge', 'robotics/BCRobotics')
         for model in ('ROBOT_MODEL', 'ROBOT_POWER_MODEL', 'BOARD_MODEL'):
             self.assertIn('PlatformClientRegistration.rangeProperties(event).register(' + model, robotics)
         self.assertIn('PlatformClientRegistration.tintSources(event).register(', robotics)
 
     def test_neoforge_fluid_model_extensions_and_sounds(self):
-        proxy = self.materialized('26.4-neoforge', 'energy/BCEnergyClientProxy')
+        proxy = self.materialized('26.4.1-neoforge', 'energy/BCEnergyClientProxy')
         for expected in ('event.register(source, model)', 'event.register(BCEnergyFluids.SPOUT_OIL_SOURCE.get(), model)', 'IClientFluidExtensions extensions', 'event.registerFluid(extensions, BCEnergyFluids.OIL_SOURCE.get(i).get())', 'event.registerFluid(extensions, BCEnergyFluids.SPOUT_OIL_SOURCE.get())', 'modifyFogColor(', 'modifyFogRender(', 'getRenderOverlayTexture('):
             self.assertIn(expected, proxy)
         for obsolete in ('IClientFluidTypeExtensions', 'registerFluidType(', 'event.register(model,'):
             self.assertNotIn(obsolete, proxy)
         for name in ('energy/BCEnergyFluids', 'lib/misc/SoundUtil'):
-            text = self.materialized('26.4-neoforge', name)
+            text = self.materialized('26.4.1-neoforge', name)
             self.assertNotIn('SoundActions.BUCKET_FILL', text)
-        self.assertIn('getPickupSound().orElse(null)', self.materialized('26.4-neoforge', 'lib/misc/SoundUtil'))
-        self.assertIn('import net.minecraft.world.level.LevelReader;', self.materialized('26.4-neoforge', 'lib/fluid/BCFluid'))
+        self.assertIn('getPickupSound().orElse(null)', self.materialized('26.4.1-neoforge', 'lib/misc/SoundUtil'))
+        self.assertIn('import net.minecraft.world.level.LevelReader;', self.materialized('26.4.1-neoforge', 'lib/fluid/BCFluid'))
 
     def test_neoforge_rendering_and_registry_imports(self):
-        target = '26.4-neoforge'
+        target = '26.4.1-neoforge'
         self.assertIn('texture.sampler()', self.materialized(target, 'lib/client/sprite/GuiSpriteRender2612'))
         self.assertIn('getScaledXPos(minecraft.getWindow())', self.materialized(target, 'builders/client/tooltip/BlueprintTooltipOverlay'))
         self.assertIn('dumpAllSprites(', self.materialized(target, 'lib/client/sprite/SpriteHolderRegistry'))
         self.assertNotIn('import net.neoforged.neoforge.fluids.FluidType;', self.materialized(target, 'compat/jei/BuildCraftJeiPlugin'))
 
     def test_neoforge_264_menu_payloads_use_provider_hook(self):
-        target = '26.4-neoforge'
-        self.assertEqual(self.props['target.' + target + '.deps.neoforge'], '26.4.0.34-beta')
-        self.assertEqual(self.props['target.' + target + '.neoforge.version_range'], '[26.4.0.34-beta,)')
+        target = '26.4.1-neoforge'
+        self.assertEqual(self.props['target.' + target + '.deps.neoforge'], '26.4.1.3-beta')
+        self.assertEqual(self.props['target.' + target + '.neoforge.version_range'], '[26.4.1.3-beta,)')
         factory = self.materialized(target, 'lib/platform/registry/PlatformMenus')
         self.assertIn('IMenuTypeExtension.create(factory::create)', factory)
         self.assertNotIn('IContainerFactory', factory)
@@ -120,11 +120,11 @@ class RemainingCompilerErrorsTests(unittest.TestCase):
         self.assertLess(gate.index('buf.writeBlockPos(pos)'), gate.index('buf.writeEnum(side)'))
         old = self.materialized('26.3-neoforge', 'silicon/tile/TileAssemblyTable')
         self.assertIn('splayer.openMenu(this, buffer -> buffer.writeBlockPos(worldPosition))', old)
-        fabric = self.materialized('26.4-fabric', 'silicon/tile/TileAssemblyTable')
+        fabric = self.materialized('26.4.1-fabric', 'silicon/tile/TileAssemblyTable')
         self.assertNotIn('MenuPayloadOpening', fabric)
 
     def test_neoforge_264_loader_pin_migrates_remaining_abi(self):
-        target = '26.4-neoforge'
+        target = '26.4.1-neoforge'
         tile = self.materialized(target, 'lib/block/BlockBCTile_Neptune')
         self.assertNotIn('public void onNeighborChange(', tile)
         self.assertIn('tileBC.onNeighbourBlockChanged(state, neighbourPos)', tile)

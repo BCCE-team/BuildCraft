@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_config import load_properties, target_layout
+from target_matrix import parse_targets
 from source_layout import resolve_effective_source, materialize_source_file
 from materialize_project import _neoforge_build_gradle
 
@@ -28,23 +29,23 @@ class Minecraft264RuntimeMetadataTests(unittest.TestCase):
             return json.loads(dest.read_text(encoding='utf-8'))
 
     def test_fabric_metadata_matches_target(self):
-        current = self.metadata('26.4-fabric')
+        current = self.metadata('26.4.1-fabric')
         prior = self.metadata('26.3-fabric')
-        for target, metadata in [('26.4-fabric', current), ('26.3-fabric', prior)]:
+        for target, metadata in [('26.4.1-fabric', current), ('26.4-fabric', self.metadata('26.4-fabric')), ('26.3-fabric', prior)]:
             self.assertEqual(metadata['depends']['minecraft'], self.props[f'target.{target}.deps.minecraft'])
             self.assertEqual(metadata['custom']['buildcraft:port_target'], target)
             self.assertEqual(metadata['version'], '${version}')
         self.assertEqual(current['depends']['fabricloader'], '>=0.20.1')
-        self.assertEqual(current['depends']['fabric-api'], '>=0.169.3')
+        self.assertEqual(current['depends']['fabric-api'], '>=0.170.0')
         for key in ('id', 'provides', 'entrypoints', 'mixins', 'accessWidener', 'suggests'):
             self.assertEqual(current[key], prior[key])
         self.assertNotIn('mezz_config', current['depends'])
 
     def test_jei_config_is_pinned_per_loader(self):
-        for loader, file_id in [('fabric', '10160449'), ('neoforge', '10160450')]:
+        for loader, file_id in [('fabric', 'eIOqHf2u'), ('neoforge', 'orSEuevm')]:
             with self.subTest(loader=loader):
-                coordinate = self.props[f'target.26.4-{loader}.deps.jei_config']
-                self.assertEqual(coordinate, f'curse.maven:mezzconfig-1689768:{file_id}')
+                coordinate = self.props[f'target.26.4.1-{loader}.deps.jei_config']
+                self.assertEqual(coordinate, f'maven.modrinth:mezzconfig:{file_id}')
                 self.assertFalse(self.props.get(f'target.26.3-{loader}.deps.jei_config'))
                 adapter = (ROOT / f'build-logic/loaders/{loader}-target.gradle').read_text(encoding='utf-8')
                 self.assertIn("includeModule 'curse.maven', 'mezzconfig-1689768'", adapter)
@@ -54,14 +55,41 @@ class Minecraft264RuntimeMetadataTests(unittest.TestCase):
                     self.assertLess(adapter.index("if (selectedRecipeViewer == 'jei')"), adapter.index("optionalProperty('deps.jei_config')"))
                 else:
                     self.assertIn('localRuntime(jeiConfigDependency)', adapter)
-                    self.assertLess(adapter.index("if (recipeViewerRuntimeEnabled('jei'))"), adapter.index("optionalProperty('deps.jei_config')"))
+                    self.assertLess(adapter.index("if (jeiRuntimeAvailable && recipeViewerRuntimeEnabled('jei'))"), adapter.index("optionalProperty('deps.jei_config')"))
 
-    def test_neoforge_standalone_export_preserves_jei_dependency(self):
-        current = _neoforge_build_gradle(self.props, '26.4-neoforge')
+    def test_neoforge_jei_stays_compile_only_until_compatible_runtime_exists(self):
+        target = '26.4.1-neoforge'
+        current = _neoforge_build_gradle(self.props, target)
         previous = _neoforge_build_gradle(self.props, '26.3-neoforge')
-        self.assertIn("localRuntime('curse.maven:mezzconfig-1689768:10160450')", current)
-        self.assertIn("includeModule 'curse.maven', 'mezzconfig-1689768'", current)
-        self.assertNotIn("localRuntime('curse.maven:mezzconfig-1689768:", previous)
+        self.assertIn("compileOnly 'curse.maven:jei-238222:10412664'", current)
+        self.assertNotIn("localRuntime 'curse.maven:jei-238222:", current)
+        self.assertNotIn("localRuntime('maven.modrinth:mezzconfig:", current)
+        self.assertIn(f"localRuntime '{self.props['target.26.3-neoforge.deps.jei']}'", previous)
+        self.assertEqual(self.props[f'target.{target}.compat.jei.runtime.enabled'], 'false')
+        adapter = (ROOT / 'build-logic/loaders/neoforge-target.gradle').read_text(encoding='utf-8')
+        self.assertIn("!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')", adapter)
+
+    def test_26_4_is_a_downport_of_the_same_overlay(self):
+        targets = {t.id for t in parse_targets(self.props)}
+        self.assertTrue({'26.4-fabric', '26.4-neoforge',
+                         '26.4.1-fabric', '26.4.1-neoforge'} <= targets)
+        for loader in ('fabric', 'neoforge'):
+            with self.subTest(loader=loader):
+                old = target_layout(f'26.4-{loader}', self.props)
+                current = target_layout(f'26.4.1-{loader}', self.props)
+                self.assertEqual(self.props[f'target.26.4-{loader}.minecraft.version_range'], '[26.4]')
+                self.assertEqual(self.props[f'target.26.4.1-{loader}.minecraft.version_range'], '[26.4.1]')
+                self.assertEqual(self.props[f'target.26.3-{loader}.minecraft.version_range'], '[26.3,26.4)')
+                self.assertEqual(old.overlay_root, current.overlay_root)
+                self.assertIsNone(current.overlay_downport_root)
+                if loader == 'fabric':
+                    self.assertIsNotNone(old.overlay_downport_root)
+                    self.assertEqual(old.layers[-2:], (current.overlay_root, old.overlay_downport_root))
+                    for file in ('src/main/resources/fabric.mod.json', 'src/gametest/resources/fabric.mod.json'):
+                        self.assertTrue(resolve_effective_source(old, self.props, file).is_relative_to(old.overlay_downport_root))
+                else:
+                    self.assertIsNone(old.overlay_downport_root)
+                    self.assertEqual(old.layers, current.layers)
 
 
 if __name__ == '__main__':

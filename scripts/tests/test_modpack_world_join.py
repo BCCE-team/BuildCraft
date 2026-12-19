@@ -38,7 +38,7 @@ class ModpackWorldJoinTest(unittest.TestCase):
 
     def test_unsupported_modpack_target_fails_closed(self):
         with self.assertRaises(ValueError):
-            probe.resolve_locked_mods("26.4-forge")
+            probe.resolve_locked_mods("26.4.1-forge")
 
     def test_startup_probe_does_not_confuse_atlas_with_world_entry(self):
         startup = "Created: minecraft:textures/atlas/blocks.png-atlas"
@@ -743,14 +743,14 @@ class ModpackCoverageContractTest(unittest.TestCase):
                 mock.patch.object(probe.Path, "is_file", return_value=True), \
                 mock.patch.object(probe.shutil, "which", return_value="/usr/bin/vulkaninfo"), \
                 mock.patch.object(probe.subprocess, "run", return_value=evidence) as run:
-            for target in ("26.3-neoforge", "26.4-neoforge", "26.4-fabric"):
+            for target in ("26.3-neoforge", "26.4-neoforge", "26.4-fabric", "26.4.1-neoforge", "26.4.1-fabric"):
                 with self.subTest(target=target):
                     env = {"JAVA_TOOL_OPTIONS": "-Xmx2g"}
                     probe.prepare_headless_client_environment(target, env)
                     self.assertEqual(env["LIBGL_ALWAYS_SOFTWARE"], "1")
                     self.assertEqual(env["SDL_VIDEO_DRIVER"], "x11")
                     flags = ["-Xmx2g"]
-                    if target.startswith("26.4-"):
+                    if target.startswith(("26.4-", "26.4.1-")):
                         flags.append("-Drenderpearl.vulkan.allowcpudevice=true")
                     self.assertEqual(env["JAVA_TOOL_OPTIONS"].split(), flags)
                     self.assertIn("vulkaninfo", run.call_args.args[0])

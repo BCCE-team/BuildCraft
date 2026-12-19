@@ -1,4 +1,4 @@
-"""26.4 native UV decoding and required Fabric fog injection regressions.
+"""26.4.1 native UV decoding and required Fabric fog injection regressions.
 
 The Java probe exercises the actual generated decoding expressions against a
 minimal UVPair fixture modeling the two documented packing layouts. It does
@@ -49,7 +49,7 @@ class RenderingRuntime264Tests(unittest.TestCase):
         for loader in ('fabric', 'neoforge'):
             for name in IMPORTERS:
                 with self.subTest(loader=loader, name=name):
-                    new = self.uv_expression('26.4-' + loader, name)
+                    new = self.uv_expression('26.4.1-' + loader, name)
                     self.assertIn('UVPair.unpackU(packedUv)', new)
                     self.assertIn('UVPair.unpackV(packedUv)', new)
                     self.assertNotIn('Float.intBitsToFloat', new)
@@ -60,7 +60,7 @@ class RenderingRuntime264Tests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
     def test_actual_uv_expressions_preserve_asymmetric_atlas_coordinates(self):
         # Both U and V are unequal, and their atlas intervals do not overlap.
-        # The old decoder on a 26.4 quad would sample an unrelated sprite.
+        # The old decoder on a 26.4.1 quad would sample an unrelated sprite.
         fixture = self.root / 'net/minecraft/client/model/geom/builders/UVPair.java'
         fixture.parent.mkdir(parents=True)
         fixture.write_text('''package net.minecraft.client.model.geom.builders;
@@ -74,13 +74,13 @@ public final class UVPair {
 }
 ''', encoding='utf-8')
         methods, tests = [], []
-        for version in ('26.3', '26.4'):
+        for version in ('26.3', '26.4.1'):
             for loader in ('fabric', 'neoforge'):
                 for name in IMPORTERS:
                     expr = self.uv_expression(version + '-' + loader, name)
                     method = 'decode' + str(len(methods))
                     methods.append(f'static void {method}(Vertex vertex, long packedUv) {{ {expr} }}')
-                    tests.append(f'check(Probe::{method}, {str(version == "26.4").lower()});')
+                    tests.append(f'check(Probe::{method}, {str(version == "26.4.1").lower()});')
         program = '''import net.minecraft.client.model.geom.builders.UVPair;
 public class Probe {
     static class Vertex {
@@ -126,7 +126,7 @@ public class Probe {
 
     def test_required_fog_callback_matches_264_descriptor(self):
         old = self.materialized('26.3-fabric', JAVA + FOG)
-        new = self.materialized('26.4-fabric', JAVA + FOG)
+        new = self.materialized('26.4.1-fabric', JAVA + FOG)
         old_signature = 'ClientLevel level, CallbackInfoReturnable<FogData> result)'
         new_signature = 'ClientLevel level, boolean shouldCreateBossFog, CallbackInfoReturnable<FogData> result)'
         self.assertEqual(old.count(old_signature), 1)
@@ -135,7 +135,7 @@ public class Probe {
         self.assertIn('@Inject(method = "setupFog", at = @At("RETURN"))', new)
         self.assertIn('fog.environmentalEnd = BCFluidFog.distance', new)
         self.assertNotIn('require = 0', new)
-        config = json.loads(self.materialized('26.4-fabric', 'src/main/resources/buildcraft.fabric263.mixins.json'))
+        config = json.loads(self.materialized('26.4.1-fabric', 'src/main/resources/buildcraft.fabric263.mixins.json'))
         self.assertIn('FluidFogMixin', config['client'])
         self.assertEqual(config['injectors']['defaultRequire'], 1)
 

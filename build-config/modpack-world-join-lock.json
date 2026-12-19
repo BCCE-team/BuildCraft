@@ -165,7 +165,27 @@
         "create": false
       }
     },
+    "26.4.1-fabric": {
+      "generation": "26.X",
+      "mods": {},
+      "present": {
+        "ae2": false,
+        "forestry": false,
+        "ic2": false,
+        "create": false
+      }
+    },
     "26.4-neoforge": {
+      "generation": "26.X",
+      "mods": {},
+      "present": {
+        "ae2": false,
+        "forestry": false,
+        "ic2": false,
+        "create": false
+      }
+    },
+    "26.4.1-neoforge": {
       "generation": "26.X",
       "mods": {},
       "present": {

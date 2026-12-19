@@ -122,9 +122,9 @@ class IdeaClientConfigTests(unittest.TestCase):
         props = self.props.copy()
         extra = []
         for loader in ("neoforge", "fabric"):
-            t = f"26.4-{loader}"
+            t = f"99.1.1-{loader}"
             extra.append(t)
-            props[f"target.{t}.deps.minecraft"] = "26.4"
+            props[f"target.{t}.deps.minecraft"] = "99.1.1"
             props[f"target.{t}.source.platform"] = loader
             props[f"target.{t}.build.generation"] = "26.X"
         props["targets"] = props["targets"] + "," + ",".join(extra)

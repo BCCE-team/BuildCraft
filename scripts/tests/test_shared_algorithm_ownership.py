@@ -50,7 +50,7 @@ REMAINING_OVERRIDES = {
     'buildcraft/lib/block/VanillaRotationHandlers.java': {'1.19.2-forge'},
     'buildcraft/lib/client/model/json/VariablePartLed.java': {
         '1.20.1-fabric', '1.21.1-fabric', '1.21.11-fabric',
-        '26.1.2-fabric', '26.2-fabric', '26.3-fabric', '26.4-fabric',
+        '26.1.2-fabric', '26.2-fabric', '26.3-fabric', '26.4-fabric', '26.4.1-fabric',
     },
     'buildcraft/lib/item/ItemByEnum.java': {'1.21.1-neoforge', '1.21.1-fabric'},
     'buildcraft/silicon/gui/LedgerTablePower.java': {'1.19.2-forge'},

@@ -37,6 +37,7 @@ def effectiveDirs = bc.effectiveDirs
 def centralJarOutputDir = bc.centralJarOutputDir
 def emiDependency = optionalProperty('deps.emi')
 // Compile-time API fallback must not become a runtime mod on a newer target.
+def jeiRuntimeAvailable = booleanProperty('compat.jei.runtime.enabled', true)
 def reiRuntimeAvailable = booleanProperty('compat.rei.runtime.enabled', true)
 def emiRuntimeAvailable = booleanProperty('compat.emi.runtime.enabled', true)
 def jeiCompatEnabled = booleanProperty('compat.jei.enabled', true)
@@ -499,7 +500,7 @@ dependencies {
     def jeiDependency = optionalProperty('deps.jei')
     if (jeiCompatEnabled && jeiDependency) {
         compileOnly jeiDependency
-        if (recipeViewerRuntimeEnabled('jei')) {
+        if (jeiRuntimeAvailable && recipeViewerRuntimeEnabled('jei')) {
             localRuntime jeiDependency
             // CurseMaven's JEI JAR does not carry its external MezzConfig dependency.
             def jeiConfigDependency = optionalProperty('deps.jei_config')
@@ -507,6 +508,10 @@ dependencies {
                 localRuntime(jeiConfigDependency) { transitive = false }
             }
         }
+    }
+
+    if (!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')) {
+        throw new GradleException("Full JEI/Jade world-join is blocked: no compatible JEI runtime is pinned for ${targetName}")
     }
 
     // Native REI integration is always compiled; only the selected viewer runs.
@@ -520,7 +525,7 @@ dependencies {
     if (!reiRuntimeAvailable && recipeViewerRuntimeEnabled('rei')) {
         tasks.matching { it.name == 'runClient' }.configureEach {
             doFirst {
-                throw new GradleException("REI runtime is not yet supported for ${targetName}; use -Precipe_viewer_mod=jei")
+                throw new GradleException("REI runtime is not yet supported for ${targetName}; use a recipe viewer with a compatible runtime")
             }
         }
     }
@@ -534,7 +539,7 @@ dependencies {
                 doFirst {
                     throw new GradleException(emiRuntimeAvailable
                             ? "No verified EMI build for ${targetName}; set target.${targetName}.deps.emi or pass -Pdeps.emi=<Maven coordinate>"
-                            : "EMI runtime is not yet supported for ${targetName}; use -Precipe_viewer_mod=jei")
+                            : "EMI runtime is not yet supported for ${targetName}; use a recipe viewer with a compatible runtime")
                 }
             }
         }
@@ -588,7 +593,7 @@ tasks.named('test', Test) {
     dependsOn prepareEffectiveSource
     workingDir effectiveSourceRoot.get().asFile
     systemProperty 'buildcraft.expectedPackFormat', requiredProperty('pack.format')
-    if (targetName == '26.3-neoforge' || targetName == '26.4-neoforge') {
+    if (targetName == '26.3-neoforge' || targetName == '26.4-neoforge' || targetName == '26.4.1-neoforge') {
         // On ModDevGradle 2.0.148 the test runtime can resolve /pack.mcmeta from
         // Minecraft instead of BuildCraft, while sourceSets.main.output.resourcesDir
         // is not guaranteed to point to processResources' actual output. Use the

@@ -136,9 +136,12 @@ shared
 → family-platform canonical
 → optional family-platform downport
 → target escape hatch
+→ optional target-overlay downport
 ```
 
 Downports are not a new ownership axis: they are explicit older-Minecraft views of the canonical source owned by that family/family-platform. The 1.21.X canonical Java API is currently **1.21.11**. `1.21.1-neoforge` consumes explicit downports only where the canonical 1.21.11 implementation cannot be shared unchanged.
+
+Minecraft 26.4 reuses the 26.4.1 target overlays via `source.overlay_root`; its Fabric metadata overrides live in `source-downports/26.X/26.4/fabric`. NeoForge 26.4 needs only its own loader/version pins, not a second copy of the sources.
 
 The generated effective tree is created under the target subproject's `build/effective-source` directory. It is build output, not authoritative source.
 

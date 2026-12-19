@@ -25,6 +25,7 @@ Make sure to download the version matching your Minecraft version and mod loader
 | 26.2      | —     | Low      | Low    |
 | 26.3      | —     | Medium   | High   |
 | 26.4      | —     | idk      | idk    |
+| 26.4.1    | —     | Experimental (Medium) | Experimental (High) |
 
 Support for 1.21.11 and 26.2 NeoForge may be dropped in a future release.
 

@@ -134,10 +134,10 @@ def audit_fluid_buckets(target: str) -> int:
     if len(names) != 10 or len(heat_names) != 3 or len(set(names)) != len(names):
         raise ValueError(f"{target}: fluid bucket enumeration changed: {len(names)} x {len(heat_names)}")
     tokens = ("HEAT_NAMES[heat]", "_bucket", "OIL_BUCKET.add(", ".craftRemainder(Items.BUCKET)")
-    if layout.platform == "fabric" or target == "26.4-neoforge":
+    if layout.platform == "fabric" or target in ("26.4-neoforge", "26.4.1-neoforge"):
         # Fabric and 26.4 NeoForge register native BucketItem directly.
         tokens += ("RegistryCompat.registerItem(BCEnergy.ITEMS,", "new BucketItem(")
-        if target == "26.4-neoforge":
+        if target in ("26.4-neoforge", "26.4.1-neoforge"):
             # NeoForge 26.4 links the registered bucket via native Fluid.Properties.
             tokens += (".bucketItem(net.minecraft.resources.ResourceKey.create(Registries.ITEM, bucket.getId()))",)
     else:

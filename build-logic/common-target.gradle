@@ -114,11 +114,13 @@ def familyDownportSourceRoot = familyDownportRootValue ? new File(repositoryRoot
 def familyPlatformDownportRootValue = optionalProperty('source.family_platform_downport_root')
 def familyPlatformDownportSourceRoot = familyPlatformDownportRootValue ? new File(repositoryRoot, familyPlatformDownportRootValue) : null
 def targetOverlayRoot = new File(repositoryRoot, requiredProperty('source.overlay_root'))
+def overlayDownportRootValue = optionalProperty('source.overlay_downport_root')
+def overlayDownportRoot = overlayDownportRootValue ? new File(repositoryRoot, overlayDownportRootValue) : null
 // Keep the same precedence as TargetLayout.layers in scripts/source_config.py.
 // Loom consumes the access widener before prepareEffectiveSource runs.
 def sourceLayers = [sharedSourceRoot, familyBaseSourceRoot, familySourceRoot, familyDownportSourceRoot,
                     platformSourceRoot, familyPlatformBaseSourceRoot, familyPlatformSourceRoot,
-                    familyPlatformDownportSourceRoot, targetOverlayRoot].findAll { it != null }
+                    familyPlatformDownportSourceRoot, targetOverlayRoot, overlayDownportRoot].findAll { it != null }
 
 def resolveSourceFile = { String relative ->
     sourceLayers.reverse().collect { new File(it, relative) }.find { it.isFile() }

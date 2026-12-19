@@ -187,6 +187,7 @@ class TargetLayout:
     family_platform_excludes: tuple[Path, ...]
     family_platform_downport_root: Path | None
     overlay_root: Path
+    overlay_downport_root: Path | None
     target_excludes: frozenset[Path]
 
     @property
@@ -210,6 +211,8 @@ class TargetLayout:
         if self.family_platform_downport_root is not None:
             roots.append(self.family_platform_downport_root)
         roots.append(self.overlay_root)
+        if self.overlay_downport_root is not None:
+            roots.append(self.overlay_downport_root)
         return tuple(roots)
 
     def resolve(self, relative: str | Path) -> Path | None:
@@ -340,6 +343,7 @@ def target_layout(target: str, properties: dict[str, str] | None = None) -> Targ
     )
     family_platform_downport_root = props.get(prefix + "source.family_platform_downport_root", "").strip()
     overlay_root = props.get(prefix + "source.overlay_root", "").strip()
+    overlay_downport_root = props.get(prefix + "source.overlay_downport_root", "").strip()
     exclusion_manifest = props.get(prefix + "source.exclusion_manifest", "").strip()
     target_excludes: frozenset[Path] = frozenset()
     if exclusion_manifest:
@@ -377,6 +381,7 @@ def target_layout(target: str, properties: dict[str, str] | None = None) -> Targ
         family_platform_excludes=family_platform_excludes,
         family_platform_downport_root=(ROOT / family_platform_downport_root).resolve() if family_platform_downport_root else None,
         overlay_root=(ROOT / overlay_root).resolve(),
+        overlay_downport_root=(ROOT / overlay_downport_root).resolve() if overlay_downport_root else None,
         target_excludes=target_excludes,
     )
 

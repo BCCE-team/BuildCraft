@@ -70,7 +70,7 @@ class OilIndustryTest(unittest.TestCase):
                     else:
                         self.assertIn('.overrideDescription("fluid_type.buildcraftenergy." + fluidName)', fluids)
                         self.assertIn('.overrideDescription("fluid_type.buildcraftenergy.oil")', fluids)
-                elif target == "26.4-neoforge":
+                elif target in ("26.4-neoforge", "26.4.1-neoforge"):
                     # NeoForge 26.4 inherits the lookup from vanilla Fluid,
                     # so the override no longer lives on the metadata object.
                     fluid = read_materialized_java(target, "src/main/java/buildcraft/lib/fluid/BCFluid.java")

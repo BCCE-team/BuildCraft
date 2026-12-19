@@ -48,8 +48,8 @@ def loomRunDirectory = { File directory ->
             .toString().replace(File.separator, '/')
 }
 
-if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.20.1', '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3', '26.4'])) {
-    throw new GradleException("Fabric adapter supports 1.20.1-fabric, 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric and 26.4-fabric, received ${targetName}")
+if (bc.loaderName != 'fabric' || !(minecraftVersion in ['1.20.1', '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3', '26.4', '26.4.1'])) {
+    throw new GradleException("Fabric adapter supports 1.20.1-fabric, 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric, 26.4-fabric and 26.4.1-fabric, received ${targetName}")
 }
 
 repositories {

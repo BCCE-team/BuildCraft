@@ -192,7 +192,7 @@ public class MotorFixture {
     def test_jade_motor_hook_is_optional_and_target_bound(self):
         properties = load_properties()
         plugin = "src/main/java/buildcraft/compat/jade/BuildCraftJadePlugin.java"
-        for target in (*TARGETS, "1.20.1-fabric", "1.21.1-fabric", "1.21.11-neoforge", "26.4-neoforge"):
+        for target in (*TARGETS, "1.20.1-fabric", "1.21.1-fabric", "1.21.11-neoforge", "26.4.1-neoforge"):
             with self.subTest(target=target):
                 paths = effective_source_files(target_layout(target, properties), properties)
                 if target not in TARGETS:
@@ -208,7 +208,7 @@ public class MotorFixture {
 
     def test_untargeted_builds_do_not_register_motor(self):
         properties = load_properties()
-        for target in ("1.20.1-fabric", "1.21.1-fabric", "1.21.11-neoforge", "26.4-neoforge"):
+        for target in ("1.20.1-fabric", "1.21.1-fabric", "1.21.11-neoforge", "26.4.1-neoforge"):
             with self.subTest(target=target):
                 paths = effective_source_files(target_layout(target, properties), properties)
                 self.assertNotIn(f"{JAVA}/CreateMotorRegistration.java", paths)
