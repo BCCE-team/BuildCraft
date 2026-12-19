@@ -1,0 +1,1148 @@
+Subject: [PATCH] restored original gas physics
+---
+Index: scripts/tests/test_gas_flow_timing.py
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/scripts/tests/test_gas_flow_timing.py b/scripts/tests/test_gas_flow_timing.py
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/scripts/tests/test_gas_flow_timing.py	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,72 @@
++"""BC8 gas tick intervals and effective registry wiring across all targets."""
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / 'scripts'))
++from source_config import target_ids
++from source_lookup import read_materialized_java
++from minecraft_compat_fixture import parse_sources
++
++REGISTRY = 'src/main/java/buildcraft/energy/BCEnergyFluids.java'
++HELPER = 'src/main/java/buildcraft/energy/fluid/BCFluidFlowTiming.java'
++
++
++class GasFlowTimingTests(unittest.TestCase):
++    def test_registry_uses_shared_timing_in_every_target(self):
++        for target in target_ids():
++            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
++                code = read_materialized_java(target, REGISTRY)
++                self.assertIn('import buildcraft.energy.fluid.BCFluidFlowTiming;', code)
++                if target.endswith('-fabric'):
++                    self.assertIn('.tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat))', code)
++                    self.assertIn('.tickDelay(30).density(DATA[0][0])', code)
++                else:
++                    self.assertIn('.tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat))', code)
++                    self.assertIn('.tickRate(30)', code)
++                self.assertIn('temperatureAdjustedViscosity / 200', read_materialized_java(target, HELPER))
++                path = Path(temp) / 'BCEnergyFluids.java'
++                path.write_text(code, encoding='utf8')
++                self.assertIn('0 errors', parse_sources([path]))
++
++    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'Java toolchain required')
++    def test_original_gaseous_phases_and_unchanged_liquid_phases(self):
++        with tempfile.TemporaryDirectory() as temp:
++            path = Path(temp) / 'GasTimingProbe.java'
++            path.write_text('''import buildcraft.energy.fluid.BCFluidFlowTiming;
++public final class GasTimingProbe {
++    public static void main(String[] args) {
++        // BC8 petroleum table: density, base viscosity, boiling tier, expected tick rates.
++        int[][] rows = {
++            {900, 2000, 3, 30, 20, 10},
++            {1200, 4000, 3, 30, 20, 10},
++            {850, 1800, 3, 30, 20, 10},
++            {950, 1600, 3, 30, 20, 10},
++            {750, 1400, 2, 30, 20, 3},
++            {600, 800, 2, 30, 20, 2},
++            {700, 1000, 2, 30, 20, 2},
++            {400, 600, 1, 30, 2, 1},
++            {650, 900, 1, 30, 3, 2},
++            {300, 500, 0, 2, 1, 1}
++        };
++        for (int[] row : rows) {
++            for (int heat = 0; heat < 3; heat++) {
++                int density = heat >= row[2] ? -row[0] : row[0];
++                int viscosity = row[1] * (4 - heat) / 4;
++                int actual = BCFluidFlowTiming.worldTickDelay(density, viscosity, heat);
++                if (actual != row[3 + heat]) throw new AssertionError(density + ": " + actual);
++            }
++        }
++        if (BCFluidFlowTiming.worldTickDelay(-300, 1, 0) != 1) throw new AssertionError("zero tick delay");
++    }
++}''', encoding='utf8')
++            subprocess.run(['javac', '-d', temp, str(ROOT / 'source-shared' / HELPER), str(path)], check=True)
++            subprocess.run(['java', '-cp', temp, 'GasTimingProbe'], check=True)
++
++
++if __name__ == '__main__':
++    unittest.main()
+Index: scripts/tests/test_rising_gas_rendering.py
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/scripts/tests/test_rising_gas_rendering.py b/scripts/tests/test_rising_gas_rendering.py
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/scripts/tests/test_rising_gas_rendering.py	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,190 @@
++#!/usr/bin/env python3
++"""Exercise the shared inverted gas mesh and its effective loader registrations.
++
++The Java fixture uses minimal rendering API doubles, not downloaded Minecraft jars.
++"""
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++from source_config import target_ids
++from source_lookup import read_materialized_java, resolve_target_source
++from minecraft_compat_fixture import parse_sources
++
++BASE = 'src/main/java/'
++RENDER = 'buildcraft/lib/client/render/fluid/'
++STUBS = {
++    'net/minecraft/core/Direction.java': '''package net.minecraft.core;
++public enum Direction { DOWN(0,-1,0), UP(0,1,0), NORTH(0,0,-1), SOUTH(0,0,1), WEST(-1,0,0), EAST(1,0,0);
++ public enum Axis { X,Y,Z; public boolean isVertical(){return this==Y;} }
++ final int x,y,z; Direction(int x,int y,int z){this.x=x;this.y=y;this.z=z;}
++ public int getStepX(){return x;} public int getStepY(){return y;} public int getStepZ(){return z;}
++ public Axis getAxis(){return x!=0?Axis.X:y!=0?Axis.Y:Axis.Z;}
++ public Direction getOpposite(){return values()[ordinal()^1];} }''',
++    'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
++public record BlockPos(int x,int y,int z){public int getX(){return x;}public int getY(){return y;}public int getZ(){return z;}
++ public BlockPos relative(Direction d){return new BlockPos(x+d.getStepX(),y+d.getStepY(),z+d.getStepZ());}
++ public BlockPos north(){return relative(Direction.NORTH);} public BlockPos south(){return relative(Direction.SOUTH);}
++ public BlockPos east(){return relative(Direction.EAST);} public BlockPos west(){return relative(Direction.WEST);}
++ public BlockPos above(){return relative(Direction.UP);} public BlockPos below(){return relative(Direction.DOWN);} }''',
++    'net/minecraft/world/level/material/Fluid.java': '''package net.minecraft.world.level.material;
++public record Fluid(int family){public boolean isSame(Fluid other){return family==other.family;}}''',
++    'net/minecraft/world/level/material/FluidState.java': '''package net.minecraft.world.level.material;
++public record FluidState(Fluid type,float height){public Fluid getType(){return type;} public float getOwnHeight(){return height;}}''',
++    'net/minecraft/world/level/LightLayer.java': 'package net.minecraft.world.level; public enum LightLayer { SKY, BLOCK }',
++    'net/minecraft/world/phys/shapes/VoxelShape.java': '''package net.minecraft.world.phys.shapes;
++public record VoxelShape(double lower,double upper){public boolean isEmpty(){return lower>=upper;}}''',
++    'net/minecraft/world/phys/shapes/BooleanOp.java': 'package net.minecraft.world.phys.shapes; public enum BooleanOp { ONLY_FIRST }',
++    'net/minecraft/world/phys/shapes/Shapes.java': '''package net.minecraft.world.phys.shapes;
++public class Shapes {static final VoxelShape FULL=new VoxelShape(0,1);public static VoxelShape block(){return FULL;}
++ public static VoxelShape box(double x,double y,double z,double X,double Y,double Z){return new VoxelShape(y,Y);}
++ public static boolean joinIsNotEmpty(VoxelShape a,VoxelShape b,BooleanOp op){return a.lower()<b.lower()||a.upper()>b.upper();}}''',
++    'net/minecraft/world/level/block/state/BlockState.java': '''package net.minecraft.world.level.block.state;
++import net.minecraft.core.*;import net.minecraft.world.level.*;import net.minecraft.world.phys.shapes.*;
++public record BlockState(VoxelShape shape){public boolean isSolid(){return !shape.isEmpty();}public boolean canOcclude(){return isSolid();}
++ public BlockState getMaterial(){return this;}public VoxelShape getFaceOcclusionShape(Direction d){return shape;}
++ public VoxelShape getFaceOcclusionShape(BlockAndTintGetter l,BlockPos p,Direction d){return shape;} }''',
++    'net/minecraft/world/level/BlockAndTintGetter.java': '''package net.minecraft.world.level;
++import net.minecraft.core.*;import net.minecraft.world.level.block.state.*;import net.minecraft.world.level.material.*;
++public interface BlockAndTintGetter {FluidState getFluidState(BlockPos p);BlockState getBlockState(BlockPos p);
++ default int getBrightness(LightLayer l,BlockPos p){return 15;}default float getShade(Direction d,boolean shade){return 1;}}''',
++    'net/minecraft/client/renderer/block/BlockAndTintGetter.java': '''package net.minecraft.client.renderer.block;
++import net.minecraft.core.Direction;
++public interface BlockAndTintGetter extends net.minecraft.world.level.BlockAndTintGetter {
++ default Lighting cardinalLighting(){return new Lighting();} class Lighting{public float byFace(Direction d){return 1;}}}''',
++    'net/minecraft/client/renderer/texture/TextureAtlasSprite.java': '''package net.minecraft.client.renderer.texture;
++public class TextureAtlasSprite {public float getU0(){return 0;}public float getU1(){return 1;}
++ public float getV0(){return 0;}public float getV1(){return 1;}}''',
++    'com/mojang/blaze3d/vertex/VertexConsumer.java': '''package com.mojang.blaze3d.vertex;
++import java.util.*;
++public class VertexConsumer { public record V(float x,float y,float z,float nx,float ny,float nz,float u,float v){}
++ public List<V> vertices=new ArrayList<>();float x,y,z,u,v;
++ public VertexConsumer addVertex(float x,float y,float z){this.x=x;this.y=y;this.z=z;return this;}
++ public VertexConsumer setColor(int r,int g,int b,int a){return this;}public VertexConsumer setUv(float u,float v){this.u=u;this.v=v;return this;}
++ public VertexConsumer setLight(int light){return this;}public VertexConsumer setNormal(float nx,float ny,float nz){vertices.add(new V(x,y,z,nx,ny,nz,u,v));return this;}
++ public VertexConsumer vertex(float x,float y,float z){return addVertex(x,y,z);}public VertexConsumer color(int r,int g,int b,int a){return setColor(r,g,b,a);}
++ public VertexConsumer uv(float u,float v){return setUv(u,v);}public VertexConsumer uv2(int l){return setLight(l);}
++ public VertexConsumer normal(float x,float y,float z){return setNormal(x,y,z);}public void endVertex(){} }''',
++    'net/minecraft/client/renderer/block/FluidRenderer.java': '''package net.minecraft.client.renderer.block;
++import com.mojang.blaze3d.vertex.VertexConsumer;public class FluidRenderer {public interface Output {VertexConsumer getBuilder(int layer);} }''',
++    'net/minecraft/client/Minecraft.java': '''package net.minecraft.client;
++import net.minecraft.world.level.material.FluidState;import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++public class Minecraft {public static Minecraft getInstance(){return new Minecraft();}public Minecraft getModelManager(){return this;}
++ public Minecraft getFluidStateModelSet(){return this;}public Minecraft get(FluidState s){return this;}
++ public int layer(){return 0;}public Minecraft stillMaterial(){return this;}public Minecraft flowingMaterial(){return this;}
++ public TextureAtlasSprite sprite(){return new TextureAtlasSprite();}}''',
++}
++PROBE = r'''package buildcraft.lib.client.render.fluid;
++import java.util.*;
++import net.minecraft.core.*;
++import net.minecraft.world.level.material.*;
++import net.minecraft.world.level.block.state.*;
++import net.minecraft.world.phys.shapes.*;
++import net.minecraft.client.renderer.block.BlockAndTintGetter;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import com.mojang.blaze3d.vertex.VertexConsumer.V;
++public final class GasMeshProbe {
++ static final Fluid GAS=new Fluid(1), EMPTY=new Fluid(0), SOURCE=new Fluid(1);
++ static final BlockPos P=new BlockPos(0,0,0);
++ static final TextureAtlasSprite SPRITE=new TextureAtlasSprite();
++ static class World implements BlockAndTintGetter {
++  Map<BlockPos,FluidState> gas=new HashMap<>();Map<BlockPos,BlockState> blocks=new HashMap<>();
++  public FluidState getFluidState(BlockPos p){return gas.getOrDefault(p,new FluidState(EMPTY,0));}
++  public BlockState getBlockState(BlockPos p){return blocks.getOrDefault(p,new BlockState(new VoxelShape(0,0)));}
++  void put(BlockPos p,float depth){gas.put(p,new FluidState(GAS,depth));}
++  List<V> mesh(BlockPos p){var sink=new VertexConsumer();RisingGasRenderer.render(this,p,sink,getFluidState(p),SPRITE,SPRITE,0xffffffff);return sink.vertices;}
++ }
++ static int checks;
++ static void ok(boolean b,String why){checks++;if(!b)throw new AssertionError(why);}
++ static void eq(float a,float b,String why){ok(Math.abs(a-b)<0.00001F,why+": "+a+" != "+b);}
++ static List<V> free(List<V> vs){return vs.subList(0,4);}
++ static void winding(List<V> vs){
++  ok(vs.size()%4==0,"quad count");
++  for(int i=0;i<vs.size();i+=4){V a=vs.get(i),b=vs.get(i+1),c=vs.get(i+2);
++   float ux=b.x()-a.x(),uy=b.y()-a.y(),uz=b.z()-a.z(),vx=c.x()-a.x(),vy=c.y()-a.y(),vz=c.z()-a.z();
++   ok((uy*vz-uz*vy)*a.nx()+(uz*vx-ux*vz)*a.ny()+(ux*vy-uy*vx)*a.nz()>=-0.000001,"outward winding");
++  }
++ }
++ public static void main(String[] args){
++  // Vanilla's weighted smoothing, now measuring from the ceiling.
++  eq(GasSurfaceGeometry.cornerDepth(8f/9,0,0,0),80f/108,"isolated source corner");
++  eq(GasSurfaceGeometry.cornerDepth(.5f,-1,-1,0),.5f,"solid neighbors excluded");
++  eq(GasSurfaceGeometry.cornerDepth(.3f,1,0,0),1,"full cardinal neighbor");
++  eq(GasSurfaceGeometry.cornerDepth(.3f,.2f,0,1),1,"full diagonal through gas");
++  eq(GasSurfaceGeometry.cornerDepth(.3f,0,0,1),.1f,"isolated diagonal ignored");
++  World w=new World();w.put(P,.5f);var a=w.mesh(P);winding(a);
++  for(V v:free(a)){eq(v.y(),1-.5f/3+.001f,"isolated shallow gas hangs from ceiling");eq(v.ny(),-1,"free face points down");}
++  eq(a.stream().map(V::y).max(Float::compare).orElseThrow(),.999f,"top cap at ceiling");
++  // A column rising from a source must be completely filled above it, without a gap.
++  w.put(P.above(),.8f);var lower=w.mesh(P);var upper=w.mesh(P.above());winding(lower);winding(upper);
++  eq(lower.stream().map(V::y).max(Float::compare).orElseThrow(),1,"no inset at upper join");
++  eq(upper.stream().map(V::y).min(Float::compare).orElseThrow(),1,"no inset at lower join");
++  ok(upper.size()==36,"no buried lower face, only cap and four double-sided sides");
++  // Source and flowing cells are one family; slope corners match along their shared edge.
++  w=new World();w.gas.put(P,new FluidState(SOURCE,8f/9));w.put(P.east(),.2f);
++  var left=w.mesh(P);var right=w.mesh(P.east());winding(left);winding(right);
++  eq(free(left).get(1).y(),free(right).get(0).y(),"north shared corner");
++  eq(free(left).get(2).y(),free(right).get(3).y(),"south shared corner");
++  ok(free(left).get(0).y()<free(right).get(1).y(),"lower density rises toward ceiling");
++  ok(left.size()==36&&right.size()==36,"no internal horizontal face");
++  // A solid ceiling hides the cap, and a bottom slab does not hide a shallow gas side.
++  w=new World();w.put(P,.2f);w.blocks.put(P.above(),new BlockState(Shapes.block()));
++  w.blocks.put(P.east(),new BlockState(new VoxelShape(0,.5)));var slab=w.mesh(P);winding(slab);
++  ok(slab.size()==40,"cap culled, lower slab does not occlude gas side");
++  w.blocks.put(P.east(),new BlockState(new VoxelShape(.5,1)));var topSlab=w.mesh(P);
++  ok(topSlab.size()==32,"upper slab occludes gas side");
++  System.out.println(checks+" gas mesh assertions passed");
++ }
++}
++'''
++
++class RisingGasRenderingTests(unittest.TestCase):
++    def test_selected_loader_hooks(self):
++        with tempfile.TemporaryDirectory(prefix='bc-gas-syntax-') as tmp:
++            root = Path(tmp)
++            for target in target_ids():
++                with self.subTest(target=target):
++                    if target.endswith('-forge'):
++                        hook = 'buildcraft/lib/mixin/RisingGasLiquidRendererMixin.java'
++                        config = resolve_target_source(target, 'src/main/resources/buildcraft.shard-drops.mixins.json')
++                        self.assertIn('RisingGasLiquidRendererMixin', config.read_text())
++                    elif target.endswith('-fabric'):
++                        hook = 'buildcraft/energy/client/FabricEnergyFluidRendering.java'
++                    elif target == '1.21.1-neoforge':
++                        hook = 'buildcraft/energy/fluid/BCFluidType.java'
++                    else:
++                        hook = 'buildcraft/energy/BCEnergyClientProxy.java'
++                    for logical in (hook, RENDER+'RisingGasRenderer.java', RENDER+'GasSurfaceGeometry.java'):
++                        text = read_materialized_java(target, BASE+logical)
++                        path = root / target / logical
++                        path.parent.mkdir(parents=True, exist_ok=True)
++                        path.write_text(text)
++                        if logical == hook:
++                            self.assertIn('RisingGasRenderer.render', text)
++                            self.assertIn('isLighterThanAir()', text) if not target.endswith('-fabric') else self.assertIn('isLighterThanAir(still)', text)
++            self.assertIn('0 errors', parse_sources([root]))
++
++    def test_mesh_in_each_render_api_generation(self):
++        for target in ('1.19.2-forge', '1.20.1-fabric', '1.21.1-neoforge', '1.21.11-fabric', '26.3-neoforge'):
++            with self.subTest(target=target), tempfile.TemporaryDirectory(prefix='bc-gas-mesh-') as tmp:
++                root = Path(tmp)
++                sources = dict(STUBS)
++                for name in ('RisingGasRenderer.java','GasSurfaceGeometry.java'):
++                    sources[RENDER+name] = read_materialized_java(target, BASE+RENDER+name)
++                sources[RENDER+'GasMeshProbe.java'] = PROBE
++                for relative, text in sources.items():
++                    path = root / relative
++                    path.parent.mkdir(parents=True, exist_ok=True)
++                    path.write_text(text)
++                compiled = subprocess.run(['javac','--release','17','-d',str(root), *map(str,root.rglob('*.java'))], capture_output=True,text=True)
++                self.assertEqual(compiled.returncode,0,compiled.stderr)
++                tested = subprocess.run(['java','-cp',str(root),'buildcraft.lib.client.render.fluid.GasMeshProbe'], capture_output=True,text=True)
++                self.assertEqual(tested.returncode,0,tested.stderr)
++                self.assertIn('gas mesh assertions passed', tested.stdout)
++
++if __name__ == '__main__':
++    unittest.main()
+Index: source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -195,11 +196,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollission()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java b/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+--- a/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -2,6 +2,13 @@
+ 
+ import buildcraft.energy.BCEnergyFluids;
+ import buildcraft.lib.fluid.BCFluid;
++import buildcraft.lib.fluid.FabricFluidProperties;
++import buildcraft.lib.client.render.fluid.RisingGasRenderer;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.SimpleFluidRenderHandler;
+ import net.minecraft.resources.ResourceLocation;
+@@ -9,22 +16,32 @@
+ /** Registers the pre-26.x Fabric fluid sprites, including every petroleum heat variant. */
+ public final class FabricEnergyFluidRendering {
+     private FabricEnergyFluidRendering() {}
+-    private static SimpleFluidRenderHandler handler(String path) {
+-        return new SimpleFluidRenderHandler(ResourceLocation.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
++    private static SimpleFluidRenderHandler handler(String path, boolean rising) {
++        if (!rising) return new SimpleFluidRenderHandler(ResourceLocation.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
+             ResourceLocation.fromNamespaceAndPath("buildcraftenergy", path + "_flow"));
++        return new SimpleFluidRenderHandler(ResourceLocation.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
++            ResourceLocation.fromNamespaceAndPath("buildcraftenergy", path + "_flow")) {
++            @Override
++            public void renderFluid(BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
++                    BlockState blockState, FluidState state) {
++                var sprites = getFluidSprites(level, pos, state);
++                RisingGasRenderer.render(level, pos, consumer, state, sprites[0], sprites[1],
++                    0xff000000 | getFluidColor(level, pos, state));
++            }
++        };
+     }
+     public static void bootstrap() {
+         for (int family = 0; family < BCEnergyFluids.NAME.length; family++) {
+             for (int heat = 0; heat < BCEnergyFluids.HEAT_NAMES.length; heat++) {
+                 String path = "blocks/fluids/" + BCEnergyFluids.NAME[family] + "/" + BCEnergyFluids.HEAT_NAMES[heat];
+                 BCFluid still = BCEnergyFluids.OIL_SOURCE.get(family * 3 + heat).get();
+-                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path));
++                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path, FabricFluidProperties.isLighterThanAir(still)));
+                 net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putFluids(
+                     net.minecraft.client.renderer.RenderType.translucent(), still, still.getFlowing());
+             }
+         }
+         FluidRenderHandlerRegistry.INSTANCE.register(BCEnergyFluids.SPOUT_OIL_SOURCE.get(),
+-            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool"));
++            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool", false));
+         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putFluids(
+             net.minecraft.client.renderer.RenderType.translucent(), BCEnergyFluids.SPOUT_OIL_SOURCE.get(),
+             BCEnergyFluids.SPOUT_OIL_FLOWING.get());
+Index: source-downports/26.X/26.1.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-downports/26.X/26.1.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-downports/26.X/26.1.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-downports/26.X/26.1.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-downports/26.X/26.1.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -205,11 +206,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollision()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-downports/26.X/26.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-downports/26.X/26.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-downports/26.X/26.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-downports/26.X/26.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-downports/26.X/26.2/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -205,11 +206,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollision()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -195,11 +196,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollision()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java b/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+--- a/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/1.21.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -2,6 +2,13 @@
+ 
+ import buildcraft.energy.BCEnergyFluids;
+ import buildcraft.lib.fluid.BCFluid;
++import buildcraft.lib.fluid.FabricFluidProperties;
++import buildcraft.lib.client.render.fluid.RisingGasRenderer;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.SimpleFluidRenderHandler;
+ import net.minecraft.resources.Identifier;
+@@ -9,19 +16,29 @@
+ /** Registers the pre-26.x Fabric fluid sprites, including every petroleum heat variant. */
+ public final class FabricEnergyFluidRendering {
+     private FabricEnergyFluidRendering() {}
+-    private static SimpleFluidRenderHandler handler(String path) {
+-        return new SimpleFluidRenderHandler(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
++    private static SimpleFluidRenderHandler handler(String path, boolean rising) {
++        if (!rising) return new SimpleFluidRenderHandler(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
+             Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_flow"));
++        return new SimpleFluidRenderHandler(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
++            Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_flow")) {
++            @Override
++            public void renderFluid(BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
++                    BlockState blockState, FluidState state) {
++                var sprites = getFluidSprites(level, pos, state);
++                RisingGasRenderer.render(level, pos, consumer, state, sprites[0], sprites[1],
++                    0xff000000 | getFluidColor(level, pos, state));
++            }
++        };
+     }
+     public static void bootstrap() {
+         for (int family = 0; family < BCEnergyFluids.NAME.length; family++) {
+             for (int heat = 0; heat < BCEnergyFluids.HEAT_NAMES.length; heat++) {
+                 String path = "blocks/fluids/" + BCEnergyFluids.NAME[family] + "/" + BCEnergyFluids.HEAT_NAMES[heat];
+                 BCFluid still = BCEnergyFluids.OIL_SOURCE.get(family * 3 + heat).get();
+-                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path));
++                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path, FabricFluidProperties.isLighterThanAir(still)));
+             }
+         }
+         FluidRenderHandlerRegistry.INSTANCE.register(BCEnergyFluids.SPOUT_OIL_SOURCE.get(),
+-            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool"));
++            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool", false));
+     }
+ }
+Index: source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -205,11 +206,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollision()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.POPPED),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java b/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+--- a/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -2,6 +2,14 @@
+ 
+ import buildcraft.energy.BCEnergyFluids;
+ import buildcraft.lib.fluid.BCFluid;
++import buildcraft.lib.fluid.FabricFluidProperties;
++import buildcraft.lib.client.render.fluid.RisingGasRenderer;
++import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler;
++import net.minecraft.client.renderer.block.BlockAndTintGetter;
++import net.minecraft.client.renderer.block.FluidRenderer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;
+ import net.minecraft.client.renderer.block.FluidModel;
+ import net.minecraft.client.resources.model.sprite.Material;
+@@ -18,10 +26,21 @@
+                 String path = "blocks/fluids/" + name + "/" + BCEnergyFluids.HEAT_NAMES[heat];
+                 BCFluid still = BCEnergyFluids.OIL_SOURCE.get(family * 3 + heat).get();
+                 BCFluid flowing = (BCFluid) still.getFlowing();
+-                FluidRenderingRegistry.register(still, flowing, new FluidModel.Unbaked(
++                FluidModel.Unbaked model = new FluidModel.Unbaked(
+                     new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still")),
+                     new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_flow")),
+-                    null, null));
++                    null, null);
++                if (FabricFluidProperties.isLighterThanAir(still)) {
++                    FluidRenderingRegistry.register(still, flowing, model, new FluidRenderHandler() {
++                        @Override
++                        public void renderFluid(FluidRenderer renderer, BlockPos pos, BlockAndTintGetter level,
++                                FluidRenderer.Output output, BlockState blockState, FluidState state) {
++                            RisingGasRenderer.renderModern(level, pos, output, state, 0xffffffff);
++                        }
++                    });
++                } else {
++                    FluidRenderingRegistry.register(still, flowing, model);
++                }
+             }
+         }
+         BCFluid spout = BCEnergyFluids.SPOUT_OIL_SOURCE.get();
+Index: source-family-platforms/old/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -5,6 +5,7 @@
+ package buildcraft.energy;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+ import buildcraft.lib.fluid.BCFluid;
+ import buildcraft.lib.fluid.FluidCompatRegistry;
+@@ -195,11 +196,9 @@
+                     .mapColor(MapColor.COLOR_BLACK).replaceable().noCollission()
+                     .strength(100.0f).noLootTable().liquid().pushReaction(PushReaction.DESTROY),
+                 sticky, data[7], data[8]));
+-        // The old NeoForge viscosity remains material data; the 26.3 vanilla
+-        // FlowingFluid flow algorithm uses slope distance, drop-off and tick rate.
+-        // Keep the exact per-heat tick rate from the original oil registry.
++        // Restore classic Forge viscosity-based tick intervals for gaseous phases.
+         BCFluid.Properties properties = new BCFluid.Properties(source, flowing, block::get, bucket::get)
+-            .tickDelay(10 + 10 * (2 - heat)).density(density).heat(heat)
++            .tickDelay(BCFluidFlowTiming.worldTickDelay(density, viscosity, heat)).density(density).heat(heat)
+             .color(0xFFFFFFFF).flammable(data[8] > 0);
+         // Like NeoForge, ordinary oil has no special source-radius restriction.
+         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
+Index: source-family-platforms/old/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java b/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java
+--- a/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-family-platforms/old/fabric/src/main/java/buildcraft/energy/client/FabricEnergyFluidRendering.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -2,6 +2,13 @@
+ 
+ import buildcraft.energy.BCEnergyFluids;
+ import buildcraft.lib.fluid.BCFluid;
++import buildcraft.lib.fluid.FabricFluidProperties;
++import buildcraft.lib.client.render.fluid.RisingGasRenderer;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
+ import net.fabricmc.fabric.api.client.render.fluid.v1.SimpleFluidRenderHandler;
+ import net.minecraft.resources.ResourceLocation;
+@@ -9,22 +16,32 @@
+ /** Registers the pre-26.x Fabric fluid sprites, including every petroleum heat variant. */
+ public final class FabricEnergyFluidRendering {
+     private FabricEnergyFluidRendering() {}
+-    private static SimpleFluidRenderHandler handler(String path) {
+-        return new SimpleFluidRenderHandler(new ResourceLocation("buildcraftenergy", path + "_still"),
++    private static SimpleFluidRenderHandler handler(String path, boolean rising) {
++        if (!rising) return new SimpleFluidRenderHandler(new ResourceLocation("buildcraftenergy", path + "_still"),
+             new ResourceLocation("buildcraftenergy", path + "_flow"));
++        return new SimpleFluidRenderHandler(new ResourceLocation("buildcraftenergy", path + "_still"),
++            new ResourceLocation("buildcraftenergy", path + "_flow")) {
++            @Override
++            public void renderFluid(BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
++                    BlockState blockState, FluidState state) {
++                var sprites = getFluidSprites(level, pos, state);
++                RisingGasRenderer.render(level, pos, consumer, state, sprites[0], sprites[1],
++                    0xff000000 | getFluidColor(level, pos, state));
++            }
++        };
+     }
+     public static void bootstrap() {
+         for (int family = 0; family < BCEnergyFluids.NAME.length; family++) {
+             for (int heat = 0; heat < BCEnergyFluids.HEAT_NAMES.length; heat++) {
+                 String path = "blocks/fluids/" + BCEnergyFluids.NAME[family] + "/" + BCEnergyFluids.HEAT_NAMES[heat];
+                 BCFluid still = BCEnergyFluids.OIL_SOURCE.get(family * 3 + heat).get();
+-                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path));
++                FluidRenderHandlerRegistry.INSTANCE.register(still, still.getFlowing(), handler(path, FabricFluidProperties.isLighterThanAir(still)));
+                 net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putFluids(
+                     net.minecraft.client.renderer.RenderType.translucent(), still, still.getFlowing());
+             }
+         }
+         FluidRenderHandlerRegistry.INSTANCE.register(BCEnergyFluids.SPOUT_OIL_SOURCE.get(),
+-            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool"));
++            BCEnergyFluids.SPOUT_OIL_FLOWING.get(), handler("blocks/fluids/oil/cool", false));
+         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putFluids(
+             net.minecraft.client.renderer.RenderType.translucent(), BCEnergyFluids.SPOUT_OIL_SOURCE.get(),
+             BCEnergyFluids.SPOUT_OIL_FLOWING.get());
+Index: source-platforms/forge/src/main/java/buildcraft/lib/mixin/RisingGasLiquidRendererMixin.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-platforms/forge/src/main/java/buildcraft/lib/mixin/RisingGasLiquidRendererMixin.java b/source-platforms/forge/src/main/java/buildcraft/lib/mixin/RisingGasLiquidRendererMixin.java
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/source-platforms/forge/src/main/java/buildcraft/lib/mixin/RisingGasLiquidRendererMixin.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,30 @@
++/* Copyright (c) 2026 BCCE contributors. MPL-2.0. */
++package buildcraft.lib.mixin;
++
++import buildcraft.lib.client.render.fluid.RisingGasRenderer;
++import buildcraft.lib.fluid.BCFluid;
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import net.minecraft.client.renderer.block.LiquidBlockRenderer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
++import net.minecraftforge.client.ForgeHooksClient;
++import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++@Mixin(LiquidBlockRenderer.class)
++public abstract class RisingGasLiquidRendererMixin {
++    @Inject(method = "tesselate", at = @At("HEAD"), cancellable = true)
++    private void bcce$renderRisingGas(BlockAndTintGetter level, BlockPos pos, VertexConsumer consumer,
++            BlockState blockState, FluidState state, CallbackInfo ci) {
++        if (!(state.getType() instanceof BCFluid fluid) || !fluid.getFluidType().isLighterThanAir()) return;
++        var sprites = ForgeHooksClient.getFluidSprites(level, pos, state);
++        int tint = IClientFluidTypeExtensions.of(state).getTintColor(state, level, pos);
++        RisingGasRenderer.render(level, pos, consumer, state, sprites[0], sprites[1], tint);
++        ci.cancel();
++    }
++}
+Index: source-platforms/forge/src/main/resources/buildcraft.shard-drops.mixins.json
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-platforms/forge/src/main/resources/buildcraft.shard-drops.mixins.json b/source-platforms/forge/src/main/resources/buildcraft.shard-drops.mixins.json
+--- a/source-platforms/forge/src/main/resources/buildcraft.shard-drops.mixins.json	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-platforms/forge/src/main/resources/buildcraft.shard-drops.mixins.json	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -15,7 +15,8 @@
+   ],
+   "client": [
+     "PipeTerrainParticleMixin",
+-    "PipeTerrainParticleLoaderMixin"
++    "PipeTerrainParticleLoaderMixin",
++    "RisingGasLiquidRendererMixin"
+   ],
+   "injectors": {
+     "defaultRequire": 1
+Index: source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyClientProxy.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyClientProxy.java b/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyClientProxy.java
+--- a/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyClientProxy.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyClientProxy.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -83,6 +83,15 @@
+                 null,
+                 FluidTintSources.constant(type.getFluidTintColor())
+             );
++            if (type.isLighterThanAir()) {
++                model = new FluidModel.Unbaked(
++                    new Material(type.getStillTextureLocation()),
++                    new Material(type.getFlowTextureLocation()),
++                    null, FluidTintSources.constant(type.getFluidTintColor()),
++                    (renderer, state, level, pos, output, block) ->
++                        buildcraft.lib.client.render.fluid.RisingGasRenderer.renderModern(
++                            level, pos, output, state, type.getFluidTintColor()));
++            }
+             event.register(model, source, source.getFlowing());
+         }
+ 
+@@ -135,6 +144,20 @@
+                     return UNDERWATER_LOCATION;
+                 }
+ 
++//? if <26.1 {
++                @Override
++                public boolean renderFluid(net.minecraft.world.level.material.FluidState state,
++                        net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
++                        com.mojang.blaze3d.vertex.VertexConsumer consumer,
++                        net.minecraft.world.level.block.state.BlockState blockState) {
++                    if (!type.isLighterThanAir()) return false;
++                    var sprites = buildcraft.lib.compat.RenderCompat.blockSprites();
++                    buildcraft.lib.client.render.fluid.RisingGasRenderer.render(level, pos, consumer, state,
++                        sprites.apply(type.getStillTextureLocation()), sprites.apply(type.getFlowTextureLocation()),
++                        type.getFluidTintColor());
++                    return true;
++                }
++//? }
+                 @Override
+                 public int getTintColor() {
+                     return type.getFluidTintColor();
+Index: source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyFluids.java b/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-platforms/neoforge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -8,6 +8,7 @@
+ import java.util.function.Supplier;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCFluidFog;
+ import buildcraft.energy.fluid.BCFluidType;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+@@ -229,7 +230,7 @@
+         BaseFlowingFluid.Properties properties = new BaseFlowingFluid.Properties(type, source, flowing)
+             .bucket(bucket)
+             .block(block)
+-            .tickRate(10 + 10 * (2 - heat));
++            .tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat));
+ 
+         refs.source = FLUIDS.register(fullName, () -> new BCFluid.Source(properties).setHeat(heat));
+         refs.flowing = FLUIDS.register(fullName + "_flowing", () -> new BCFluid.Flowing(properties).setHeat(heat));
+Index: source-platforms/neoforge/src/main/java/buildcraft/energy/fluid/BCFluidType.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-platforms/neoforge/src/main/java/buildcraft/energy/fluid/BCFluidType.java b/source-platforms/neoforge/src/main/java/buildcraft/energy/fluid/BCFluidType.java
+--- a/source-platforms/neoforge/src/main/java/buildcraft/energy/fluid/BCFluidType.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/source-platforms/neoforge/src/main/java/buildcraft/energy/fluid/BCFluidType.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -144,6 +144,18 @@
+                 return UNDERWATER_LOCATION;
+             }
+ 
++            @Override
++            public boolean renderFluid(net.minecraft.world.level.material.FluidState state,
++                    net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
++                    com.mojang.blaze3d.vertex.VertexConsumer consumer,
++                    net.minecraft.world.level.block.state.BlockState blockState) {
++                if (!BCFluidType.this.isLighterThanAir()) return false;
++                var sprites = Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
++                buildcraft.lib.client.render.fluid.RisingGasRenderer.render(level, pos, consumer, state,
++                    sprites.apply(stillTexture), sprites.apply(flowTexture), tintColor);
++                return true;
++            }
++
+             @Override
+             public int getTintColor() {
+                 return tintColor;
+Index: source-shared/src/main/java/buildcraft/energy/fluid/BCFluidFlowTiming.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-shared/src/main/java/buildcraft/energy/fluid/BCFluidFlowTiming.java b/source-shared/src/main/java/buildcraft/energy/fluid/BCFluidFlowTiming.java
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/source-shared/src/main/java/buildcraft/energy/fluid/BCFluidFlowTiming.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,13 @@
++package buildcraft.energy.fluid;
++
++/** World-flow timing for BuildCraft petroleum products, shared by all loaders. */
++public final class BCFluidFlowTiming {
++    private BCFluidFlowTiming() {}
++
++    public static int worldTickDelay(int density, int temperatureAdjustedViscosity, int heat) {
++        // BC8 used Forge 1.12 BlockFluidBase's viscosity / 200 tick rate.
++        // Restore it for gases only; retain existing liquid balance and clamp
++        // to one tick to avoid scheduling zero-delay fluid updates.
++        return density < 0 ? Math.max(1, temperatureAdjustedViscosity / 200) : 10 + 10 * (2 - heat);
++    }
++}
+Index: source-shared/src/main/java/buildcraft/lib/client/render/fluid/GasSurfaceGeometry.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-shared/src/main/java/buildcraft/lib/client/render/fluid/GasSurfaceGeometry.java b/source-shared/src/main/java/buildcraft/lib/client/render/fluid/GasSurfaceGeometry.java
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/source-shared/src/main/java/buildcraft/lib/client/render/fluid/GasSurfaceGeometry.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,32 @@
++/* Copyright (c) 2026 BCCE contributors. MPL-2.0. */
++package buildcraft.lib.client.render.fluid;
++
++/** Vanilla liquid corner smoothing, expressed as depth measured DOWN from the block ceiling. */
++final class GasSurfaceGeometry {
++    private GasSurfaceGeometry() {}
++
++    static float cornerDepth(float center, float a, float b, float diagonal) {
++        if (center >= 1 || a >= 1 || b >= 1) return 1;
++        boolean useDiagonal = a > 0 || b > 0;
++        if (useDiagonal && diagonal >= 1) return 1;
++        float sum = weighted(center) + weighted(a) + weighted(b);
++        int weights = weight(center) + weight(a) + weight(b);
++        if (useDiagonal) {
++            sum += weighted(diagonal);
++            weights += weight(diagonal);
++        }
++        return weights == 0 ? 0 : sum / weights;
++    }
++
++    private static int weight(float depth) {
++        return depth < 0 ? 0 : depth >= 0.8F ? 10 : 1;
++    }
++
++    private static float weighted(float depth) {
++        return depth * weight(depth);
++    }
++
++    static float surfaceY(float depth) {
++        return 1 - depth;
++    }
++}
+Index: source-shared/src/main/java/buildcraft/lib/client/render/fluid/RisingGasRenderer.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/source-shared/src/main/java/buildcraft/lib/client/render/fluid/RisingGasRenderer.java b/source-shared/src/main/java/buildcraft/lib/client/render/fluid/RisingGasRenderer.java
+new file mode 100644
+--- /dev/null	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
++++ b/source-shared/src/main/java/buildcraft/lib/client/render/fluid/RisingGasRenderer.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -0,0 +1,183 @@
++/* Copyright (c) 2026 BCCE contributors. MPL-2.0. */
++package buildcraft.lib.client.render.fluid;
++
++import com.mojang.blaze3d.vertex.VertexConsumer;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.level.LightLayer;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.Fluid;
++import net.minecraft.world.level.material.FluidState;
++import net.minecraft.world.phys.shapes.BooleanOp;
++import net.minecraft.world.phys.shapes.Shapes;
++import net.minecraft.world.phys.shapes.VoxelShape;
++//? if mc_26_x {
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.renderer.block.BlockAndTintGetter;
++//? } else {
++import net.minecraft.world.level.BlockAndTintGetter;
++//? }
++
++/** World-only gas mesh. Inverts the vertical geometry of a liquid, not its simulation or textures. */
++public final class RisingGasRenderer {
++    private static final float EPS = 0.001F;
++    private RisingGasRenderer() {}
++
++    //? if mc_26_x {
++    public static boolean renderModern(BlockAndTintGetter level, BlockPos pos,
++            net.minecraft.client.renderer.block.FluidRenderer.Output output, FluidState state, int tint) {
++        var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state);
++        render(level, pos, output.getBuilder(model.layer()), state,
++            model.stillMaterial().sprite(), model.flowingMaterial().sprite(), tint);
++        return true;
++    }
++    //? }
++
++    /** Called with the same section-local vertex consumer as Minecraft's fluid renderer. */
++    public static void render(BlockAndTintGetter level, BlockPos pos, VertexConsumer consumer,
++            FluidState state, TextureAtlasSprite still, TextureAtlasSprite flow, int tint) {
++        Fluid fluid = state.getType();
++        float center = depth(level, pos, fluid);
++        float nw, ne, se, sw;
++        if (center >= 1) {
++            nw = ne = se = sw = 1;
++        } else {
++            float north = depth(level, pos.north(), fluid);
++            float east = depth(level, pos.east(), fluid);
++            float south = depth(level, pos.south(), fluid);
++            float west = depth(level, pos.west(), fluid);
++            nw = GasSurfaceGeometry.cornerDepth(center, north, west, depth(level, pos.north().west(), fluid));
++            ne = GasSurfaceGeometry.cornerDepth(center, north, east, depth(level, pos.north().east(), fluid));
++            se = GasSurfaceGeometry.cornerDepth(center, south, east, depth(level, pos.south().east(), fluid));
++            sw = GasSurfaceGeometry.cornerDepth(center, south, west, depth(level, pos.south().west(), fluid));
++        }
++        // NW, NE, SE, SW. The free surface faces down; the cap is anchored at the ceiling.
++        float[] depths = {nw, ne, se, sw};
++        float[] xs = {0, 1, 1, 0};
++        float[] zs = {0, 0, 1, 1};
++        float[] ys = new float[4];
++        float min = Math.min(Math.min(nw, ne), Math.min(se, sw));
++        boolean bottom = !same(level, pos.below(), fluid) && (min < 1 || !occluded(level, pos, Direction.DOWN, 1));
++        boolean top = !same(level, pos.above(), fluid) && !occluded(level, pos, Direction.UP, 1);
++        // Never inset the endpoints of an internal vertical join: this would cut
++        // a thin horizontal crack through a continuous column of rising gas.
++        float ceiling = top ? 1 - EPS : 1;
++        for (int i = 0; i < 4; i++) {
++            ys[i] = Math.min(ceiling, GasSurfaceGeometry.surfaceY(depths[i]) + (bottom ? EPS : 0));
++        }
++        float x = pos.getX() & 15;
++        float y = pos.getY() & 15;
++        float z = pos.getZ() & 15;
++        if (bottom) {
++            float dx = (nw + sw - ne - se) * 0.5F;
++            float dz = (nw + ne - sw - se) * 0.5F;
++            boolean sloped = Math.abs(dx) + Math.abs(dz) > 0.00001F;
++            TextureAtlasSprite sprite = sloped ? flow : still;
++            float angle = (float) Math.atan2(dz, dx) - (float) Math.PI / 2;
++            float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
++            float[] us = new float[4], vs = new float[4];
++            for (int i = 0; i < 4; i++) {
++                float u = xs[i] - 0.5F, v = zs[i] - 0.5F;
++                us[i] = sloped ? 0.5F + (u * cos - v * sin) * 0.5F : xs[i];
++                vs[i] = sloped ? 0.5F + (u * sin + v * cos) * 0.5F : zs[i];
++            }
++            face(level, pos, consumer, sprite, tint, Direction.DOWN, x, y, z,
++                xs, ys, zs, us, vs, true);
++        }
++        if (top) {
++            face(level, pos, consumer, still, tint, Direction.UP, x, y, z,
++                new float[]{0, 0, 1, 1}, new float[]{ceiling, ceiling, ceiling, ceiling},
++                new float[]{0, 1, 1, 0}, new float[]{0, 0, 1, 1}, new float[]{0, 1, 1, 0}, false);
++        }
++        Direction[] sides = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
++        for (int i = 0; i < 4; i++) {
++            int j = (i + 1) & 3;
++            Direction side = sides[i];
++            if (same(level, pos.relative(side), fluid) || occluded(level, pos, side, Math.max(depths[i], depths[j]))) continue;
++            float ox = -side.getStepX() * EPS, oz = -side.getStepZ() * EPS;
++            // Mirror the water side UV vertically so the flow points upward as well.
++            face(level, pos, consumer, flow, tint, side, x, y, z,
++                new float[]{xs[i]+ox, xs[i]+ox, xs[j]+ox, xs[j]+ox},
++                new float[]{ys[i], ceiling, ceiling, ys[j]},
++                new float[]{zs[i]+oz, zs[i]+oz, zs[j]+oz, zs[j]+oz},
++                new float[]{0, 0, 0.5F, 0.5F},
++                new float[]{(1-depths[i])*0.5F, 0.5F, 0.5F, (1-depths[j])*0.5F}, true);
++        }
++    }
++
++    private static boolean same(BlockAndTintGetter level, BlockPos pos, Fluid fluid) {
++        return fluid.isSame(level.getFluidState(pos).getType());
++    }
++
++    private static float depth(BlockAndTintGetter level, BlockPos pos, Fluid fluid) {
++        FluidState state = level.getFluidState(pos);
++        if (fluid.isSame(state.getType())) {
++            // The vanilla renderer tests the block ABOVE; rising gas tests BELOW instead.
++            return same(level, pos.below(), fluid) ? 1 : state.getOwnHeight();
++        }
++        //? if <1.20 {
++        return level.getBlockState(pos).getMaterial().isSolid() ? -1 : 0;
++        //? } else {
++        return level.getBlockState(pos).isSolid() ? -1 : 0;
++        //? }
++    }
++
++    private static boolean occluded(BlockAndTintGetter level, BlockPos pos, Direction side, float depth) {
++        BlockPos neighborPos = pos.relative(side);
++        BlockState neighbor = level.getBlockState(neighborPos);
++        if (!neighbor.canOcclude()) return false;
++        // A face shape is extruded along its perpendicular axis. Compare it to the
++        // top-anchored gas prism rather than the bottom-anchored vanilla liquid prism.
++        //? if >=1.21.11 {
++        VoxelShape other = neighbor.getFaceOcclusionShape(side.getOpposite());
++        //? } else {
++        VoxelShape other = neighbor.getFaceOcclusionShape(level, neighborPos, side.getOpposite());
++        //? }
++        if (other.isEmpty()) return false;
++        if (other == Shapes.block()) return true;
++        VoxelShape gas = side.getAxis().isVertical() ? Shapes.block() : Shapes.box(0, 1-depth, 0, 1, 1, 1);
++        return !Shapes.joinIsNotEmpty(gas, other, BooleanOp.ONLY_FIRST);
++    }
++
++    private static void face(BlockAndTintGetter level, BlockPos pos, VertexConsumer consumer,
++            TextureAtlasSprite sprite, int tint, Direction normal, float x, float y, float z,
++            float[] xs, float[] ys, float[] zs, float[] us, float[] vs, boolean back) {
++        int light = light(level, pos, pos.relative(normal));
++        //? if mc_26_x {
++        float shade = level.cardinalLighting().byFace(normal);
++        //? } else {
++        float shade = level.getShade(normal, true);
++        //? }
++        int r = (int) (((tint >> 16) & 255) * shade);
++        int g = (int) (((tint >> 8) & 255) * shade);
++        int b = (int) ((tint & 255) * shade);
++        int a = (tint >>> 24) & 255;
++        for (int i = 0; i < 4; i++) {
++            vertex(consumer, x+xs[i], y+ys[i], z+zs[i], sprite, us[i], vs[i], r, g, b, a, light, normal);
++        }
++        if (back) {
++            for (int i = 3; i >= 0; i--) {
++                vertex(consumer, x+xs[i], y+ys[i], z+zs[i], sprite, us[i], vs[i], r, g, b, a, light, normal.getOpposite());
++            }
++        }
++    }
++
++    private static int light(BlockAndTintGetter level, BlockPos a, BlockPos b) {
++        return Math.max(level.getBrightness(LightLayer.SKY, a), level.getBrightness(LightLayer.SKY, b)) << 20
++            | Math.max(level.getBrightness(LightLayer.BLOCK, a), level.getBrightness(LightLayer.BLOCK, b)) << 4;
++    }
++
++    private static void vertex(VertexConsumer out, float x, float y, float z, TextureAtlasSprite sprite,
++            float u, float v, int r, int g, int b, int a, int light, Direction normal) {
++        float tu = sprite.getU0() + (sprite.getU1() - sprite.getU0()) * u;
++        float tv = sprite.getV0() + (sprite.getV1() - sprite.getV0()) * v;
++        //? if <1.21 {
++        out.vertex(x, y, z).color(r, g, b, a).uv(tu, tv).uv2(light)
++            .normal(normal.getStepX(), normal.getStepY(), normal.getStepZ()).endVertex();
++        //? } else {
++        out.addVertex(x, y, z).setColor(r, g, b, a).setUv(tu, tv).setLight(light)
++            .setNormal(normal.getStepX(), normal.getStepY(), normal.getStepZ());
++        //? }
++    }
++}
+Index: version-src/1.19.2-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/version-src/1.19.2-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java b/version-src/1.19.2-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/version-src/1.19.2-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/version-src/1.19.2-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -8,6 +8,7 @@
+ 
+ import buildcraft.core.BCCore;
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCFluidFog;
+ import buildcraft.energy.fluid.BCFluidType;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+@@ -217,7 +218,7 @@
+             });
+         BCRegistryEntry<LiquidBlock> FUEL_GAS_COOL_BLOCK = BCEnergyBlocks.BLOCKS.register(fullName, () ->
+             new BCLiquidBlock(SOURCE, BlockBehaviour.Properties.of(FLAMMABLELIQUID).noCollission().strength(100.0F).noLootTable(), sticky, igniteOdds, burnOdds));
+-        ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(TYPE, SOURCE, FLOWING).bucket(BUCKET).block(FUEL_GAS_COOL_BLOCK).tickRate(10 + 10*(2 - heat))/*.levelDecreasePerBlock(boilAdjustedDensity)*/;//.slopeFindDistance(0);
++        ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(TYPE, SOURCE, FLOWING).bucket(BUCKET).block(FUEL_GAS_COOL_BLOCK).tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat));
+         refs.source = FLUIDS.register(fullName, () -> new BCFluid.Source(properties).setHeat(heat));
+         refs.flowing = FLUIDS.register(fullName+"_flowing", () -> new BCFluid.Flowing(properties).setHeat(heat));
+         OIL_TYPE.add(TYPE);
+Index: version-src/1.20.1-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/version-src/1.20.1-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java b/version-src/1.20.1-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java
+--- a/version-src/1.20.1-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision d39cb22aed7bcfbda56622ec983df6d9175350b3)
++++ b/version-src/1.20.1-forge/src/main/java/buildcraft/energy/BCEnergyFluids.java	(revision e840475c1e71e559f0e2d0f3a93bfd406bd108b0)
+@@ -7,6 +7,7 @@
+ import java.util.List;
+ 
+ import buildcraft.energy.fluid.BoatFluidPhysics;
++import buildcraft.energy.fluid.BCFluidFlowTiming;
+ import buildcraft.energy.fluid.BCFluidFog;
+ import buildcraft.energy.fluid.BCFluidType;
+ import buildcraft.energy.fluid.BCLiquidBlock;
+@@ -220,7 +221,7 @@
+         ForgeFlowingFluid.Properties properties = new ForgeFlowingFluid.Properties(type, source, flowing)
+             .bucket(bucket)
+             .block(block)
+-            .tickRate(10 + 10 * (2 - heat));
++            .tickRate(BCFluidFlowTiming.worldTickDelay(boilAdjustedDensity, tempAdjustedViscosity, heat));
+ 
+         refs.source = FLUIDS.register(fullName, () -> new BCFluid.Source(properties).setHeat(heat));
+         refs.flowing = FLUIDS.register(fullName + "_flowing", () -> new BCFluid.Flowing(properties).setHeat(heat));

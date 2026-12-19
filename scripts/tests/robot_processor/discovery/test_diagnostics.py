@@ -117,7 +117,8 @@ class ProcessorDiagnosticsTests(unittest.TestCase):
              ROOT/'source-families/26.X/src/main/java/buildcraft/robotics/gui/GuiRobotProcessor.java'):
             text=f.read_text()
             self.assertIn('diagnosticLines(mouseX, mouseY)',text,f.name)
-            self.assertIn('selected.reason()',text,f.name)
+            self.assertIn('!BCCoreConfig.showRobotProcessorCpuDetails() || !processorControlsEnabled()',text,f.name)
+            self.assertNotIn('selected.reason()',text,f.name)
             self.assertIn('getDiagnostics()',text,f.name)
             self.assertIn('RobotProcessorUiText.component("diag.load.reads"',text,f.name)
 

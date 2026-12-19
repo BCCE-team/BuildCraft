@@ -1116,4 +1116,14 @@ public final class FabricParityGameTests {
         buildcraft.gametest.SystemBuilderLifecycleGameTests.worldTemplateBuilderStarvesThenResumesWithoutFreeBlocks(helper);
     }
 
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 100)
+    public void taggedConverterGearsInstallAndProvideRatedOutput(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.ConverterGearTagGameTests.taggedConverterGearsInstallAndProvideRatedOutput(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 100)
+    public void requesterGhostSlotClickPersistsTemplate(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.RequesterMenuGameTests.requesterGhostSlotClickPersistsTemplate(helper);
+    }
 }

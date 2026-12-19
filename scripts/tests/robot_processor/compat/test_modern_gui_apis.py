@@ -62,7 +62,7 @@ class RobotProcessorModernCompileTests(unittest.TestCase):
         self.assertIn("RobotProcessorPreview.render(getActiveGraphics(), stack,", code)
         self.assertNotIn("graphics.renderItem(stack, -8, -8)", code)
         self.assertIn("RenderCompat.renderComponentTooltip(graphics, font, detail", code)
-        self.assertIn("RenderCompat.renderTooltip(graphics, font, hovered.stack()", code)
+        self.assertIn("RenderCompat.renderTooltip(graphics, font, cargoItem,", code)
         self.assertIn("RenderCompat.hasInputShiftDown()", code)
         self.assertIn("public boolean keyReleased(net.minecraft.client.input.KeyEvent event)", code)
 

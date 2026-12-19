@@ -1086,6 +1086,11 @@ def prepare_headless_client_environment(target: str, env: dict[str, str]) -> Non
     env["VK_DRIVER_FILES"] = str(icd)
     env["VK_ICD_FILENAMES"] = str(icd)
     env["SDL_VIDEO_DRIVER"] = "x11"
+    if target.startswith("26.4-"):
+        # 26.4 RenderPearl skips CPU devices unless this setting is present.
+        # Let the real client render through the Lavapipe ICD we just selected.
+        cpu_vulkan = "-Drenderpearl.vulkan.allowcpudevice=true"
+        env["JAVA_TOOL_OPTIONS"] = (env.get("JAVA_TOOL_OPTIONS", "") + " " + cpu_vulkan).strip()
     if shutil.which("vulkaninfo") is None:
         raise RuntimeError("Minecraft 26.3 requires vulkan-tools for Vulkan WSI preflight")
     completed = subprocess.run(

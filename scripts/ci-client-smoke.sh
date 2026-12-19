@@ -88,6 +88,10 @@ if [[ "$target" == "26.3-neoforge" || "$target" == "26.3-fabric" || "$target" ==
   export VK_DRIVER_FILES="$lavapipe_icd"
   export VK_ICD_FILENAMES="$lavapipe_icd"
   export SDL_VIDEO_DRIVER=x11
+  if [[ "$target" == 26.4-* ]]; then
+    # 26.4 RenderPearl skips CPU devices unless explicitly permitted.
+    export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Drenderpearl.vulkan.allowcpudevice=true"
+  fi
   export LIBGL_ALWAYS_SOFTWARE=1
   echo "Minecraft 26.3: using Mesa Lavapipe Vulkan ICD $lavapipe_icd"
 

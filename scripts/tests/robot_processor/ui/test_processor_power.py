@@ -82,7 +82,7 @@ class CheckProcessorPower {
                 self.assertIn('renderScanProgress(pose);',text)
                 self.assertIn('ContainerRobotProcessor.SCAN_NO_POWER',text)
                 self.assertIn('RobotProcessorPowerGauge.draw(state.stored(), processorMenu.getEnergyCapacity()',text)
-                self.assertIn('RobotProcessorPowerGauge.contains(x, y)',text)
+                self.assertIn('RobotProcessorPowerGauge.contains(mouseX - leftPos, mouseY - topPos)',text)
                 self.assertIn('RobotProcessorUiText.energyTooltip(processorMenu)',text)
                 self.assertIn('RobotProcessorUiText.energyConsumption(state)',text)
                 self.assertNotIn('ENERGY_FILL',text)
@@ -109,7 +109,7 @@ class CheckProcessorPower {
             self.assertEqual(set(rgba.crop((320, 177, 326, 265)).getdata()), {(139, 139, 139, 255)})
             self.assertEqual(rgba.getpixel((319, 180)), (55, 55, 55, 255))
             self.assertEqual(rgba.getpixel((326, 180)), (255, 255, 255, 255))
-            self.assertTrue(all(r > g + 100 and r > b + 100 and a == 255
+            self.assertTrue(all(g == b and g > r + 100 and a == 255
                                 for r,g,b,a in rgba.crop((476, 0, 492, 60)).getdata()))
         with tempfile.TemporaryDirectory() as tmp:
             check = Path(tmp) / 'CheckGauge.java'
@@ -248,7 +248,7 @@ class CheckGaugeBlit {
                             for x in range(320,326):
                                 r,g,b,a = composed.getpixel((x,y))
                                 if y >= 265-height:
-                                    self.assertTrue(r>g+100 and r>b+100 and a==255)
+                                    self.assertTrue(g == b and g > r + 100 and a == 255)
                                 else:
                                     self.assertEqual((r,g,b,a),(139,139,139,255))
                         self.assertEqual(composed.crop((319,177,320,265)).tobytes(),atlas.crop((319,177,320,265)).tobytes())

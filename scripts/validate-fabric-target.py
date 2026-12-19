@@ -33,7 +33,8 @@ def contains(path: str, *needles: str) -> None:
 
 
 def validate_gametest_parity(fabric: Path, canonical: Path, *, legacy: bool = False,
-                             old_forge: bool = False) -> None:
+                             old_forge: bool = False,
+                             neo_only_tests: frozenset[tuple[str, str]] = frozenset()) -> None:
     """Keep the native Fabric registry in sync with its same-version gameplay suite."""
     loader = "Forge" if old_forge else "NeoForge"
     expected = {}
@@ -59,6 +60,9 @@ def validate_gametest_parity(fabric: Path, canonical: Path, *, legacy: bool = Fa
             require(key not in expected, f"Duplicate {loader} GameTest: {key}")
             expected[key] = ("buildcraftlib:" + template.strip('"'), marker["timeout"])
     require(expected, f"Canonical {loader} GameTest suite is missing")
+    require(neo_only_tests <= expected.keys(), "Stale NeoForge-only GameTest exception")
+    for test in neo_only_tests:
+        del expected[test]
     registry = fabric / "java/buildcraft/gametest/FabricParityGameTests.java"
     source = registry.read_text(encoding="utf-8")
     actual = {}
@@ -451,7 +455,12 @@ def validate_121x(target: str):
         neo_layout = target_layout(neo_target, props)
         for relative, source in effective_source_files(neo_layout, props, "src/gametest/java").items():
             materialize_source_file(neo_layout, props, relative, source, neo / relative)
-        validate_gametest_parity(dest / "src/gametest", neo / "src/gametest", legacy=legacy)
+        # Create kinetics support exists on NeoForge 1.21.1, not Fabric 1.21.1.
+        # Keep the test mandatory on NeoForge and exclude only its exact Fabric counterpart.
+        neo_only_tests = frozenset({("buildcraft.gametest.CreateMotorGameTests",
+                                     "mjMotorPowersRealShaftThenStopsWithoutRedstone")}) if legacy else frozenset()
+        validate_gametest_parity(dest / "src/gametest", neo / "src/gametest", legacy=legacy,
+                                 neo_only_tests=neo_only_tests)
         if legacy:
             for source_set in ("main", "test", "gametest"):
                 for path in (dest / "src" / source_set / "java").rglob("*.java"):

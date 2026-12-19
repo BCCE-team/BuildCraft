@@ -5,3 +5,6 @@ source-family-platforms/old/forge/src/main/java/buildcraft/lib/mixin/BlockShardD
 # Optional Create factory/item link to Forge-specific registration without exposing Create types.
 source-family-platforms/old/forge/src/main/java/buildcraft/energy/create/CreateMotorFactory.java
 source-family-platforms/old/forge/src/main/java/buildcraft/energy/create/CreateMotorItem.java
+
+# Client shaft rendering uses the Forge-only Create/Flywheel runtime and its pinned API.
+source-family-platforms/old/forge/src/main/java/buildcraft/energy/create/CreateMotorShaftRender.java

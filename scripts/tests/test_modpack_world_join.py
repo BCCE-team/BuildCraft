@@ -737,6 +737,24 @@ class ModpackCoverageContractTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "sound initialization"):
                 probe.fail_fast_on_client_runtime_errors(log)
 
+    def test_264_headless_client_opts_in_to_the_real_cpu_vulkan_device(self):
+        evidence = mock.Mock(returncode=0, stdout="VK_KHR_surface VK_KHR_swapchain", stderr="")
+        with mock.patch.object(probe.os, "name", "posix"), \
+                mock.patch.object(probe.Path, "is_file", return_value=True), \
+                mock.patch.object(probe.shutil, "which", return_value="/usr/bin/vulkaninfo"), \
+                mock.patch.object(probe.subprocess, "run", return_value=evidence) as run:
+            for target in ("26.3-neoforge", "26.4-neoforge", "26.4-fabric"):
+                with self.subTest(target=target):
+                    env = {"JAVA_TOOL_OPTIONS": "-Xmx2g"}
+                    probe.prepare_headless_client_environment(target, env)
+                    self.assertEqual(env["LIBGL_ALWAYS_SOFTWARE"], "1")
+                    self.assertEqual(env["SDL_VIDEO_DRIVER"], "x11")
+                    flags = ["-Xmx2g"]
+                    if target.startswith("26.4-"):
+                        flags.append("-Drenderpearl.vulkan.allowcpudevice=true")
+                    self.assertEqual(env["JAVA_TOOL_OPTIONS"].split(), flags)
+                    self.assertIn("vulkaninfo", run.call_args.args[0])
+
     def test_modrinth_jar_integrity_and_target_identity_fail_closed(self):
         class FakeResponse:
             def __init__(self, payload): self.payload=payload

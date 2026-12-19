@@ -61,6 +61,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test standalone addon pipe types and routing", _unittest_command("test_custom_pipe_types.py")),
     ("Test addon machine runtime and GUI actions", _unittest_command("test_machine_runtime.py")),
     ("Test addon engine MJ runtime and persisted thermal stages", _unittest_command("test_engine_runtime.py")),
+    ("Test Create kinetic motor target registrations and balance", _unittest_command("test_create_motor*.py")),
     ("Test persisted robot task lifecycle and leases", _unittest_command("test_robot_task_runtime.py")),
     ("Test robot work reservations and cancellation", _unittest_command("test_robot_reservation_runtime.py")),
     ("Test robot Stripes execution outcomes", _unittest_command("test_robot_stripes_status_runtime.py")),

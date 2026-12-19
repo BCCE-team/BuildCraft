@@ -159,11 +159,15 @@ def caller_sources(target, modern):
              else 'net.neoforged.neoforge.fluids')
     sources[fluid.replace('.', '/') + '/FluidStack.java'] = (
         'package ' + fluid + '; public final class FluidStack {}')
+    registry_type = 'HolderGetter' if target.startswith('26.4-') else 'HolderLookup'
+    if registry_type == 'HolderGetter':
+        sources['net/minecraft/core/HolderGetter.java'] = (
+            'package net.minecraft.core; public interface HolderGetter { interface Provider {} }')
     sources['buildcraft/lib/misc/FluidStackUtil.java'] = (
         'package buildcraft.lib.misc; import ' + fluid + '.FluidStack; '
-        'import net.minecraft.core.HolderLookup; import net.minecraft.nbt.CompoundTag; '
+        f'import net.minecraft.core.{registry_type}; import net.minecraft.nbt.CompoundTag; '
         'public final class FluidStackUtil { public static FluidStack parseOptional('
-        'HolderLookup.Provider registries, CompoundTag tag) { return new FluidStack(); } }')
+        f'{registry_type}.Provider registries, CompoundTag tag) {{ return new FluidStack(); }} }}')
     if not modern:
         # Pre-1.21 writes a compound, 1.21.1 writes an int array. The native
         # 1.21.1 read returns Optional; the 1.20.1 caller uses the legacy reader.

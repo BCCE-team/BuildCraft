@@ -46,7 +46,7 @@ class HeldCargoTests(unittest.TestCase):
                 self.assertIn('inventory.get(slot)', robot)
                 self.assertIn('renderCargoItem(entry.stack(),', gui)
                 self.assertIn('processorMenu.getCargo()', gui)
-                self.assertIn('hovered.stack()', gui)
+                self.assertRegex(gui, r'renderTooltip\([^;]*cargoItem, mouseX, mouseY\);')
                 self.assertIn('cargoOffset', gui)
 
 

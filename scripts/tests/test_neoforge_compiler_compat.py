@@ -477,10 +477,10 @@ class NeoForgeCompilerCompatibility(unittest.TestCase):
         self.assertIn("i == CHUNK_SIZE / 2 ? new byte[] {0} : frame", test)
         self.assertIn("received.size() == (part == 1 ? CHUNK_SIZE - 1 : CHUNK_SIZE)", test)
 
-    def test_263_junit_classpath_prefers_packaged_buildcraft_resources(self):
+    def test_263_and_264_junit_classpath_prefers_packaged_buildcraft_resources(self):
         """JUnit must read the shipped BCCE resources, not a guessed Gradle output path."""
         gradle = (ROOT / "build-logic/loaders/neoforge-target.gradle").read_text(encoding="utf-8")
-        self.assertIn("if (targetName == '26.3-neoforge')", gradle)
+        self.assertIn("if (targetName == '26.3-neoforge' || targetName == '26.4-neoforge')", gradle)
         self.assertIn("def builtModJar = tasks.named('jar', Jar)", gradle)
         self.assertIn("dependsOn builtModJar", gradle)
         self.assertIn("classpath = files(builtModJar.flatMap { it.archiveFile }) + classpath", gradle)

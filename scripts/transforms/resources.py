@@ -294,9 +294,12 @@ def _apply_1_21_11_resource_compat(text: str, *, minecraft: str, relative: str) 
             )
         else:
             # Format 82+ uses the newer min/max format declarations.
-            text = text.replace(
-                '"pack_format": ${pack_format},',
-                '"pack_format": ${pack_format},\n    "min_format": ${pack_format},\n    "max_format": ${pack_format},',
+            # Native Fabric pack files have a numeric value rather than a template.
+            text = re.sub(
+                r'("pack_format"\s*:\s*)(\$\{pack_format\}|\d+(?:\.\d+)?),',
+                r'\1\2,\n    "min_format": \2,\n    "max_format": \2,',
+                text,
+                count=1,
             )
         return text
 

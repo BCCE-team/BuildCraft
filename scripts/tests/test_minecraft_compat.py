@@ -149,7 +149,15 @@ class MinecraftBoundaries(unittest.TestCase):
             for path in (root / 'buildcraft').rglob('*.java'):
                 text = path.read_text(encoding='utf-8')
                 methods = re.findall(r'\bvoid\s+(loadAdditional|saveAdditional)\s*\(', text)
-                if methods:
+                if target == '1.21.1-neoforge' and path.relative_to(root).as_posix() == 'buildcraft/energy/create/CreateMotorRegistration.java':
+                    # The no-Create fallback is a native BlockEntity. Keep its saved
+                    # motor data at the same root keys used by Create's motor.
+                    self.assertIn('class DormantTile extends BlockEntity', text)
+                    self.assertCountEqual(methods, ['loadAdditional', 'saveAdditional'])
+                    self.assertIn('super.loadAdditional(tag, registries);', text)
+                    self.assertIn('super.saveAdditional(tag, registries);', text)
+                    self.assertIn('tag.merge(motorData);', text)
+                elif methods:
                     self.assertEqual('BCBlockEntity.java', path.name, f'{target}: {path}')
             base = (root / 'buildcraft/lib/compat/minecraft/persistence/BCBlockEntity.java').read_text()
             self.assertIn('protected final void loadAdditional(', base)
@@ -222,10 +230,8 @@ class MinecraftBoundaries(unittest.TestCase):
         self.assertIn('GameTestCompat.readInt(', current_sources)
         self.assertIn('GameTestCompat.readString(', old_sources)
         self.assertIn('GameTestCompat.readString(', current_sources)
-        # 1.21.11+ supports RecipeDisplay packet paths that do not exist on
-        # 1.21.1. Compare registrations by identity, not just equal counts:
-        # every legacy GameTest must survive, and only these deliberately
-        # modern-only scenarios may be added by the new registry generator.
+        # Compare registrations by identity, not just counts. Shared tests
+        # must survive; explicitly scoped tests must stay on their target.
         old_tests = set()
         old_test_count = 0
         annotation_pattern = re.compile(
@@ -257,8 +263,15 @@ class MinecraftBoundaries(unittest.TestCase):
             ('SystemGuideRecipeNetworkGameTests', 'guideNetworkFiltersInvalidEntriesAndRetainsValidNeighbors'),
             ('SystemGuideRecipeNetworkGameTests', 'guideNetworkSkipsCorruptFramedRecipeAndRecoversOnFreshIndex'),
         }
-        self.assertEqual(old_tests, set(modern_tests) - modern_only_tests)
-        self.assertTrue(modern_only_tests <= set(modern_tests))
+        # Create is only integrated on selected targets. These two other
+        # regression fixtures currently live in the 1.21.1 loader downports.
+        legacy_only_tests = {
+            ('CreateMotorGameTests', 'mjMotorPowersRealShaftThenStopsWithoutRedstone'),
+            ('ConverterGearTagGameTests', 'taggedConverterGearsInstallAndProvideRatedOutput'),
+            ('RequesterMenuGameTests', 'requesterGhostSlotClickPersistsTemplate'),
+        }
+        self.assertEqual(old_tests - set(modern_tests), legacy_only_tests)
+        self.assertEqual(set(modern_tests) - old_tests, modern_only_tests)
         expected_generated_tests = len(modern_tests)
         self.assertEqual(expected_generated_tests, current_sources.count('// bc-gametest-v2:'))
         self.assertTrue(registry.is_file())

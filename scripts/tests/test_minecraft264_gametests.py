@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from source_config import load_properties, target_layout
-from source_layout import effective_source_files, materialize_source_file
+from source_layout import effective_source_files, materialize_source_file, resolve_effective_source
 from transforms.gametest import generate_gametest_registry
 from transforms.minecraft264_gametest import migrate_gametest_calls
 
@@ -53,6 +53,22 @@ class Minecraft264GameTests(unittest.TestCase):
                 self.assertRegex(source, r'public static void ' + re.escape(entry['method']) + r'\(GameTestHelper \w+\)')
                 entries.append(entry)
         return sorted(entries, key=lambda entry: (entry['test_namespace'], entry['method'], entry['owner']))
+
+    def test_fabric_packs_match_resource_and_data_formats(self):
+        props = load_properties()
+        for version in ('26.1.2', '26.2', '26.3', '26.4'):
+            target = version + '-fabric'
+            with self.subTest(target=target):
+                layout = target_layout(target, props)
+                relative = 'src/main/resources/pack.mcmeta'
+                source = resolve_effective_source(layout, props, relative)
+                self.assertIsNotNone(source)
+                path = self.root / target / relative
+                materialize_source_file(layout, props, relative, source, path)
+                pack = json.loads(path.read_text(encoding='utf-8'))['pack']
+                for key in ('pack_format', 'min_format', 'max_format', 'forge:resource_pack_format'):
+                    self.assertEqual(pack[key], float(props[f'target.{target}.pack.resource_format']))
+                self.assertEqual(pack['forge:data_pack_format'], float(props[f'target.{target}.pack.data_format']))
 
     def test_neoforge_preserves_functions_instances_and_metadata(self):
         before = self.markers('26.3-neoforge')

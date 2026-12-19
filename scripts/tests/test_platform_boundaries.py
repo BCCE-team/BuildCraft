@@ -146,6 +146,13 @@ class PlatformBoundaries(unittest.TestCase):
                     accepted = list(entries)
                     for position, registration in ROBOT_PROCESSOR_CATALOG_ADDITIONS.get(name, ()):
                         accepted.insert(position, registration)
+                    if target in ('1.19.2-forge', '1.20.1-forge') and name == 'energy/BCEnergyBlocks.java':
+                        # The legacy Forge catalogs own the optional Create motor.
+                        accepted[5:5] = [
+                            'BLOCKS:"engine_create"',
+                            'BCEnergy.ITEMS:"engine_create"',
+                            'BLOCK_ENTITYS:"entity_engine_create"',
+                        ]
                     self.assertEqual(accepted, catalog_entries(source))
 
     def test_neutral_contracts_have_no_loader_or_api_dependency(self):

@@ -15,7 +15,7 @@ TARGETS = ('1.21.11-neoforge', '26.1.2-neoforge', '26.2-neoforge',
 
 
 class CargoDisplayApis(unittest.TestCase):
-    def test_native_fluid_names_and_registry_lookup(self):
+    def test_native_fluid_registry_lookup_and_visible_amount(self):
         for target in TARGETS:
             with self.subTest(target=target):
                 gui = read_materialized_java(target, 'src/main/java/buildcraft/robotics/gui/GuiRobotProcessor.java')
@@ -25,13 +25,11 @@ class CargoDisplayApis(unittest.TestCase):
                 self.assertIn(f'import {stack};', compat)
                 self.assertIn('BuiltInRegistries.FLUID.getOptional(Identifier.parse(id)).orElse(Fluids.EMPTY)', gui)
                 self.assertNotIn('.map(net.minecraft.core.Holder.Reference::value)', gui)
-                name = gui.split('private Component cargoFluidName(', 1)[1].split('\n    }', 1)[0]
-                self.assertIn('cargoFluid(entry.fluidId())', name)
                 for loader in ('net.minecraftforge', 'net.neoforged', 'net.fabricmc'):
                     self.assertNotIn(loader, gui)
-                self.assertIn('FuelApiBridge.stackOfVariant(FluidVariant.of(BuiltInRegistries.FLUID.getKey(fluid))', name)
-                self.assertIn('FluidCompat.getDisplayName(stack)', name)
-                self.assertNotIn('getFluidType()', name)
+                self.assertIn('cargoFluid(entry.fluidId())', gui)
+                self.assertIn('ClientPresentation.fluid(amount)', gui)
+                self.assertIn('return entry.isFluid() ? ItemStack.EMPTY : entry.stack();', gui)
                 self.assertIn('stack.getHoverName()', compat)
 
     def test_wrapped_text_uses_formatted_sequence_overload(self):
