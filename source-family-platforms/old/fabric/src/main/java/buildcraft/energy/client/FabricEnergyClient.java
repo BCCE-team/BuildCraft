@@ -1,5 +1,7 @@
 package buildcraft.energy.client;
 
+import buildcraft.energy.BCEnergyBlocks;
+import buildcraft.energy.BCEnergyFluids;
 import buildcraft.energy.BCEnergyClientRenderers;
 import buildcraft.energy.BCEnergyGuis;
 import buildcraft.energy.BCEnergySprites;
@@ -24,6 +26,9 @@ public final class FabricEnergyClient {
         BCEnergyClientRenderers.register(PlatformClientRegistration.renderers());
         BCEnergySprites.init();
         FabricEnergyFluidRendering.bootstrap();
-        FabricChristmasItemModels.bootstrap();
+        ChristmasItemModels.register(BCEnergyBlocks.ENGINE_IRON_ITEM.get());
+        for (var bucket : BCEnergyFluids.OIL_BUCKET) {
+            ChristmasItemModels.register(bucket.get());
+        }
     }
 }

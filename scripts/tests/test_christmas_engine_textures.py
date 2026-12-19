@@ -131,6 +131,24 @@ class ChristmasEngineTests(unittest.TestCase):
                 for texture in textures:
                     self.assertTrue(stitched(atlas["sources"], texture), f"{target} does not stitch {texture}")
 
+    def test_fabric_bootstrap_registers_the_version_specific_model_predicate(self):
+        for target in load_properties()["targets"].split(","):
+            if not target.endswith("-fabric"):
+                continue
+            with self.subTest(target=target):
+                client = read_materialized_java(
+                    target, "src/main/java/buildcraft/energy/client/FabricEnergyClient.java"
+                )
+                self.assertNotIn("FabricChristmasItemModels", client)
+                if target in ("1.20.1-fabric", "1.21.1-fabric"):
+                    self.assertIn("ChristmasItemModels.register(BCEnergyBlocks.ENGINE_IRON_ITEM.get())", client)
+                    self.assertIn("for (var bucket : BCEnergyFluids.OIL_BUCKET)", client)
+                    self.assertIn("ChristmasItemModels.register(bucket.get())", client)
+                    self.assertNotIn("rangeProperties()", client)
+                else:
+                    self.assertIn("ChristmasItemModels.register(PlatformClientRegistration.rangeProperties())", client)
+                    self.assertNotIn("BCEnergyFluids.OIL_BUCKET", client)
+
     def test_inventory_model_preserves_old_and_new_stock_fallbacks(self):
         for version in ("1.19.2", "1.20.1", "1.21.1", "1.21.11", "26.4.1"):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as work:

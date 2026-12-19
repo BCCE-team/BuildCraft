@@ -1,5 +1,9 @@
 package buildcraft.energy.client;
 
+//? if <1.21.9 {
+import buildcraft.energy.BCEnergyBlocks;
+import buildcraft.energy.BCEnergyFluids;
+//?}
 import buildcraft.energy.BCEnergyClientRenderers;
 import buildcraft.energy.BCEnergyGuis;
 import buildcraft.energy.BCEnergySprites;
@@ -24,6 +28,13 @@ public final class FabricEnergyClient {
         BCEnergyClientRenderers.register(PlatformClientRegistration.renderers());
         BCEnergySprites.init();
         FabricEnergyFluidRendering.bootstrap();
-        FabricChristmasItemModels.bootstrap();
+//? if <1.21.9 {
+        ChristmasItemModels.register(BCEnergyBlocks.ENGINE_IRON_ITEM.get());
+        for (var bucket : BCEnergyFluids.OIL_BUCKET) {
+            ChristmasItemModels.register(bucket.get());
+        }
+//?} else {
+        ChristmasItemModels.register(PlatformClientRegistration.rangeProperties());
+//?}
     }
 }
