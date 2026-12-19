@@ -18,7 +18,7 @@ TARGETS = ('1.19.2-forge', '1.20.1-forge', '1.21.1-neoforge', '1.21.11-neoforge'
 SCHEMAS = {
     'core/BCCoreConfig': '''display.hidePowerValues display.hideFluidValues display.guideBookEnableDetail display.fluidVolumeUnit
         display.zonePlannerMode display.electronicLibraryMode display.useLongLocalizedName display.timeGap
-        display.itemRenderRotation display.numberFormat display.temperatureUnit
+        display.itemRenderRotation display.numberFormat display.temperatureUnit display.showRobotProcessorCpuDetails
         display.pipes.fluidAnimation display.pipes.itemDisplay display.pipes.contentRenderDistance display.pipes.maxRenderedItems
         display.updates.automaticCheck display.updates.notifications general.chunkLoading general.chunkLoadLevel general.itemLifespan general.enableFragileFluidShards
         general.useWrenchTag general.updateFactor general.maxGuideSearchResults power.mjPerFe power.powerMode

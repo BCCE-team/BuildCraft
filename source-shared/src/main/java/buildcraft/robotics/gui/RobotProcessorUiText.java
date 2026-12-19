@@ -58,15 +58,6 @@ public final class RobotProcessorUiText {
         return List.of(component("energy.title"), amount, used);
     }
 
-    public static List<Component> help(String key) {
-        return List.of(component("help." + key + ".title"), component("help." + key + ".desc"));
-    }
-
-    public static List<Component> zoneHelp(String key) {
-        return List.of(Component.translatable("buildcraftrobotics.help.zone_planner." + key + ".title"),
-                Component.translatable("buildcraftrobotics.help.zone_planner." + key + ".desc"));
-    }
-
     public static String status(String raw) {
         String value = raw == null ? "Unknown" : raw;
         return STATUSES.contains(value) ? text("status." + value.toLowerCase(Locale.ROOT)) : value;

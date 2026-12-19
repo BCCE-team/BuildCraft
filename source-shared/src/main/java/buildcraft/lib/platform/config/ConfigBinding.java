@@ -82,7 +82,7 @@ public final class ConfigBinding {
             ApplyPolicy policy = scope == Scope.CLIENT ? ApplyPolicy.RESTART : ApplyPolicy.WORLD_RESTART;
             if (module.equals("buildcraftcore") && Set.of("display.timeGap", "display.fluidVolumeUnit",
                     "display.zonePlannerMode", "display.electronicLibraryMode", "display.numberFormat",
-                    "display.temperatureUnit").contains(full)) policy = ApplyPolicy.LIVE;
+                    "display.temperatureUnit", "display.showRobotProcessorCpuDetails").contains(full)) policy = ApplyPolicy.LIVE;
             if (module.equals("buildcraftcore") && (full.startsWith("display.pipes.") || full.startsWith("display.updates."))) policy = ApplyPolicy.LIVE;
             ConfigDefinition def = new ConfigDefinition(id, section, category, scope, kind,
                 defaultValue instanceof Enum<?> e ? e.name() : String.valueOf(defaultValue), min, max, choices,

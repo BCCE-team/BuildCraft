@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/'scripts'))
-from source_config import load_properties,target_layout
+from source_config import load_properties,target_ids,target_layout
 from source_layout import resolve_effective_source, _materialize_text_file
 
 PACK = 'src/main/java/buildcraft/robotics/'
@@ -63,17 +63,31 @@ class RobotProcessorMapAndLocalizedTooltipTests(unittest.TestCase):
                 self.assertIn(f'return super.mouseScrolled(x, y, {scroll_args});', java)
 
     def test_all_processor_views_use_shared_translations_and_help(self):
-        for target in TARGETS:
+        for target in target_ids(load_properties()):
             with self.subTest(target=target):
                 java=source_for(target,'gui/GuiRobotProcessor.java')
-                self.assertIn('if (detail.isEmpty()) detail = contextualHelp(mouseX, mouseY);',java)
-                self.assertIn('RobotProcessorUiText.help("queue_plus")',java)
-                self.assertIn('RobotProcessorUiText.help("queue_minus")',java)
-                self.assertIn('RobotProcessorUiText.help("cargo")',java)
-                self.assertIn('RobotProcessorUiText.zoneHelp("undo")',java)
+                tooltip=java.split('private List<Component> panelTooltip(', 1)[1]
+                tooltip=tooltip.split('private RobotSnapshot selectedRobot(', 1)[0]
+                self.assertIn('RobotProcessorPowerGauge.contains(',tooltip)
+                self.assertIn('return RobotProcessorUiText.energyTooltip(processorMenu);',tooltip)
+                self.assertIn('return diagnosticLines(mouseX, mouseY);',tooltip)
+                self.assertNotIn('RobotProcessorUiText.help(',java)
+                self.assertNotIn('RobotProcessorUiText.zoneHelp(',java)
+                self.assertNotIn('diag.robot.title',java)
                 self.assertIn('RobotProcessorUiText.text("queue",',java)
                 self.assertIn('RobotProcessorUiText.status(',java)
                 self.assertNotIn('panelText(pose, "No linked"',java)
+
+    def test_diagnostics_use_live_client_toggle_on_every_target(self):
+        for target in target_ids(load_properties()):
+            with self.subTest(target=target):
+                gui = source_for(target, 'gui/GuiRobotProcessor.java')
+                body = gui.split('private List<Component> diagnosticLines(', 1)[1]
+                body = body.split('private List<Component> panelTooltip(', 1)[0]
+                guard = 'if (!BCCoreConfig.showRobotProcessorCpuDetails() || !processorControlsEnabled()) return List.of();'
+                self.assertIn(guard, body)
+                self.assertLess(body.index(guard), body.index('processorMenu.getDiagnostics()'))
+                self.assertLess(body.index(guard), body.index('processorMenu.getNavigationProfile()'))
 
     def test_every_shared_localization_key_is_present_in_english_language(self):
         helper=(ROOT/'source-shared/src/main/java/buildcraft/robotics/gui/RobotProcessorUiText.java').read_text(encoding='utf-8')
@@ -81,20 +95,15 @@ class RobotProcessorMapAndLocalizedTooltipTests(unittest.TestCase):
         prefix='gui.buildcraftrobotics.robot_processor.'
         self.assertEqual('Robot Control Panel',lang['block.buildcraftrobotics.robot_processor'])
         self.assertEqual('Robot Controller',lang['item.buildcraftrobotics.controller'])
-        for key in ('help.home.title','help.home.desc','help.force.title','help.force.desc',
-                    'help.queue.title','help.queue.desc','status.docked','task.mine','board.miner',
+        for key in ('status.docked','task.mine','board.miner','energy.title',
                     'scan.percent','diag.load.title','diag.nav.title'):
             self.assertIn(prefix+key,lang)
-        for control in ('mode_stations','mode_robots','rename_robot','rename_station','queue_plus',
-                        'queue_minus','home','force','unlink_robot','unlink_station','cargo',
-                        'map','robot_list','station_list','list_scroll','cargo_scroll','queue_limit',
-                        'station_info','status_colors'):
-            for suffix in ('title','desc'): self.assertIn(prefix+'help.'+control+'.'+suffix,lang)
-        for key in ('map.title','map.desc','layers.title','layers.desc'):
-            self.assertIn('buildcraftrobotics.help.robot_processor.'+key,lang)
-        for tool in ('eraser','rectangle','oval','pen','undo','redo','clear'):
-            for suffix in ('title','desc'):
-                self.assertIn('buildcraftrobotics.help.zone_planner.'+tool+'.'+suffix,lang)
+        for control in ('cargo','cargo_scroll','queue','queue_limit','robot_list','list_scroll','layers'):
+            self.assertIn(prefix+'help.'+control+'.title',lang)
+        self.assertNotIn(prefix+'diag.robot.title', lang)
+        self.assertIn('buildcraftrobotics.help.robot_processor.map.title', lang)
+        for tool in ('eraser','rectangle','oval','pen'):
+            self.assertIn('buildcraftrobotics.help.zone_planner.'+tool+'.desc',lang)
         self.assertIn('Component.translatable(PREFIX + key, args)',helper)
         self.assertFalse((ROOT/'source-shared/src/main/resources/assets/buildcraft/lang/ru_ru.json').exists(),
                          'Russian locale must come from BuildCraft-Localizations, not duplicate the pack')

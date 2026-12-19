@@ -49,6 +49,7 @@ public class BCCoreConfig {
 
     private static BooleanValue propHidePower;
     private static BooleanValue propHideFluid;
+    private static BooleanValue propShowRobotProcessorCpuDetails;
     private static BooleanValue propEnableFragileFluidShards;
     private static BooleanValue propGuideBookEnableDetail;
     private static EnumValue<DisplayUnits.FluidUnit> propFluidVolumeUnit;
@@ -77,6 +78,10 @@ public class BCCoreConfig {
 
         propHideFluid = builder.comment("Hide supported fluid readouts without changing gameplay.")
             .define("hideFluidValues", false);
+
+        propShowRobotProcessorCpuDetails = builder.comment(
+            "Show CPU load and Shift navigation statistics over the scan progress in the Robot Control Panel.")
+            .define("showRobotProcessorCpuDetails", false);
 
         propGuideBookEnableDetail = builder.comment("Show optional detailed sections of guide pages.").define("guideBookEnableDetail", false);
 
@@ -175,6 +180,11 @@ public class BCCoreConfig {
         builder.pop();
 
         config = builder.build();
+    }
+
+    /** Client-only hover setting, read live without reloading server or world options. */
+    public static boolean showRobotProcessorCpuDetails() {
+        return propShowRobotProcessorCpuDetails != null && propShowRobotProcessorCpuDetails.get();
     }
 
     private static void updateDisplayUnits() {

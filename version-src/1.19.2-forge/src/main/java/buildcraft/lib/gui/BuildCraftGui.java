@@ -143,7 +143,14 @@ public class BuildCraftGui {
         return elements;
     }
 
+    private boolean elementTooltipsEnabled = true;
+
+    public void disableElementTooltips() {
+        elementTooltipsEnabled = false;
+    }
+
     private List<ToolTip> getAllTooltips() {
+        if (!elementTooltipsEnabled) return List.of();
         List<ToolTip> tooltips = new ArrayList<>();
 
         IMenuElement m = currentMenu;

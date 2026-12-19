@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import net.minecraft.world.item.ItemStack;
+import buildcraft.core.BCCoreConfig;
 import buildcraft.robotics.BCRoboticsBoards;
 import buildcraft.robotics.client.RobotBatteryVisuals;
 import buildcraft.robotics.RobotTaskNames;
@@ -89,6 +90,7 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
     public GuiRobotProcessor(ContainerRobotProcessor menu, Inventory inventory, Component title) {
         super(menu, inventory, title, true);
         this.processorMenu = menu;
+        mainGui.disableElementTooltips();
         RobotProcessorHelp.register(mainGui, menu, () -> stationMode, () -> renaming,
                 () -> font.width(fitText(title.getString(), 202)));
     }
@@ -242,15 +244,16 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
         cargoOffset = (int) Math.round(fraction * maxOffset);
     }
 
-    /** Hover only; cargo rows are not real slots and never accept clicks. */
-    private CargoEntry hoveredCargo(double mouseX, double mouseY) {
-        if (!processorControlsEnabled()) return null;
-        if (stationMode || !inCargoWindow(mouseX, mouseY)
-                || processorMenu.getCargoRobotId() != selectedRobotId) return null;
+    /** Cargo is a read-only list, not a set of vanilla inventory slots. */
+    private ItemStack hoveredCargoItem(double mouseX, double mouseY) {
+        if (!processorControlsEnabled() || stationMode || !inCargoWindow(mouseX, mouseY)
+                || processorMenu.getCargoRobotId() != selectedRobotId) return ItemStack.EMPTY;
         int row = (int) (mouseY - topPos - CARGO_Y) / CARGO_ROW_HEIGHT;
         int index = cargoOffset + row;
         List<CargoEntry> entries = processorMenu.getCargo();
-        return index >= 0 && index < entries.size() ? entries.get(index) : null;
+        if (index < 0 || index >= entries.size()) return ItemStack.EMPTY;
+        CargoEntry entry = entries.get(index);
+        return entry.isFluid() ? ItemStack.EMPTY : entry.stack();
     }
 
     private static String cargoAmount(CargoEntry entry) {
@@ -313,26 +316,24 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
     }
 
     @Override
-    public void render(PoseStack pose, int mouseX, int mouseY, float partialTicks) {
-        super.render(pose, mouseX, mouseY, partialTicks);
-        List<Component> detail = diagnosticLines(mouseX, mouseY);
-        if (detail.isEmpty()) detail = contextualHelp(mouseX, mouseY);
+    protected void renderTooltip(PoseStack pose, int mouseX, int mouseY) {
+        List<Component> detail = panelTooltip(mouseX, mouseY);
         if (!detail.isEmpty()) {
             renderComponentTooltip(pose, detail, mouseX, mouseY);
             return;
         }
-        CargoEntry hovered = hoveredCargo(mouseX, mouseY);
-        if (hovered == null) return;
-        if (hovered.isFluid()) {
-            renderComponentTooltip(pose, java.util.List.of(cargoFluidName(hovered),
-                    Component.literal(buildcraft.lib.internal.config.ClientPresentation.fluid(hovered.amountMb()))), mouseX, mouseY);
+        ItemStack cargoItem = hoveredCargoItem(mouseX, mouseY);
+        if (!cargoItem.isEmpty()) {
+            renderTooltip(pose, cargoItem, mouseX, mouseY);
         } else {
-            renderTooltip(pose, hovered.stack(), mouseX, mouseY);
+            // Let Minecraft show the item in real inventory and HDD slots.
+            super.renderTooltip(pose, mouseX, mouseY);
         }
     }
+
     /** The server sends all counters; the tooltip never scans the world or computes paths. */
     private List<Component> diagnosticLines(int mouseX, int mouseY) {
-        if (!processorControlsEnabled()) return List.of();
+        if (!BCCoreConfig.showRobotProcessorCpuDetails() || !processorControlsEnabled()) return List.of();
         int x = mouseX - leftPos, y = mouseY - topPos;
         if (x >= 215 && x < 317 && y >= 108 && y < 135) {
             if (hasShiftDown()) {
@@ -364,75 +365,14 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
                     RobotProcessorUiText.component("diag.load.linked", d.linkedRobots(), d.loadedChunks()),
                     RobotProcessorUiText.component("diag.load.shift"));
         }
-        if (!stationMode && !renaming && x >= 45 && x < 210 && y >= 142 && y < 174) {
-            RobotSnapshot selected = selectedRobot();
-            if (selected != null && !selected.reason().isBlank()) {
-                return List.of(RobotProcessorUiText.component("diag.robot.title"),
-                        Component.literal(selected.reason()));
-            }
-        }
         return List.of();
     }
 
-    /** Contextual hover help. The map itself only shows a tooltip with Shift, so painting stays unobstructed. */
-    private List<Component> contextualHelp(int mouseX, int mouseY) {
-        int x = mouseX - leftPos, y = mouseY - topPos;
-        if (RobotProcessorPowerGauge.contains(x, y)) return RobotProcessorUiText.energyTooltip(processorMenu);
-        if (!processorControlsEnabled()) return List.of();
-        if (renaming && inRenameField(mouseX, mouseY)) return RobotProcessorUiText.help("rename_editor");
-        if (inModeButton(mouseX, mouseY)) return RobotProcessorUiText.help(
-                stationMode ? "mode_robots" : "mode_stations");
-        if (inRenameButton(mouseX, mouseY)) return RobotProcessorUiText.help(
-                stationMode ? "rename_station" : "rename_robot");
-        if (inPlusButton(mouseX, mouseY)) return RobotProcessorUiText.help("queue_plus");
-        if (inMinusButton(mouseX, mouseY)) return RobotProcessorUiText.help("queue_minus");
-        if (!stationMode && selectedRobot() != null && inHomeButton(mouseX, mouseY)) return
-                RobotProcessorUiText.help(hasShiftDown() ? "force" : "home");
-        if ((stationMode ? selectedStation() != null : selectedRobot() != null)
-                && inUnlinkButton(mouseX, mouseY)) return RobotProcessorUiText.help(
-                stationMode ? "unlink_station" : "unlink_robot");
-        if (inScrollTrack(mouseX, mouseY)) return RobotProcessorUiText.help("list_scroll");
-        if (inCargoScrollbar(mouseX, mouseY)) return RobotProcessorUiText.help("cargo_scroll");
-        if (inList(mouseX, mouseY)) {
-            if (x >= 87 && x <= 92) return RobotProcessorUiText.help("status_colors");
-            return RobotProcessorUiText.help(stationMode ? "station_list" : "robot_list");
+    private List<Component> panelTooltip(int mouseX, int mouseY) {
+        if (RobotProcessorPowerGauge.contains(mouseX - leftPos, mouseY - topPos)) {
+            return RobotProcessorUiText.energyTooltip(processorMenu);
         }
-        if (inCargoWindow(mouseX, mouseY) && hoveredCargo(mouseX, mouseY) == null)
-            return RobotProcessorUiText.help("cargo");
-        if (x >= 215 && x < 317 && y >= 55 && y < 106)
-            return RobotProcessorUiText.help("queue_limit");
-        if (x >= 104 && x < 210 && y >= 22 && y < 128 && hasShiftDown())
-            return RobotProcessorUiText.help("map");
-        if (x >= 246 && x < 318 && y >= 195 && y < 267)
-            return RobotProcessorUiText.help("layers");
-        if (y >= 177 && y < 193 && x >= 246 && x < 318) {
-            int column = (x - 246) / 18;
-            return RobotProcessorUiText.zoneHelp(switch (column) {
-                case 0 -> "eraser";
-                case 1 -> "rectangle";
-                case 2 -> "oval";
-                default -> "pen";
-            });
-        }
-        if (y >= 158 && y < 174 && x >= 246 && x < 318) {
-            int column = (x - 246) / 18;
-            if (column == 0) return RobotProcessorUiText.zoneHelp("undo");
-            if (column == 1) return RobotProcessorUiText.zoneHelp("redo");
-            if (column == 3) return RobotProcessorUiText.zoneHelp("clear");
-        }
-        if (!stationMode && selectedRobot() != null && x >= 45 && x < 210 && y >= 174 && y < 187)
-            return RobotProcessorUiText.help("queue");
-        if (stationMode && selectedStation() != null && x >= 10 && x < 208 && y >= 140 && y < 187)
-            return RobotProcessorUiText.help("station_info");
-        return List.of();
-    }
-
-    private Component cargoFluidName(CargoEntry entry) {
-        String id = entry.fluidId();
-        int colon = id.indexOf(':');
-        String namespace = colon >= 0 ? id.substring(0, colon) : "minecraft";
-        String path = colon >= 0 ? id.substring(colon + 1) : id;
-        return Component.translatable("fluid." + namespace + "." + path);
+        return diagnosticLines(mouseX, mouseY);
     }
 
     private RobotSnapshot selectedRobot() {
