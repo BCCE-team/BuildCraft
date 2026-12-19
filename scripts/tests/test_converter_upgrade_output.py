@@ -4,6 +4,7 @@
 This is an offline method-level test, not a Minecraft/loader integration test.
 """
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,12 +23,29 @@ TILE = 'buildcraft/energy/tile/'
 
 STUBS = {
     'javax/annotation/Nullable.java': 'package javax.annotation; public @interface Nullable {}',
-    'net/minecraft/world/item/Item.java': 'package net.minecraft.world.item; public class Item {}',
+    'net/minecraft/resources/ResourceLocation.java': """package net.minecraft.resources;
+public record ResourceLocation(String id) { public static ResourceLocation tryParse(String s) { return new ResourceLocation(s); } }""",
+    'net/minecraft/core/Registry.java': """package net.minecraft.core;
+public class Registry { public static final Object ITEM_REGISTRY=new Object(); }""",
+    'net/minecraft/core/registries/Registries.java': """package net.minecraft.core.registries;
+public class Registries { public static final Object ITEM=new Object(); }""",
+    'net/minecraft/tags/TagKey.java': """package net.minecraft.tags;
+import net.minecraft.resources.ResourceLocation;
+public record TagKey<T>(ResourceLocation location) {
+    public static <T> TagKey<T> create(Object registry, ResourceLocation id) { return new TagKey<T>(id); }
+}""",
+    'net/minecraft/world/item/Item.java': """package net.minecraft.world.item;
+import java.util.*;
+public class Item {
+    public final Set<String> tags = new HashSet<>();
+    public Item(String... tags) { this.tags.addAll(List.of(tags)); }
+}""",
     'net/minecraft/world/item/ItemStack.java': '''package net.minecraft.world.item;
 public record ItemStack(Item item, int count) {
     public static final ItemStack EMPTY = new ItemStack(null, 0);
     public boolean isEmpty() { return item == null || count <= 0; }
     public Item getItem() { return item; }
+    public boolean is(net.minecraft.tags.TagKey<Item> tag) { return !isEmpty() && item.tags.contains(tag.location().id()); }
     public int getCount() { return count; }
 }''',
     'buildcraft/lib/tile/item/IItemHandlerAdv.java': '''package buildcraft.lib.tile.item;
@@ -123,16 +141,20 @@ class ConverterOutput(unittest.TestCase):
     def test_all_targets_share_upgrade_inventory_and_rate(self):
         self.assertEqual(set(self.resolved), {target.id for target in load_targets()})
         # The compatibility transform removes @Override from getSlotLimit on newer APIs.
-        self.assertEqual(len({code['ConverterUpgradeInventory'].replace(
-            '    @Override\n    public int getSlotLimit(', '    public int getSlotLimit(')
-            for code in self.resolved.values()}), 1,
-            'all targets must use the same materialized upgrade implementation')
+        variants = set()
+        for code in self.resolved.values():
+            # Registry constants and identifier names vary with the Minecraft generation.
+            body = re.sub(r'return TagKey.create\([^;]*;', 'return tag;', code['ConverterUpgradeInventory'])
+            body = re.sub(r'//[^\n]*|/\*.*?\*/|@Override|\s+', '', body, flags=re.DOTALL)
+            variants.add(body.replace('importnet.minecraft.resources.Identifier;', 'importnet.minecraft.resources.ResourceLocation;'))
+        self.assertEqual(len(variants), 1, 'all targets must share upgrade behavior')
         for target, code in self.resolved.items():
             with self.subTest(target=target):
                 for name in ('TileEngineFE', 'TileDynamoMJ'):
                     s=code[name]
                     self.assertIn('new ConverterUpgradeInventory', s)
                     self.assertIn('ConverterUpgradeInventory.maxMicroMjPerTick(upgrades, FE_UPGRADES)', s)
+                    self.assertIn('return ConverterUpgradeInventory.bonusFor(stack, FE_UPGRADES) != null;', s)
                     self.assertNotIn('pistonSpeed(', s)
                     self.assertIn('case BLUE -> 0.04;', s)
                 self.assertIn('return getMjPerTick();', extract_method(code['TileEngineFE'], 'public long maxPowerExtracted()'))
@@ -228,6 +250,27 @@ final ConverterUpgradeInventory invUpgrades=new ConverterUpgradeInventory({cls}:
         }}
         eq(Double.doubleToLongBits(e.getPistonSpeed()),Double.doubleToLongBits(.04));
         eq(Double.doubleToLongBits(d.getPistonSpeed()),Double.doubleToLongBits(.04));
+    }}
+    // Each tag namespace can supply either material; lookups follow tag changes.
+    for (String namespace : new String[]{{"c", "forge"}}) {{
+        Item ironGear=new Item(namespace+":gears/iron"), goldGear=new Item(namespace+":gears/gold");
+        ItemStack iron=new ItemStack(ironGear,1), gold=new ItemStack(goldGear,1);
+        for (var inv : List.of(e.invUpgrades,d.invUpgrades)) {{
+            put(inv,0,0);
+            inv.setStackInSlot(0,iron);
+            inv.setStackInSlot(1,gold);
+        }}
+        eq(Engine{i}.isValidUpgrade(iron) && Engine{i}.isValidUpgrade(gold) ? 1:0,1);
+        eq(Dynamo{i}.isValidUpgrade(iron) && Dynamo{i}.isValidUpgrade(gold) ? 1:0,1);
+        eq(e.getMjPerTick(),9*MJ); eq(d.getMjPerTick(),9*MJ);
+        ItemStack untagged=new ItemStack(new Item(namespace+":gears"),1);
+        eq(Engine{i}.isValidUpgrade(untagged) || Dynamo{i}.isValidUpgrade(untagged) ? 1:0,0);
+        goldGear.tags.clear();
+        eq(e.getMjPerTick(),6*MJ); eq(d.getMjPerTick(),6*MJ);
+        eq(Engine{i}.isValidUpgrade(gold) || Dynamo{i}.isValidUpgrade(gold) ? 1:0,0);
+        goldGear.tags.add(namespace+":gears/iron");
+        goldGear.tags.add(namespace+":gears/gold");
+        eq(e.getMjPerTick(),9*MJ); eq(d.getMjPerTick(),9*MJ);
     }}
     // Legacy overstacking is not destructive and cannot exceed four upgrades.
     put(e.invUpgrades,0,0); put(d.invUpgrades,0,0);

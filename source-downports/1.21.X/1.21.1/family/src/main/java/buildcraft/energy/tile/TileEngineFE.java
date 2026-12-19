@@ -89,7 +89,7 @@ public class TileEngineFE extends TileEngineBase_BC8 implements MenuProvider {
 
     public static boolean isValidUpgrade(ItemStack stack) {
         ensureUpgradeMap();
-        return !stack.isEmpty() && FE_UPGRADES.containsKey(stack.getItem());
+        return ConverterUpgradeInventory.bonusFor(stack, FE_UPGRADES) != null;
     }
 
     public int getCurrentFe() { return currentFe; }
