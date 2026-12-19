@@ -108,6 +108,14 @@ class Fabric1211RuntimeRegressions(unittest.TestCase):
         self.assertNotIn('forge:data_pack_format', pack)
         self.assertNotIn('forge:resource_pack_format', pack)
 
+    def test_rei_entrypoints_only_reference_classes_available_to_loader(self):
+        meta = json.loads((self.resources / 'fabric.mod.json').read_text())
+        self.assertNotIn('rei_common', meta['entrypoints'])
+        self.assertEqual(meta['entrypoints']['rei_client'], ['buildcraft.compat.rei.BuildCraftReiPlugin'])
+        self.assertNotIn('roughlyenoughitems', meta['depends'])
+        self.assertIn('implements REIClientPlugin', self.java('compat/rei/BuildCraftReiPlugin.java'))
+        self.assertIn('ReiItemComparators.register(registry);', self.java('compat/rei/BuildCraftReiPlugin.java'))
+
     def test_sprite_boundary_and_target_isolation(self):
         layer = self.layout.family_platform_downport_root
         self.assertEqual([target for target in target_ids(self.props)

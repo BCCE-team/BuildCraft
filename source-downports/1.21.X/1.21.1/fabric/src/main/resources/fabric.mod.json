@@ -34,9 +34,6 @@
       "buildcraft.compat.jei.BuildCraftJeiPlugin",
       "buildcraft.compat.jei.BuildCraftJeiOverlayPlugin"
     ],
-    "rei_common": [
-      "buildcraft.compat.rei.BuildCraftReiCommonPlugin"
-    ],
     "rei_client": [
       "buildcraft.compat.rei.BuildCraftReiPlugin"
     ],

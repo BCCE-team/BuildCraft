@@ -374,8 +374,18 @@ tasks.named('test', Test) {
                     throw new GradleException("Missing packaged BCCE resource: ${relative} in ${archive}")
                 }
             }
+            def slurper = new groovy.json.JsonSlurper()
+            def loaderMetadata = slurper.parseText(zip.getInputStream(zip.getEntry('fabric.mod.json')).getText('UTF-8'))
+            for (String kind : ['rei_common', 'rei_client']) {
+                for (String entrypoint : loaderMetadata.entrypoints.get(kind, [])) {
+                    String classFile = entrypoint.replace('.', '/') + '.class'
+                    if (zip.getEntry(classFile) == null) {
+                        throw new GradleException("Missing Fabric REI entrypoint ${kind}: ${classFile} in ${archive}")
+                    }
+                }
+            }
             def metadata = zip.getInputStream(zip.getEntry('pack.mcmeta')).getText('UTF-8')
-            def actualFormat = new groovy.json.JsonSlurper().parseText(metadata).pack.pack_format
+            def actualFormat = slurper.parseText(metadata).pack.pack_format
             def expectedFormat = requiredProperty('pack.format').toBigDecimal()
             if (new BigDecimal(actualFormat.toString()).compareTo(expectedFormat) != 0) {
                 throw new GradleException("Incorrect BCCE pack_format in ${archive}: ${actualFormat} != ${expectedFormat}")
