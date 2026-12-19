@@ -29,6 +29,8 @@ jobs:
       ci_matrix: ${{ steps.targets.outputs.ci_matrix }}
       compatibility_matrix: ${{ steps.targets.outputs.compatibility_matrix }}
       has_compatibility: ${{ steps.targets.outputs.has_compatibility }}
+      client_viewer_matrix: ${{ steps.targets.outputs.client_viewer_matrix }}
+      has_client_viewers: ${{ steps.targets.outputs.has_client_viewers }}
 
     steps:
       - name: Checkout
@@ -276,6 +278,8 @@ jobs:
 
       - name: Test pipe items, recipe book and optional client integrations
         run: python -m unittest discover -s scripts/tests -p test_client_integrations.py -v
+      - name: Test optional recipe viewer client smoke runner
+        run: python -m unittest discover -s scripts/tests -p test_ci_client_smoke.py -v
 
       - name: Test BCCE update notification and release manifest
         run: python -m unittest discover -s scripts/tests -p test_update_notification_system.py -v
@@ -676,3 +680,86 @@ jobs:
           merge-multiple: true
       - name: Require API compatibility on every configured production target
         run: python scripts/verify-api-artifacts.py verify-all --directory build/verified-production-targets
+
+  recipe-viewer-client:
+    name: Optional recipe viewer client startup · ${{ matrix.target }}
+    needs: validate
+    if: needs.validate.outputs.has_client_viewers == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.validate.outputs.client_viewer_matrix) }}
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dfile.encoding=UTF-8
+      BUILD_GENERATION: ${{ matrix.generation }}
+      STONECUTTER_TARGET: ${{ matrix.target }}
+      ALSOFT_DRIVERS: 'null'
+      CLIENT_STARTUP_TIMEOUT: '900'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Checkout BuildCraft localizations
+        uses: actions/checkout@v4
+        with:
+          repository: BCCE-team/Localizations
+          ref: ${{ inputs.localizations_ref || 'main' }}
+          path: build/external/localizations
+          persist-credentials: false
+
+      - name: Set up target Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Set up Gradle JVM for 1.21.X
+        if: matrix.generation == '1.21.X'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare headless client runtime
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0
+          case "${STONECUTTER_TARGET}" in
+            26.3-*|26.4-*|26.4.1-*)
+              sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools
+              ;;
+          esac
+          chmod +x "builds/${BUILD_GENERATION}/gradlew"
+
+      - name: Start client with EMI
+        if: matrix.emi
+        env:
+          CLIENT_RUNTIME_PROFILE: emi
+        run: bash scripts/ci-client-smoke.sh
+
+      # A failure with EMI must not hide an independent REI regression.
+      - name: Start client with REI
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && matrix.rei }}
+        env:
+          CLIENT_RUNTIME_PROFILE: rei
+        run: bash scripts/ci-client-smoke.sh
+
+      - name: Upload optional viewer startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bcce-viewer-startup-${{ matrix.target }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            ci-client-${{ matrix.generation }}-${{ matrix.target }}-*.log
+            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/logs/**
+            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/crash-reports/**

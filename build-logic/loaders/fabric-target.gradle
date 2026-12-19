@@ -158,7 +158,7 @@ loom {
             if (bc.devClassicPipesDependency) vmArg '-Dbuildcraft.dev.requireClassicPipes=true'
             runDir = loomRunDirectory(ciWorldJoin
                     ? new File(ciWorldJoinRoot, ciWorldJoinClientSlot == '2' ? 'client-2' : 'client')
-                    : new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}"))
+                    : (bc.ciClientSmokeDirectory ?: new File(repositoryRoot, "run/${bc.buildGeneration}/${targetName}")))
             if (!remapping) jvmArguments.add('--sun-misc-unsafe-memory-access=allow')
             if (ciWorldJoin) {
                 // Both Loom 1.8 and modern Loom expose the public programArgs method.

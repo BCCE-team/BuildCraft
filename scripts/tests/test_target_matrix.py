@@ -50,6 +50,46 @@ class TargetMatrixTests(unittest.TestCase):
         self.assertEqual(matrix.compatibility_matrix(self.targets)['include'], [
             {'target': '1.20.1-forge', 'generation': 'old', 'java': '17', 'profile': 'forestry'}])
 
+    def test_client_viewers_require_an_enabled_runtime_and_a_dependency(self):
+        self.props.update({
+            "target.1.20.1-fabric.deps.rei": "group:rei:version",
+            "target.1.20.1-fabric.deps.emi": "group:emi:version",
+            "target.1.21.11-neoforge.deps.rei": "group:rei:version",
+            "target.26.3-fabric.deps.emi": "group:emi:version",
+            "target.26.3-fabric.deps.rei": "group:rei:version",
+            "target.26.3-fabric.compat.rei.runtime.enabled": "false",
+        })
+        rows = matrix.client_viewer_matrix(self.targets, self.props)["include"]
+        self.assertEqual([(r["target"], r["emi"], r["rei"]) for r in rows], [
+            ("1.20.1-fabric", True, True),
+            ("1.21.11-neoforge", False, True),
+            ("26.3-fabric", True, False),
+        ])
+        self.props["target.26.3-fabric.compat.rei.runtime.enabled"] = "treu"
+        with self.assertRaises(ValueError):
+            matrix.client_viewer_matrix(self.targets, self.props)
+
+    def test_1_21_1_fabric_gets_both_regression_launches(self):
+        props = read_properties(TARGETS_PROPERTIES)
+        rows = matrix.client_viewer_matrix(matrix.load_targets(), props)["include"]
+        by_id = {row["target"]: row for row in rows}
+        self.assertTrue(by_id["1.21.1-fabric"]["rei"])
+        self.assertTrue(by_id["1.21.1-fabric"]["emi"])
+        self.assertNotIn("26.4.1-fabric", by_id)
+        self.assertFalse(by_id["1.21.11-neoforge"]["emi"])
+
+    def test_optional_viewer_lane_only_starts_clients(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        lane = workflow.split("\n  recipe-viewer-client:\n", 1)[1]
+        self.assertIn("fromJSON(needs.validate.outputs.client_viewer_matrix)", lane)
+        self.assertEqual(lane.count("run: bash scripts/ci-client-smoke.sh"), 2)
+        self.assertLess(lane.index("CLIENT_RUNTIME_PROFILE: emi"), lane.index("CLIENT_RUNTIME_PROFILE: rei"))
+        self.assertIn("!cancelled() && steps.prepare.outcome == 'success' && matrix.rei", lane)
+        for not_a_client_start in ("runGameTest", "buildAndCollect", "ci-server-smoke", "ci-modpack-world-join"):
+            self.assertNotIn(not_a_client_start, lane)
+        self.assertNotIn("continue-on-error", lane)
+        self.assertIn("run-client-smoke/", lane)
+
     def test_publication_is_sequential_sorted_and_has_loader_specific_dependencies(self):
         action = matrix.publication_action(self.targets, self.props)
         self.assertEqual(action['runs']['using'], 'composite')
@@ -157,6 +197,8 @@ class TargetMatrixTests(unittest.TestCase):
             self.assertEqual(outputs['ci_matrix'], matrix.ci_matrix(self.targets))
             self.assertEqual(outputs['build_matrix'], matrix.build_matrix(self.targets))
             self.assertTrue(outputs['has_compatibility'])
+            self.assertFalse(outputs['has_client_viewers'])
+            self.assertEqual(outputs['client_viewer_matrix'], {'include': []})
             self.assertEqual(outputs['publication_matrix'], matrix.publication_matrix(self.targets, self.props))
 
     def test_repository_validation_does_not_depend_on_readme(self):

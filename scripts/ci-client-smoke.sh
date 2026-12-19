@@ -4,6 +4,15 @@ set -Eeuo pipefail
 startup_timeout="${CLIENT_STARTUP_TIMEOUT:-480}"
 stability_seconds="${CLIENT_STABILITY_SECONDS:-20}"
 runtime_profile="${CLIENT_RUNTIME_PROFILE:-jei}"
+case "$runtime_profile" in
+  jei) expected_viewer=jei ;;
+  rei) expected_viewer=roughlyenoughitems ;;
+  emi) expected_viewer=emi ;;
+  *)
+    echo "CLIENT_RUNTIME_PROFILE must be jei, rei, or emi (got $runtime_profile)." >&2
+    exit 2
+    ;;
+esac
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd "${script_dir}/.." && pwd -P)"
 target="${STONECUTTER_TARGET:-}"
@@ -31,9 +40,10 @@ fi
 build_root="${repo_root}/builds/${generation}"
 target_config="${repo_root}/build-config/targets.properties"
 common_config="${repo_root}/build-config/common.properties"
-run_dir="${repo_root}/run/${generation}/${target}"
+run_dir="${repo_root}/run-client-smoke/${generation}/${target}/${runtime_profile}"
 client_log="${CLIENT_LOG_FILE:-${repo_root}/ci-client-${generation}-${target}-${runtime_profile}.log}"
 latest_log="${run_dir}/logs/latest.log"
+debug_log="${run_dir}/logs/debug.log"
 client_pid=""
 
 if [[ ! -x "${build_root}/gradlew" || ! -f "$target_config" ]]; then
@@ -54,6 +64,54 @@ show_tail() {
     echo "--- ${latest_log} (last 200 lines) ---"
     tail -n 200 "$latest_log" 2>/dev/null || true
   fi
+  if [[ -f "$debug_log" && "$target" == *-forge ]]; then
+    echo "--- ${debug_log} (last 100 lines) ---"
+    tail -n 100 "$debug_log" 2>/dev/null || true
+  fi
+}
+
+# Loader-authored evidence only: do not count Gradle coordinates, JAR discovery,
+# strings in stack traces or the name of a viewer's compatibility library.
+loaded_recipe_viewers() {
+  local loader="${target##*-}"
+  awk -v loader="$loader" '
+    FNR == 1 { list = "" }
+    {
+      line = $0
+      # Captured console output can still contain terminal coloring from the game.
+      gsub(/\033\[[0-9;]*m/, "", line)
+      sub(/\r$/, "", line)
+    }
+    loader == "fabric" && line ~ /\[main\/INFO\](:| \(FabricLoader\)) Loading [0-9]+ mods:$/ {
+      list = "fabric"
+      next
+    }
+    loader == "neoforge" && line ~ /^[[:space:]]*Mod List:$/ {
+      list = "neoforge"
+      next
+    }
+    list == "fabric" &&
+        match(line, /^[[:blank:]]+[-|\\]+[[:blank:]]+(jei|roughlyenoughitems|emi)[[:blank:]]+[^[:blank:]]/) {
+      id = substr(line, RSTART, RLENGTH)
+      sub(/^[[:blank:]]+[-|\\]+[[:blank:]]+/, "", id)
+      sub(/[[:blank:]].*$/, "", id)
+      print id
+    }
+    list == "neoforge" && line ~ /^[[:blank:]]+[^[:space:]].*[[:blank:]]\((jei|roughlyenoughitems|emi)\)$/ {
+      id = line
+      sub(/^.*\(/, "", id)
+      sub(/\)$/, "", id)
+      print id
+    }
+    loader == "forge" &&
+        line ~ /FMLModContainer\/LOADING\]: Loaded mod instance (jei|roughlyenoughitems|emi) of type / {
+      id = line
+      sub(/^.*Loaded mod instance /, "", id)
+      sub(/[[:blank:]].*$/, "", id)
+      print id
+    }
+    list != "" && line !~ /^[[:space:]]/ && line != "" { list = "" }
+  ' "$@" | sort -u
 }
 
 cleanup() {
@@ -62,11 +120,17 @@ cleanup() {
 trap cleanup EXIT
 
 java_version="$(read_target_property java.version)"
+mod_version="$(read_property_file "$common_config" "common.mod.version")"
+expected_buildcraft_version="${mod_version}+${target//-/+}"
+if [[ -z "$mod_version" ]]; then
+  echo "Missing BuildCraft mod version metadata." >&2
+  exit 2
+fi
 # Check the game toolchain exists, then launch the Gradle wrapper on its own JDK.
 select_java_home "$java_version" >/dev/null
 java_home="$(select_gradle_java_home "$build_root")"
-mkdir -p "$run_dir"
-rm -f "$latest_log"
+mkdir -p "$run_dir" "$(dirname "$client_log")"
+rm -f "$latest_log" "$debug_log"
 : > "$client_log"
 
 # Minecraft 26.3 switched to SDL3/RenderPearl. Under Xvfb its OpenGL context
@@ -116,8 +180,8 @@ if [[ "$target" == "26.3-neoforge" || "$target" == "26.3-fabric" || "$target" ==
   fi
 fi
 
-# The JEI-only profile keeps the client small while still exercising BuildCraft's
-# recipe-viewer registration in addition to model bake, texture stitching and GUI classloading.
+# Each profile isolates a single recipe viewer while exercising BuildCraft's
+# model bake, texture stitching and client classloading.
 echo "Starting client smoke ${generation}/${target} (profile=${runtime_profile}, timeout=${startup_timeout}s)."
 (
   cd "$build_root"
@@ -125,20 +189,27 @@ echo "Starting client smoke ${generation}/${target} (profile=${runtime_profile},
   export PATH="$JAVA_HOME/bin:$PATH"
   exec setsid xvfb-run -a -s '-screen 0 1280x720x24' \
     ./gradlew --no-daemon --console=plain --stacktrace \
-    -Pci_runtime_profile="${runtime_profile}" ":${target}:runClient"
+    -Pci_client_smoke=true -Pci_runtime_profile="${runtime_profile}" \
+    -Precipe_viewer_mod="${runtime_profile}" ":${target}:runClient"
 ) > "$client_log" 2>&1 &
 client_pid=$!
 
 ready_regex='Created: .*minecraft:textures/atlas/blocks\.png-atlas|minecraft:textures/atlas/blocks\.png-atlas'
-fatal_regex='Mod loading has failed|Loading errors encountered|Exception caught during firing event|A fatal error has been detected|UnsupportedClassVersionError|NoClassDefFoundError|ExceptionInInitializerError|ReportedException: Rendering|Caught exception from BuildCraft|Crash report saved to'
+fatal_regex='Mod loading has failed|Loading errors encountered|Exception caught during firing event|A fatal error has been detected|UnsupportedClassVersionError|NoClassDefFoundError|ExceptionInInitializerError|ReportedException: Rendering|Caught exception from BuildCraft|Crash report saved to|Could not execute entrypoint stage|Failed to create mod instance|Failed to register automatic subscribers|Caught exception during event .*dispatch for modid|[Mm]ixin (apply|transformation).*failed|LanguageAdapterException|Failed to initialize (the )?(REI|EMI|Roughly Enough Items)([^[:alnum:]_]|$)|Errors? during (REI|EMI|Roughly Enough Items).{0,4} initialization'
 resource_regex='(Missing model for variant|Failed to load model|Unable to load model|Using missing texture, unable to load).*(buildcraft)|buildcraft.*(Missing model for variant|Failed to load model|Unable to load model|Using missing texture, unable to load)|Invalid path in pack: buildcraft'
 deadline=$((SECONDS + startup_timeout))
-ready_at=0
+ready_at=-1
+atlas_ready=0
+viewer_ready=0
+bcce_ready=0
 resource_error_seen=0
 
 while (( SECONDS < deadline )); do
   logs=("$client_log")
   [[ -f "$latest_log" ]] && logs+=("$latest_log")
+  # Legacy Forge logs the successfully constructed mod instance at TRACE.
+  viewer_logs=("${logs[@]}")
+  [[ "$target" == *-forge && -f "$debug_log" ]] && viewer_logs+=("$debug_log")
 
   if grep -Eiq "$fatal_regex" "${logs[@]}" 2>/dev/null; then
     echo "Client reported a fatal startup/render error."
@@ -161,19 +232,28 @@ while (( SECONDS < deadline )); do
     resource_error_seen=1
   fi
 
-  if (( ready_at == 0 )) && grep -Eiq "$ready_regex" "${logs[@]}" 2>/dev/null; then
-    ready_at=$SECONDS
-    echo "Client completed block-atlas creation; observing ${stability_seconds}s for late client errors."
-  fi
-
-  if (( ready_at > 0 && SECONDS - ready_at >= stability_seconds )); then
-    if (( resource_error_seen != 0 )); then
-      echo "Client completed model/atlas startup but BuildCraft resource/model errors were detected."
+  viewers="$(loaded_recipe_viewers "${viewer_logs[@]}")"
+  while IFS= read -r viewer; do
+    [[ -z "$viewer" ]] && continue
+    if [[ "$viewer" != "$expected_viewer" ]]; then
+      echo "Client loaded unexpected recipe viewer '$viewer' in the $runtime_profile smoke (expected only '$expected_viewer')."
       show_tail
       exit 1
     fi
-    echo "Client smoke reached model/atlas-ready state and remained stable."
-    exit 0
+    if (( viewer_ready == 0 )); then
+      echo "Recipe viewer verified by the mod loader: $expected_viewer."
+      viewer_ready=1
+    fi
+  done <<< "$viewers"
+
+  if (( bcce_ready == 0 )) && buildcraft_startup_banner_matches "$mod_version" "$expected_buildcraft_version" "${logs[@]}"; then
+    bcce_ready=1
+    echo "BuildCraft startup version verified: $expected_buildcraft_version."
+  fi
+
+  if (( atlas_ready == 0 )) && grep -Eiq "$ready_regex" "${logs[@]}" 2>/dev/null; then
+    atlas_ready=1
+    echo "Client completed block-atlas creation."
   fi
 
   if ! kill -0 "$client_pid" 2>/dev/null; then
@@ -185,9 +265,35 @@ while (( SECONDS < deadline )); do
     show_tail
     exit 1
   fi
+
+  if (( ready_at < 0 && atlas_ready && viewer_ready && bcce_ready )); then
+    ready_at=$SECONDS
+    echo "Client and recipe viewer are ready; observing ${stability_seconds}s for late client errors."
+  fi
+
+  if (( ready_at >= 0 && SECONDS - ready_at >= stability_seconds )); then
+    if (( resource_error_seen != 0 )); then
+      echo "Client completed model/atlas startup but BuildCraft resource/model errors were detected."
+      show_tail
+      exit 1
+    fi
+    echo "Client smoke reached model/atlas-ready state with $expected_viewer and remained stable."
+    exit 0
+  fi
+
   sleep 3
 done
 
-echo "Client did not finish model/atlas startup within ${startup_timeout}s."
+if (( viewer_ready == 0 )); then
+  echo "No loader evidence for the expected recipe viewer '$expected_viewer' within ${startup_timeout}s."
+fi
+if (( bcce_ready == 0 )); then
+  echo "Client did not report BuildCraft startup version $mod_version or $expected_buildcraft_version."
+fi
+if (( atlas_ready == 0 )); then
+  echo "Client did not finish model/atlas startup within ${startup_timeout}s."
+elif (( viewer_ready && bcce_ready )); then
+  echo "Client did not complete the stability window within ${startup_timeout}s."
+fi
 show_tail
 exit 1

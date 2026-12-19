@@ -88,6 +88,15 @@ if (!(recipeViewerMod in ['jei', 'rei', 'emi'])) {
     throw new GradleException("Invalid recipe_viewer_mod '${recipeViewerMod}': expected jei, rei or emi")
 }
 
+// Give every client smoke its own mods, configuration, save and log directory.
+def ciClientSmoke = booleanProperty('ci_client_smoke', false)
+if (ciClientSmoke && (classicPipesWorldJoin || classicPipesRuntimeProfile != recipeViewerMod)) {
+    throw new GradleException('Client smoke requires matching ci_runtime_profile/recipe_viewer_mod and no IT16 world join')
+}
+def ciClientSmokeDirectory = ciClientSmoke
+        ? new File(repositoryRoot, "run-client-smoke/${buildGeneration}/${targetName}/${recipeViewerMod}")
+        : null
+
 def loaderName = requiredProperty('source.platform')
 def minecraftVersion = requiredProperty('deps.minecraft')
 def modVersion = requiredProperty('mod.version')
@@ -287,6 +296,7 @@ project.ext.bcTarget = [
         generationConfigFile: generationConfigFile,
         targetConfiguration: targetConfiguration,
         recipeViewerMod: recipeViewerMod,
+        ciClientSmokeDirectory: ciClientSmokeDirectory,
         devClassicPipesRequested: devClassicPipesRequested,
         devClassicPipesDependency: devClassicPipesDependency,
         devPneumaticCraftDependency: devPneumaticCraftDependency,

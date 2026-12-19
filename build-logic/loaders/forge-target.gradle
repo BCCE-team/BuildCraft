@@ -309,6 +309,11 @@ minecraft {
                     args '--quickPlayMultiplayer', ciWorldJoinAddress
                 }
                 if (ciWorldJoinUsername) args '--username', ciWorldJoinUsername
+            } else if (bc.ciClientSmokeDirectory) {
+                workingDirectory bc.ciClientSmokeDirectory
+                // FML's loaded-mod identity is emitted at TRACE with the LOADING marker.
+                property 'forge.logging.markers', 'LOADING'
+                property 'forge.logging.console.level', 'trace'
             }
         }
 

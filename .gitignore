@@ -25,6 +25,8 @@ versions/
 run/
 run-data/
 run-server/
+/run-client-smoke/
+/ci-client-*.log
 logs/
 mcmodsrepo/
 src/generated/

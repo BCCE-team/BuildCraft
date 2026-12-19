@@ -90,6 +90,23 @@ def compatibility_matrix(targets: tuple[Target, ...]) -> dict:
                         for t in targets for p in t.profiles]}
 
 
+def client_viewer_matrix(targets: tuple[Target, ...], props: dict[str, str]) -> dict:
+    """Group available viewer launches by target so EMI and REI run in order."""
+    rows = []
+    for t in targets:
+        prefix = f"target.{t.id}."
+        viewers = {}
+        for viewer in ("emi", "rei"):
+            flag = "compat." + viewer + ".runtime.enabled"
+            enabled = props.get(prefix + flag, props.get("common." + flag, "true")).strip().lower()
+            if enabled not in ("true", "false"):
+                raise ValueError(f"{t.id}: invalid {flag}: {enabled!r}")
+            viewers[viewer] = enabled == "true" and bool(props.get(prefix + "deps." + viewer, "").strip())
+        if any(viewers.values()):
+            rows.append({"target": t.id, "generation": t.generation, "java": t.java, **viewers})
+    return {"include": rows}
+
+
 def build_matrix(targets: tuple[Target, ...]) -> dict:
     groups: dict[str, list[Target]] = defaultdict(list)
     for t in targets:
@@ -207,6 +224,7 @@ def validate_plans(targets: tuple[Target, ...], props: dict[str, str]) -> None:
     for name, actual in (("CI", ci), ("release builds", builds), ("publication", publications)):
         if set(actual) != expected or len(actual) != len(expected):
             raise ValueError(f"{name} does not cover every target exactly once")
+    client_viewer_matrix(targets, props)
     publication_action(targets, props)
 
 
@@ -228,9 +246,11 @@ def check_repository(targets: tuple[Target, ...], props: dict[str, str]) -> None
 
 def write_outputs(targets: tuple[Target, ...], props: dict[str, str], path: Path) -> None:
     compat = compatibility_matrix(targets)
+    client_views = client_viewer_matrix(targets, props)
     # Emit a compact, single-line JSON object for each matrix, as required by GITHUB_OUTPUT.
     outputs = {"ci_matrix": ci_matrix(targets), "build_matrix": build_matrix(targets),
                "compatibility_matrix": compat, "has_compatibility": bool(compat["include"]),
+               "client_viewer_matrix": client_views, "has_client_viewers": bool(client_views["include"]),
                "publication_matrix": publication_matrix(targets, props)}
     with path.open("a", encoding="utf-8") as handle:
         for key, value in outputs.items():

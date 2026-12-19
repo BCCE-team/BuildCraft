@@ -311,7 +311,7 @@ neoForge {
             jvmArgument '-Xmx4G'
             gameDirectory = ciWorldJoin
                     ? new File(ciWorldJoinRoot, ciWorldJoinClientSlot == '2' ? 'client-2' : 'client')
-                    : runDirectory
+                    : (bc.ciClientSmokeDirectory ?: runDirectory)
             if (ciWorldJoin) {
                 programArguments.addAll('--quickPlayMultiplayer', ciWorldJoinAddress)
                 if (ciWorldJoinUsername) programArguments.addAll('--username', ciWorldJoinUsername)
