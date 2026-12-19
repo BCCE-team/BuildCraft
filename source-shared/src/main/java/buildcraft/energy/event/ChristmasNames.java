@@ -11,7 +11,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 public final class ChristmasNames {
     private static final String PREFIX = "buildcraft.christmas.";
     private static final String ENERGY = "buildcraftenergy";
-    private static final String ENGINE = PREFIX + "tile.engineIron.name";
+    private static final String ENGINE = "buildcraft.christmas.tile.engineIron.name";
 
     private ChristmasNames() {}
 

@@ -34,7 +34,11 @@ class ChristmasNameTests(unittest.TestCase):
     def test_original_chocolate_translation_keys(self):
         lang = json.loads((ROOT / "source-shared/src/main/resources/assets/buildcraft/lang/en_us.json")
                           .read_text(encoding="utf-8"))
-        self.assertEqual("Chocolate Engine", lang["buildcraft.christmas.tile.engineIron.name"])
+        engine_key = "buildcraft.christmas.tile.engineIron.name"
+        names = (ROOT / "source-shared/src/main/java/buildcraft/energy/event/ChristmasNames.java"
+                 ).read_text(encoding="utf-8")
+        self.assertIn(f'private static final String ENGINE = "{engine_key}";', names)
+        self.assertEqual("Chocolate Engine", lang[engine_key])
         self.assertEqual("%s Bucket", lang["buildcraft.christmas.bucket"])
         for heat, prefix in enumerate(("Melted", "Bubbling", "Searing")):
             key = f"buildcraft.christmas.buildcraft.fluid.heat_{heat}"

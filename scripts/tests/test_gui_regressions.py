@@ -164,7 +164,9 @@ class GuiRegressions(unittest.TestCase):
         for path in ['silicon/item/ItemPluggableLens.java', 'silicon/item/ItemRedstoneChipset.java','builders/item/ItemSnapshot.java']:
             self.assertIn('public net.minecraft.network.chat.Component getName(ItemStack stack)',self.src(path))
             self.assertIn('translatable(getDescriptionId(stack))',self.src(path))
-        self.assertIn('return super.getName(p_41458_);',self.src('lib/item/MultiBlockItem.java'))
+        # Keep the canonical stack name, passing it through the seasonal display alias.
+        self.assertIn('return ChristmasNames.engineItemName(super.getName(p_41458_));',
+                      self.src('lib/item/MultiBlockItem.java'))
         for material in ['iron', 'nether_brick', 'gold']:self.assertIn('gate.material.'+material, self.lang)
         for logic in ['and', 'or']:self.assertIn('gate.logic.'+logic, self.lang)
         for key in ['gate.name','gate.name.basic','item.buildcraftsilicon.facade.named','item.buildcraftbuilders.blueprint','item.buildcraftbuilders.template']:
