@@ -6,6 +6,7 @@ package buildcraft.energy;
 
 import buildcraft.lib.platform.client.PlatformClientRegistration;
 import buildcraft.energy.BCEnergyClientRenderers;
+import buildcraft.energy.client.ChristmasItemModels;
 import buildcraft.core.client.render.RenderEngine_BC8;
 import buildcraft.energy.client.gui.GuiDynamoMJ;
 import buildcraft.energy.client.gui.GuiEngineFE;
@@ -43,6 +44,11 @@ public abstract class BCEnergyClientProxy {
 
     }
 
+
+    @SubscribeEvent
+    public static void registerChristmasItemModels(net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent event) {
+        ChristmasItemModels.register(PlatformClientRegistration.rangeProperties(event));
+    }
 
     @SubscribeEvent
     public static void registerFluidModels(RegisterFluidModelsEvent event) {

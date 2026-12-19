@@ -17,6 +17,7 @@ CONFIGS = (
     "source-families/old/src/main/java/buildcraft/energy/BCEnergyConfig.java",
     "source-families/1.21.X/src/main/java/buildcraft/energy/BCEnergyConfig.java",
     "source-family-platforms/26.X/fabric/src/main/java/buildcraft/energy/BCEnergyConfig.java",
+    "source-downports/1.21.X/1.21.1/fabric/src/main/java/buildcraft/energy/BCEnergyConfig.java",
 )
 
 STUBS = {
@@ -185,7 +186,13 @@ def verify() -> str:
     for config in CONFIGS:
         with tempfile.TemporaryDirectory(prefix="bc-oil-profile-") as directory:
             root = Path(directory)
-            sources = []
+            shared = ROOT / "source-shared/src/main/java/buildcraft"
+            sources = sorted((shared / "api/v2/config").glob("*.java"))
+            sources += [shared / relative for relative in (
+                "energy/event/ChristmasMode.java",
+                "energy/event/ChristmasModeConfig.java",
+                "lib/internal/config/ConfigurationRegistry.java",
+            )]
             for relative, text in STUBS.items():
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -213,7 +220,7 @@ def verify() -> str:
                 raise AssertionError(f"{config}: javac failed:\n{compiled.stdout}{compiled.stderr}")
             executed = subprocess.run(
                 ["java", "-cp", str(classes), "fixture.VerifyOilProfiles"],
-                capture_output=True, text=True, timeout=15,
+                cwd=root, capture_output=True, text=True, timeout=15,
             )
             if executed.returncode:
                 raise AssertionError(f"{config}: runtime failed:\n{executed.stdout}{executed.stderr}")

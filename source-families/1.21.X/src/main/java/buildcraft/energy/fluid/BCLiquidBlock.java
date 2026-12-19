@@ -1,6 +1,8 @@
 //? source if >=1.21.1
 package buildcraft.energy.fluid;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import java.util.Optional;
 import buildcraft.energy.BCEnergyConfig;
 import net.minecraft.core.BlockPos;
@@ -57,4 +59,9 @@ public class BCLiquidBlock extends LiquidBlock {
 		return false;//BCEnergyConfig.enableOilBurn && igniteOdds > 0;
 	}
 	
+    @Override
+    public net.minecraft.network.chat.MutableComponent getName() {
+        var festive = ChristmasNames.festiveFluidDescription(getDescriptionId());
+        return festive == null ? super.getName() : festive;
+    }
 }

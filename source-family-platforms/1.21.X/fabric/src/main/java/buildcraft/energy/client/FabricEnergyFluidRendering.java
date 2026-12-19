@@ -17,6 +17,7 @@ import net.minecraft.resources.Identifier;
 public final class FabricEnergyFluidRendering {
     private FabricEnergyFluidRendering() {}
     private static SimpleFluidRenderHandler handler(String path, boolean rising) {
+        path = ChristmasFluidSprites.path(path);
         if (!rising) return new SimpleFluidRenderHandler(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still"),
             Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_flow"));
         return new SimpleFluidRenderHandler(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still"),

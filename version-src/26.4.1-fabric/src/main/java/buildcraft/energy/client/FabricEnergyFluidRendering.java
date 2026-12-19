@@ -23,7 +23,7 @@ public final class FabricEnergyFluidRendering {
         for (int family = 0; family < BCEnergyFluids.NAME.length; family++) {
             String name = BCEnergyFluids.NAME[family];
             for (int heat = 0; heat < BCEnergyFluids.HEAT_NAMES.length; heat++) {
-                String path = "blocks/fluids/" + name + "/" + BCEnergyFluids.HEAT_NAMES[heat];
+                String path = ChristmasFluidSprites.path("blocks/fluids/" + name + "/" + BCEnergyFluids.HEAT_NAMES[heat]);
                 BCFluid still = BCEnergyFluids.OIL_SOURCE.get(family * 3 + heat).get();
                 FluidModel.Unbaked model = new FluidModel.Unbaked(
                     new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", path + "_still")),
@@ -45,8 +45,8 @@ public final class FabricEnergyFluidRendering {
         BCFluid spout = BCEnergyFluids.SPOUT_OIL_SOURCE.get();
         FluidRenderingRegistry.register(spout,
             new FluidModel.Unbaked(
-                new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", "blocks/fluids/oil/cool_still")),
-                new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", "blocks/fluids/oil/cool_flow")),
+                new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", ChristmasFluidSprites.path("blocks/fluids/oil/cool_still"))),
+                new Material(Identifier.fromNamespaceAndPath("buildcraftenergy", ChristmasFluidSprites.path("blocks/fluids/oil/cool_flow"))),
                 null, null));
     }
 }

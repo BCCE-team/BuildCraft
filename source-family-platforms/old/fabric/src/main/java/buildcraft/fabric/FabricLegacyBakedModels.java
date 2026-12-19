@@ -3,6 +3,9 @@ package buildcraft.fabric;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import buildcraft.energy.event.ChristmasMode;
 import java.util.function.Supplier;
 import buildcraft.lib.client.model.MutableQuad;
 import buildcraft.lib.engine.TileEngineBase_BC8;
@@ -33,6 +36,14 @@ public final class FabricLegacyBakedModels {
     private static final ResourceLocation HEAT_GLASS = new ResourceLocation("buildcraftfactory:block/heat_exchange/glass");
     private static final ResourceLocation TABLE_GLASS = new ResourceLocation("minecraft:block/white_stained_glass");
 
+    private static final Map<ResourceLocation, ResourceLocation> CHOCOLATE_SPRITES = Map.of(
+        new ResourceLocation("buildcraftenergy:blocks/engine/iron/back"),
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/back"),
+        new ResourceLocation("buildcraftenergy:blocks/engine/iron/side"),
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/side"),
+        new ResourceLocation("buildcraftcore:blocks/engine/trunk"),
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/trunk"));
+
     private FabricLegacyBakedModels() { }
 
     public static void register() {
@@ -40,7 +51,8 @@ public final class FabricLegacyBakedModels {
             if (!(info.id() instanceof net.minecraft.client.resources.model.ModelResourceLocation top)) return model;
             ResourceLocation id = new ResourceLocation(top.getNamespace(), top.getPath());
             if (!"inventory".equals(top.getVariant()) && (ENGINE.equals(id) || DYNAMO.equals(id))) {
-                return new OrientedEngineModel(model);
+                return new OrientedEngineModel(model, ENGINE.equals(id)
+                    && List.of(top.getVariant().split(",")).contains("type=iron"));
             }
             if (HEAT.equals(id)) return new LayeredMachineModel(model, HEAT_GLASS, BlendMode.SOLID);
             if (TABLE.equals(id)) return new LayeredMachineModel(model, TABLE_GLASS, BlendMode.CUTOUT);
@@ -67,8 +79,12 @@ public final class FabricLegacyBakedModels {
 
     private static final class OrientedEngineModel extends Wrapper {
         private final EnumMap<Direction, List<BakedQuad>> oriented = new EnumMap<>(Direction.class);
-        OrientedEngineModel(BakedModel delegate) {
+        private final Map<Direction, List<BakedQuad>> seasonal = new ConcurrentHashMap<>();
+        private final boolean combustion;
+
+        OrientedEngineModel(BakedModel delegate, boolean combustion) {
             super(delegate);
+            this.combustion = combustion;
             List<BakedQuad> base = new ArrayList<>(delegate.getQuads(null, null, RandomSource.create(42L)));
             for (Direction side : Direction.values()) base.addAll(delegate.getQuads(null, side, RandomSource.create(42L)));
             for (Direction facing : Direction.values()) {
@@ -77,7 +93,7 @@ public final class FabricLegacyBakedModels {
             }
         }
         @Override public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random) {
-            return side == null ? oriented.get(Direction.UP) : List.of();
+            return side == null ? quadsFor(Direction.UP) : List.of();
         }
         @Override public void emitBlockQuads(BlockAndTintGetter world, BlockState state, BlockPos pos,
             Supplier<RandomSource> random, RenderContext context) {
@@ -87,9 +103,25 @@ public final class FabricLegacyBakedModels {
             if (renderer == null) return;
             var material = renderer.materialFinder().blendMode(BlendMode.CUTOUT).find();
             var emitter = context.getEmitter();
-            for (BakedQuad quad : oriented.get(facing == null ? Direction.UP : facing)) {
+            for (BakedQuad quad : quadsFor(facing == null ? Direction.UP : facing)) {
                 emitter.fromVanilla(quad, material, null).emit();
             }
+        }
+        private List<BakedQuad> quadsFor(Direction facing) {
+            if (!combustion || !ChristmasMode.isActive()) return oriented.get(facing);
+            return seasonal.computeIfAbsent(facing, direction -> {
+                var atlas = net.minecraft.client.Minecraft.getInstance().getModelManager()
+                    .getAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
+                return oriented.get(direction).stream().map(quad -> {
+                    ResourceLocation replacement = CHOCOLATE_SPRITES.get(quad.getSprite().contents().name());
+                    if (replacement == null) return quad;
+                    TextureAtlasSprite sprite = atlas.getSprite(replacement);
+                    if (!replacement.equals(sprite.contents().name())) return quad;
+                    MutableQuad copy = new MutableQuad(quad);
+                    copy.setSpriteAndUVs(sprite);
+                    return copy.toBakedBlock();
+                }).toList();
+            });
         }
     }
 

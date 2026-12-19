@@ -1,5 +1,7 @@
 package buildcraft.energy;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.lib.platform.registry.RegistryBinding;
 import buildcraft.lib.platform.registry.BCRegistryEntry;
 import buildcraft.lib.platform.registry.BCDeferredRegister;
@@ -201,7 +203,7 @@ public class BCEnergyFluids {
 
         BCRegistryEntry<BCFluidType> TYPE = FLUID_TYPES.register(fullName, () ->
             new BCFluidType(FluidType.Properties.create().canSwim(false).supportsBoating(boilAdjustedDensity > 0).sound(SoundActions.BUCKET_FILL, SoundEvents.BUCKET_FILL).sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY).density(boilAdjustedDensity).viscosity(tempAdjustedViscosity).temperature(300 + 50*heat).rarity(Rarity.UNCOMMON)
-                    , new ResourceLocation(fluidTexture + "_still"), new ResourceLocation(fluidTexture + "_flow"), /* texture tint */ 0xFFFFFFFF, fogColor, fogDistance));
+                    , new ResourceLocation(fluidTexture + "_still"), new ResourceLocation(fluidTexture + "_flow"), /* texture tint */ 0xFFFFFFFF, fogColor, fogDistance).withChristmasPetroleum(name, heat));
         FluidReferences refs = new FluidReferences();
         java.util.function.Supplier<BCFluid> SOURCE = () -> refs.source.get();
         java.util.function.Supplier<BCFluid> FLOWING = () -> refs.flowing.get();
@@ -212,6 +214,8 @@ public class BCEnergyFluids {
                     return new net.minecraftforge.fluids.capability.wrappers.FluidBucketWrapper(stack);
                 }
                 @Override public net.minecraft.network.chat.Component getName(ItemStack stack) {
+                    var festive = ChristmasNames.festiveBucketName(name, heat);
+                    if (festive != null) return festive;
                     String classic = OilIndustry.classicBucketName(name, heat);
                     return classic == null ? super.getName(stack) : net.minecraft.network.chat.Component.translatable(classic);
                 }

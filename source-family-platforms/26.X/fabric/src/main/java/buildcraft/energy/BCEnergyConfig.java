@@ -1,11 +1,9 @@
 package buildcraft.energy;
 
-import java.time.LocalDateTime;
-import java.time.MonthDay;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 
+import buildcraft.energy.event.ChristmasModeConfig;
 import buildcraft.lib.internal.debug.BCLog;
 import buildcraft.energy.generation.features.OilGenerator;
 import buildcraft.energy.generation.features.OilGenerationProfile;
@@ -48,8 +46,6 @@ public class BCEnergyConfig {
     private static boolean biomeWhitelistEnabled;
     private static boolean dimensionWhitelistEnabled;
 
-    public static SpecialEventType christmasEventStatus = SpecialEventType.DAY_ONLY;
-
     private static BooleanValue propEnableOilGeneration;
     private static BCConfigSpec.EnumValue<OilGenerationProfile> propOilGenerationProfile;
     private static BCConfigSpec.DoubleValue propCustomOilGenerationRate;
@@ -70,6 +66,7 @@ public class BCEnergyConfig {
     private static ConfigValue<String> propDimensionWhitelist;
 
     public static void preInit() {
+        ChristmasModeConfig.register();
         BCConfigSpec.Builder builder = new BCConfigSpec.Builder();
 
         builder.push("oilIndustry");
@@ -166,6 +163,7 @@ public class BCEnergyConfig {
             return;
         }
 
+        ChristmasModeConfig.refresh();
         OilIndustry.setServerMode(propOilIndustryMode.get());
         enableOilGeneration = propEnableOilGeneration.get();
         oilGenerationProfile = propOilGenerationProfile.get();
@@ -233,33 +231,5 @@ public class BCEnergyConfig {
 
     /** Dynamic biome registries are server-owned in 1.21.1, so validation is performed while parsing IDs. */
     public static void validateBiomeNames() {
-    }
-
-    public enum SpecialEventType {
-        DISABLED,
-        DAY_ONLY,
-        MONTH,
-        ENABLED;
-
-        public final String lowerCaseName = name().toLowerCase(Locale.ROOT);
-
-        public boolean isEnabled(MonthDay date) {
-            if (this == DISABLED) {
-                return false;
-            }
-            if (this == ENABLED) {
-                return true;
-            }
-            LocalDateTime now = LocalDateTime.now();
-            if (now.getMonth() != date.getMonth()) {
-                return false;
-            }
-            if (this == MONTH) {
-                return true;
-            }
-            int thisDay = now.getDayOfMonth();
-            int wantedDay = date.getDayOfMonth();
-            return thisDay >= wantedDay - 1 && thisDay <= wantedDay + 1;
-        }
     }
 }

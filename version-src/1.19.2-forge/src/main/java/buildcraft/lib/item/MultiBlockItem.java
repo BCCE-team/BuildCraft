@@ -1,5 +1,7 @@
 package buildcraft.lib.item;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import java.util.EnumMap;
 
 import javax.annotation.Nullable;
@@ -53,7 +55,7 @@ public class MultiBlockItem<E extends Enum<E> & StringRepresentable> extends Blo
 
 	@Override
 	public Component getName(ItemStack p_41458_) {
-		return Component.translatable(getDescriptionId()+"_" + type.getSerializedName());
+		return ChristmasNames.engineItemName(Component.translatable(getDescriptionId()+"_" + type.getSerializedName()));
 	}
 	
 	public E getType() {

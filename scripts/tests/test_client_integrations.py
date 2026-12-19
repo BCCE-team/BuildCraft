@@ -219,8 +219,8 @@ class ClientIntegrations(unittest.TestCase):
         # The 1.21.1 target keeps its existing underwater overlay, but the fog now
         self.assertIn('initializeClient(Consumer<IClientFluidTypeExtensions> consumer)', old_type)
         self.assertIn('textures/misc/underwater.png', old_type)
-        self.assertIn('BCFluidFog.channel(fogColor, 16)', old_type)
-        self.assertIn('RenderSystem.setShaderFogEnd(fogDistance)', old_type)
+        self.assertIn('BCFluidFog.channel(getFogColor(), 16)', old_type)
+        self.assertIn('RenderSystem.setShaderFogEnd(getFogDistance())', old_type)
 
         # Keep client-only camera/fog classes out of the common 1.21.11 FluidType itself.
         self.assertNotIn('net.minecraft.client.', current_type)

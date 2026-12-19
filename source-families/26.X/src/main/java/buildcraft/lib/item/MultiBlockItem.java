@@ -1,5 +1,7 @@
 package buildcraft.lib.item;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import java.util.EnumMap;
 import java.util.function.Consumer;
 
@@ -54,7 +56,7 @@ public class MultiBlockItem<E extends Enum<E> & StringRepresentable> extends Blo
 
 	public Component getName(ItemStack p_41458_) {
         // The registry ID already includes the variant. Its canonical ITEM_NAME was set by RegistryCompat.
-        return super.getName(p_41458_);
+        return ChristmasNames.engineItemName(super.getName(p_41458_));
 	}
 	
 	public E getType() {

@@ -100,6 +100,31 @@ Client > Interface > Units adds Large Number Format (plain/grouped/compact) and 
 
 World/Server > World Generation > Oil supports Custom alongside Standard, High and Very High. The custom slider ranges from 0 to 1 in steps of 0.01 (default 0.3), with a numeric input for exact values; only Custom uses its stored value. The generator continues to scale datapack rates relative to the stock 0.3 rate. World/Server > Operating Modes > Engines includes a separate explosion block-damage toggle. Disabling block damage does not prevent entity damage or the failed engine's removal. These world settings apply on world restart.
 
+### Christmas Chocolate
+
+World/Server > Gameplay Rules > Fluids > Christmas Chocolate uses
+`buildcraftenergy:events/christmas_chocolate`. Its values are:
+
+| Value | Behavior |
+| --- | --- |
+| `24_dec-7_jan` (default) | 24 December through 7 January, inclusive |
+| `disabled` | Always off |
+| `always` | Always on |
+
+The mode and local calendar are evaluated for the running game or dedicated
+server. Restart to apply a changed setting or calendar. As in the original
+mod, clients and dedicated servers use their own configuration.
+
+The event uses the chocolate names, palettes and liquid behavior of
+[BuildCraft 7.99.14's ChristmasHandler](https://github.com/BuildCraft/BuildCraft/blob/3f79ce577ba7a3a75ebe3d6733f14841d8bd204a/common/buildcraft/energy/event/ChristmasHandler.java).
+It recolors oil and fuel, renames the combustion engine, and makes normally
+rising petroleum fractions flow downwards. It does not create new fluid IDs,
+change stored tanks, or change refining recipes or fuel yields. The seasonal
+sprites adapt the original BuildCraft fluid artwork and animation. BCCE also
+uses chocolate side and back textures for the combustion engine in this mode
+without changing its model or piston animation.
+
+
 ## Versioned addon schemas
 
 For addons that change setting IDs or encodings, register an optional `ConfigSchema` **before** registering any definitions for its namespace and scope. Unversioned stored data is version 0. The list of migration callbacks contains one step per version increment (index 0 upgrades 0 to 1, index 1 upgrades 1 to 2, and so on). Existing addons can continue to register definitions without a schema; their storage and defaults are unchanged.

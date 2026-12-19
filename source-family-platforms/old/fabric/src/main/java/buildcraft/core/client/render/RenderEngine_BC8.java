@@ -1,5 +1,6 @@
 package buildcraft.core.client.render;
 
+import buildcraft.energy.event.ChristmasMode;
 import buildcraft.lib.engine.TileEngineBase_BC8;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -10,10 +11,12 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.util.RandomSource;
 
 public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>{
@@ -23,6 +26,19 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
 	public RenderEngine_BC8(BlockEntityRendererProvider.Context bpc) {
 	}
 	
+    private static final ResourceLocation CHOCOLATE_BACK_LOCATION =
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/back");
+    private static final ResourceLocation CHOCOLATE_SIDE_LOCATION =
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/side");
+
+    private static final ResourceLocation CHOCOLATE_CHAMBER_LOCATION =
+        new ResourceLocation("buildcraftenergy:blocks/engine/chocolate/chamber");
+
+    private static TextureAtlasSprite seasonalSprite(ResourceLocation festive, TextureAtlasSprite normal) {
+        if (!ChristmasMode.isActive()) return normal;
+        return Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(festive);
+    }
+
 	private static TextureAtlasSprite LIGHT;
 	private static TextureAtlasSprite TRUNK;
 	private static TextureAtlasSprite CHAMBER;
@@ -162,7 +178,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         return switch (type) {
             case REDSTONE -> REDSTONE_BACK;
             case STONE -> STONE_BACK;
-            case IRON -> IRON_BACK;
+            case IRON -> seasonalSprite(CHOCOLATE_BACK_LOCATION, IRON_BACK);
             case CREATIVE -> CREATIVE_BACK;
             case FE -> FE_BACK;
             case MJ_DYNAMO -> DYNAMO_BACK;
@@ -177,7 +193,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         return switch (type) {
             case REDSTONE -> REDSTONE_SIDE;
             case STONE -> STONE_SIDE;
-            case IRON -> IRON_SIDE;
+            case IRON -> seasonalSprite(CHOCOLATE_SIDE_LOCATION, IRON_SIDE);
             case CREATIVE -> CREATIVE_SIDE;
             case FE -> FE_SIDE;
             case MJ_DYNAMO -> DYNAMO_SIDE;
@@ -203,6 +219,8 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         boolean dynamo = type == TileEngineBase_BC8.EngineVisualType.MJ_DYNAMO;
         TextureAtlasSprite front = getFrontSprite(type);
         TextureAtlasSprite side = dynamo ? front : getSideSprite(type);
+        boolean combustion = type == TileEngineBase_BC8.EngineVisualType.IRON;
+        TextureAtlasSprite chamber = combustion ? seasonalSprite(CHOCOLATE_CHAMBER_LOCATION, CHAMBER) : CHAMBER;
         if (front == null || side == null || CHAMBER == null || LIGHT == null) return;
 
         // The entire stroke is eight model pixels. Keep corrupt/interpolated values inside the block.
@@ -230,7 +248,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
                     bottom, top, inset, 0F, size, dynamo ? 12F : 0F, dynamo ? 16F : 4F);
                 if (stroke > 0.0001F) {
                     // Match the item's chamber model: crop rather than stretch the eight-pixel texture.
-                    renderSide(CHAMBER, matrix.last(), builder, light, overlay, 3F, 13F,
+                    renderSide(chamber, matrix.last(), builder, light, overlay, 3F, 13F,
                         4F, bottom, 3F, 3F, 13F, stroke, 0F);
                 }
                 renderLights(matrix.last(), builder, overlay, stage, top);

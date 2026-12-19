@@ -1,5 +1,7 @@
 package buildcraft.energy;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.lib.platform.registry.RegistryBinding;
 import buildcraft.lib.platform.registry.BCRegistryEntry;
 import buildcraft.lib.platform.registry.BCDeferredRegister;
@@ -184,7 +186,7 @@ public final class BCEnergyFluids {
             new ResourceLocation(texture + "_still"),
             new ResourceLocation(texture + "_flow"),
             tint, fogColor, fogDistance
-        ));
+        ).withChristmasPetroleum(name, heat));
 
         FluidReferences refs = new FluidReferences();
         java.util.function.Supplier<BCFluid> source = () -> refs.source.get();
@@ -198,6 +200,8 @@ public final class BCEnergyFluids {
                     return new net.minecraftforge.fluids.capability.wrappers.FluidBucketWrapper(stack);
                 }
                 @Override public net.minecraft.network.chat.Component getName(ItemStack stack) {
+                    var festive = ChristmasNames.festiveBucketName(name, heat);
+                    if (festive != null) return festive;
                     String classic = OilIndustry.classicBucketName(name, heat);
                     return classic == null ? super.getName(stack) : net.minecraft.network.chat.Component.translatable(classic);
                 }

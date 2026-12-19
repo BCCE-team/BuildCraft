@@ -67,8 +67,8 @@ class FluidFogParityTests(unittest.TestCase):
                 types = self.java(target, 'fluid/BCFluidType.java')
                 self.assertIn('public void modifyFogRender(', types)
                 self.assertIn('RenderSystem.setShaderFogStart(0.0F)', types)
-                self.assertIn('RenderSystem.setShaderFogEnd(fogDistance)', types)
-                self.assertIn('BCFluidFog.channel(fogColor, 16)', types)
+                self.assertIn('RenderSystem.setShaderFogEnd(getFogDistance())', types)
+                self.assertIn('BCFluidFog.channel(getFogColor(), 16)', types)
                 self.assertIn('return new Vector3f(', types)
                 self.assertIn('return null;', types)  # Preserve side-face overlay suppression.
 

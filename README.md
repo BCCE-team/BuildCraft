@@ -24,10 +24,11 @@ Make sure to download the version matching your Minecraft version and mod loader
 | 26.1.2    | —     | Medium   | Low    |
 | 26.2      | —     | Low      | Low    |
 | 26.3      | —     | Medium   | High   |
-| 26.4      | —     | Dropped  | Dropped|
+| 26.4      | —     | Dropped*  | Dropped* |
 | 26.4.1    | —     | Medium | Medium |
 
 Support for 1.21.11 and 26.2 NeoForge may be dropped in a future release.
+*26.4 support stops after 8.0.35
 
 The table is generated from `build-config/targets.properties`. After changing the registry, run
 `python scripts/target_matrix.py write-readme` and commit the refreshed table.

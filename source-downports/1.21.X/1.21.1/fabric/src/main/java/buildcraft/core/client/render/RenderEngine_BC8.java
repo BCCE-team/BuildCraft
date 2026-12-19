@@ -1,5 +1,6 @@
 package buildcraft.core.client.render;
 
+import buildcraft.energy.event.ChristmasMode;
 import buildcraft.lib.engine.TileEngineBase_BC8;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -10,10 +11,12 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.util.RandomSource;
 
 public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>{
@@ -22,6 +25,19 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
 
 	public RenderEngine_BC8(BlockEntityRendererProvider.Context bpc) {
 	}
+
+    private static final ResourceLocation CHOCOLATE_BACK_LOCATION =
+        ResourceLocation.parse("buildcraftenergy:blocks/engine/chocolate/back");
+    private static final ResourceLocation CHOCOLATE_SIDE_LOCATION =
+        ResourceLocation.parse("buildcraftenergy:blocks/engine/chocolate/side");
+
+    private static final ResourceLocation CHOCOLATE_CHAMBER_LOCATION =
+        ResourceLocation.parse("buildcraftenergy:blocks/engine/chocolate/chamber");
+
+    private static TextureAtlasSprite seasonalSprite(ResourceLocation festive, TextureAtlasSprite normal) {
+        if (!ChristmasMode.isActive()) return normal;
+        return Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(festive);
+    }
 
 	private static TextureAtlasSprite LIGHT;
 	private static TextureAtlasSprite TRUNK;
@@ -162,7 +178,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         return switch (type) {
             case REDSTONE -> REDSTONE_BACK;
             case STONE -> STONE_BACK;
-            case IRON -> IRON_BACK;
+            case IRON -> seasonalSprite(CHOCOLATE_BACK_LOCATION, IRON_BACK);
             case CREATIVE -> CREATIVE_BACK;
             case FE -> FE_BACK;
             case MJ_DYNAMO -> DYNAMO_BACK;
@@ -177,7 +193,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
         return switch (type) {
             case REDSTONE -> REDSTONE_SIDE;
             case STONE -> STONE_SIDE;
-            case IRON -> IRON_SIDE;
+            case IRON -> seasonalSprite(CHOCOLATE_SIDE_LOCATION, IRON_SIDE);
             case CREATIVE -> CREATIVE_SIDE;
             case FE -> FE_SIDE;
             case MJ_DYNAMO -> DYNAMO_SIDE;
@@ -249,11 +265,13 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8>
             break;
         }
 //        renderStatic(BACK,SIDE, pose, builder, light, 0,overlay);
+        boolean combustion = tile.getVisualType() == TileEngineBase_BC8.EngineVisualType.IRON;
+        TextureAtlasSprite chamber = combustion ? seasonalSprite(CHOCOLATE_CHAMBER_LOCATION, CHAMBER) : CHAMBER;
         renderMovingBack(FRONT, pose, builder, light, offset,overlay);
         for(int i=0;i<4;i++) {
         	renderLight(LIGHT, pose, builder, 15728880, offset,overlay,texoffset);
         	renderMovingSide(SIDE, pose, builder, light, offset,overlay);
-        	renderChamber(CHAMBER, pose, builder, light, offset,overlay);
+            renderChamber(chamber, pose, builder, light, offset,overlay);
         	matrix.mulPose(Axis.YP.rotationDegrees(90));
         }
 

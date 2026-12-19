@@ -5,6 +5,9 @@
  */
 package buildcraft.lib.fluid;
 
+import buildcraft.energy.fluid.BCFluidFlowTiming;
+import buildcraft.energy.fluid.BCFluidType;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -17,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -343,6 +347,14 @@ public abstract class BCFluid extends BaseFlowingFluid {
 		this.heatLevel = heat;
 		return this;
 	}
+
+    @Override
+    public int getTickDelay(LevelReader level) {
+        if (getFluidType() instanceof BCFluidType type && type.usesHolidayLiquidFlow()) {
+            return BCFluidFlowTiming.worldTickDelay(1, 0, getHeatValue());
+        }
+        return super.getTickDelay(level);
+    }
 
 	public int getHeatValue() {
 		return heatLevel;

@@ -48,23 +48,33 @@ public class ModelEngine implements IDynamicBakedModel{
 	}
 	
 	public ModelEngine(TextureAtlasSprite back, TextureAtlasSprite side) {
+        this(back, side, null);
+    }
+
+    public ModelEngine(TextureAtlasSprite back, TextureAtlasSprite side, @Nullable TextureAtlasSprite trunk) {
 		if(back_faces == null) {
 			BCLog.logger.error("You should call init method firstly!");
 			throw new IllegalStateException("ModelEngine has not benn initalized");
 		}
 		particleTex = back;
-		back_faces.forEach((a) -> a.setSpriteAndUVs(back));
-		side_faces.forEach((a) -> a.setSpriteAndUVs(side));
-		List<MutableQuad> fs = new ArrayList<>();
-		fs.addAll(back_faces.stream().map(MutableQuad::new).toList());
-		fs.addAll(side_faces.stream().map(MutableQuad::new).toList());
-		fs.addAll(trunk_faces.stream().map(MutableQuad::new).toList());
+        List<MutableQuad> fs = new ArrayList<>();
+        addFaces(fs, back_faces, back);
+        addFaces(fs, side_faces, side);
+        addFaces(fs, trunk_faces, trunk);
  		for(Direction d : Direction.values()) {
  			faces.put(d, fs.stream().map((a) -> new MutableQuad(a).rotate(Direction.UP, d, 0.5f, 0.5f, 0.5f).toBakedBlock()).toList());
 		}
 		
 	}
 	
+    private static void addFaces(List<MutableQuad> target, List<MutableQuad> source, @Nullable TextureAtlasSprite texture) {
+        for (MutableQuad face : source) {
+            MutableQuad copy = new MutableQuad(face);
+            if (texture != null) copy.setSpriteAndUVs(texture);
+            target.add(copy);
+        }
+    }
+
 	@Override
 	public @NotNull List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side,
 			@NotNull RandomSource rand, @NotNull ModelData data, @Nullable RenderType renderType) {

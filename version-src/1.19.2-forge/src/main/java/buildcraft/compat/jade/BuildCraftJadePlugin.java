@@ -4,6 +4,8 @@
  */
 package buildcraft.compat.jade;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.lib.balance.BalanceConfig;
 
 import buildcraft.lib.platform.registry.BCRegistryEntry;
@@ -1104,7 +1106,7 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
             BlockState state = blockAccessor.getBlockState();
             Block block = state.getBlock();
             if (blockAccessor.getBlockEntity() instanceof TileEngineBase_BC8 engine) {
-                return Component.translatable(engineNameKey(engine)).withStyle(ChatFormatting.WHITE);
+                return Component.translatable(ChristmasNames.engineNameKey(engineNameKey(engine))).withStyle(ChatFormatting.WHITE);
             }
             if (blockAccessor.getBlockEntity() instanceof TilePipeHolder holder) {
                 CompoundTag root = blockAccessor.getServerData().getCompound(DATA_ROOT);
@@ -1122,10 +1124,12 @@ public final class BuildCraftJadePlugin implements snownee.jade.api.IWailaPlugin
                 }
             }
             if (state.hasProperty(BuildCraftProperties.ENGINE_TYPE)) {
-                return Component.translatable(engineNameKey(state)).withStyle(ChatFormatting.WHITE);
+                return Component.translatable(ChristmasNames.engineNameKey(engineNameKey(state))).withStyle(ChatFormatting.WHITE);
             }
             if (block instanceof LiquidBlock && isBuildCraftBlock(block)) {
                 var id = ForgeRegistries.BLOCKS.getKey(block);
+                var festive = id == null ? null : ChristmasNames.festiveFluidName(id.getNamespace(), id.getPath());
+                if (festive != null) return festive;
                 String classicName = id == null ? null : buildcraft.energy.OilIndustry.classicFluidName(
                     id.getNamespace(), id.getPath());
                 return classicName == null ? block.getName() : Component.translatable(classicName);

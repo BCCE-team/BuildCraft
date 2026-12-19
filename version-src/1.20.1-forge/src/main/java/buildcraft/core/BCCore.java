@@ -147,6 +147,8 @@ public class BCCore {
         public static final ResourceLocation ENGINE_CREATIVE_TEXTURE_MODEL = new ResourceLocation("buildcraftcore:item/engine_creative");
         public static final ResourceLocation ENGINE_STONE_TEXTURE_MODEL = new ResourceLocation("buildcraftenergy:item/engine_stone");
         public static final ResourceLocation ENGINE_IRON_TEXTURE_MODEL = new ResourceLocation("buildcraftenergy:item/engine_iron");
+        private static final ResourceLocation ENGINE_CHOCOLATE_BLOCK_MODEL =
+            new ResourceLocation("buildcraftenergy:seasonal/engine_chocolate_block");
         public static final ResourceLocation ENGINE_FE_TEXTURE_MODEL = new ResourceLocation("buildcraftenergy:item/engine_fe");
         public static final ResourceLocation DYNAMO_MJ_TEXTURE_MODEL = new ResourceLocation("buildcraftenergy:block/mj_dynamo_texture_probe");
         public static final ResourceLocation ENGINE_LIGHT_SPRITE_MODEL = new ResourceLocation("buildcraftcore:block/engine_trunk_light_sprite");
@@ -181,6 +183,7 @@ public class BCCore {
             event.register(ENGINE_CREATIVE_TEXTURE_MODEL);
             event.register(ENGINE_STONE_TEXTURE_MODEL);
             event.register(ENGINE_IRON_TEXTURE_MODEL);
+            event.register(ENGINE_CHOCOLATE_BLOCK_MODEL);
             event.register(ENGINE_FE_TEXTURE_MODEL);
             event.register(DYNAMO_MJ_TEXTURE_MODEL);
             event.register(ENGINE_LIGHT_SPRITE_MODEL);
@@ -206,7 +209,7 @@ public class BCCore {
                 event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=wood,waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.REDSTONE_BACK, RenderEngine_BC8.REDSTONE_SIDE));
                 event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=creative,waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.CREATIVE_BACK, RenderEngine_BC8.CREATIVE_SIDE));
                 event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=stone,waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.STONE_BACK, RenderEngine_BC8.STONE_SIDE));
-                event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=iron,waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.IRON_BACK, RenderEngine_BC8.IRON_SIDE));
+                event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=iron,waterlogged=" + waterlogged), RenderEngine_BC8.createCombustionBlockModel(event.getModels().get(ENGINE_CHOCOLATE_BLOCK_MODEL)));
                 event.getModels().put(new ModelResourceLocation(new ResourceLocation(BCCore.MODID, "engine"), "type=fe,waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.FE_BACK, RenderEngine_BC8.FE_SIDE));
                 event.getModels().put(new ModelResourceLocation(new ResourceLocation("buildcraftenergy", "mj_dynamo"), "waterlogged=" + waterlogged), new ModelEngine(RenderEngine_BC8.DYNAMO_BACK, RenderEngine_BC8.DYNAMO_SIDE));
             }

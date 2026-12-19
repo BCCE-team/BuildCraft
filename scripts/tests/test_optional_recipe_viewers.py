@@ -209,16 +209,20 @@ public class RecipeViewerPreviewProbe {
             self.assertIn('grid.set((i / width) * 3 + i % width, copy)', source)
 
 
-    def test_fabric_rei_math_compile_dependency(self):
+    def test_fabric_rei_math_is_available_in_rei_dev_runtime_without_bundling(self):
         props = load_properties()
-        self.assertEqual(props['target.26.3-fabric.deps.rei_math'],
-                         'me.shedaniel.cloth:basic-math:0.6.1')
+        for target in TARGETS:
+            if target.endswith('-fabric'):
+                self.assertEqual(props['target.' + target + '.deps.rei_math'],
+                                 'me.shedaniel.cloth:basic-math:0.6.1')
         code = (ROOT / 'build-logic/loaders/fabric-target.gradle').read_text()
         self.assertIn("url = 'https://maven.shedaniel.me/'", code)
         self.assertIn("includeModule 'me.shedaniel.cloth', 'basic-math'", code)
-        self.assertIn("compileOnly requiredProperty('deps.rei_math')", code)
-        self.assertNotIn("runtimeOnly requiredProperty('deps.rei_math')", code)
-        self.assertNotIn("include requiredProperty('deps.rei_math')", code)
+        self.assertIn("def reiMathDependency = requiredProperty('deps.rei_math')", code)
+        self.assertIn('compileOnly reiMathDependency', code)
+        self.assertRegex(code, r"if \(reiRuntimeAvailable && selectedRecipeViewer == 'rei'\) \{\s*"
+                               r"add\(modRuntime, reiMathDependency\)")
+        self.assertNotRegex(code, r"(?m)^\s*include\b[^\n]*reiMathDependency")
 
 
     def test_rei_fabric_entrypoints(self):

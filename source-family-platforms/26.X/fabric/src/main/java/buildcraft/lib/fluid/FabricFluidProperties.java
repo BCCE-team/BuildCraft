@@ -47,7 +47,7 @@ public final class FabricFluidProperties {
     public static int density(Fluid fluid) {
         if (fluid == null || fluid == Fluids.EMPTY) return 0;
         Integer supplied = DENSITIES.get(fluid);
-        if (supplied != null) return supplied;
+        if (supplied != null) return fluid instanceof BCFluid bc && bc.isChristmasPetroleum() ? Math.abs(supplied) : supplied;
         if (fluid.isSame(Fluids.LAVA)) return 3000;
         if (isLighterThanAir(fluid)) return -1000;
         return 1000;
@@ -55,6 +55,7 @@ public final class FabricFluidProperties {
 
     public static boolean isLighterThanAir(Fluid fluid) {
         if (fluid == null || fluid == Fluids.EMPTY) return false;
+        if (fluid instanceof BCFluid bc && bc.isChristmasPetroleum()) return false;
         Integer supplied = DENSITIES.get(fluid);
         if (supplied != null && supplied < 0) return true;
         return FluidVariantAttributes.isLighterThanAir(FluidVariant.of(fluid));

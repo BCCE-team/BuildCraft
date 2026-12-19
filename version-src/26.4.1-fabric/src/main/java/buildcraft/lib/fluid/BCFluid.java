@@ -5,6 +5,9 @@
  */
 package buildcraft.lib.fluid;
 
+import buildcraft.energy.event.ChristmasPetroleum;
+import buildcraft.energy.fluid.BCFluidFlowTiming;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -37,6 +40,7 @@ import buildcraft.lib.fluid.FluidStack;
 
 public class BCFluid extends FlowingFluid {
 	private final Properties properties;
+	private ChristmasPetroleum.Palette christmasPalette;
 	private int colour = 0xFFFFFFFF, light = 0xFF_FF_FF_FF, dark = 0xFF_FF_FF_FF;
 	private boolean isFlammable = false;
 	private int lightOpacity = 0;
@@ -66,7 +70,10 @@ public class BCFluid extends FlowingFluid {
     }
     @Override protected int getSlopeFindDistance(LevelReader level) { return properties.slopeFindDistance; }
     @Override protected int getDropOff(LevelReader level) { return properties.dropOff; }
-    @Override public int getTickDelay(LevelReader level) { return properties.tickDelay; }
+    @Override public int getTickDelay(LevelReader level) {
+        return properties.density < 0 && isChristmasPetroleum()
+            ? BCFluidFlowTiming.worldTickDelay(-properties.density, 0, heatLevel) : properties.tickDelay;
+    }
     @Override protected BlockState createLegacyBlock(FluidState state) {
         return properties.block.get().defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,
             getLegacyLevel(state));
@@ -341,12 +348,21 @@ public class BCFluid extends FlowingFluid {
 		return colour;
 	}
 
+    public BCFluid withChristmasPetroleum(String family) {
+        christmasPalette = ChristmasPetroleum.palette(family);
+        return this;
+    }
+
+    public boolean isChristmasPetroleum() {
+        return ChristmasPetroleum.active(christmasPalette);
+    }
+
 	public int getLightColour() {
-		return light;
+		return isChristmasPetroleum() ? christmasPalette.light() : light;
 	}
 
 	public int getDarkColour() {
-		return dark;
+		return isChristmasPetroleum() ? christmasPalette.dark() : dark;
 	}
 
 	public BCFluid setColour(int colour) {

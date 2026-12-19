@@ -5,6 +5,9 @@
  */
 package buildcraft.lib.fluid;
 
+import buildcraft.energy.fluid.BCFluidFlowTiming;
+import buildcraft.energy.fluid.BCFluidType;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -359,6 +362,14 @@ public abstract class BCFluid extends ForgeFlowingFluid {
 		this.heatLevel = heat;
 		return this;
 	}
+
+    @Override
+    public int getTickDelay(LevelReader level) {
+        if (getFluidType() instanceof BCFluidType type && type.usesHolidayLiquidFlow()) {
+            return BCFluidFlowTiming.worldTickDelay(1, 0, getHeatValue());
+        }
+        return super.getTickDelay(level);
+    }
 
 	public int getHeatValue() {
 		return heatLevel;

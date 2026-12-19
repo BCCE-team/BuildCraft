@@ -1,6 +1,16 @@
 {
   "sources": [
     {
+      "type": "minecraft:directory",
+      "source": "blocks/engine/chocolate",
+      "prefix": "blocks/engine/chocolate/"
+    },
+    {
+      "type": "minecraft:directory",
+      "source": "blocks/fluids/christmas",
+      "prefix": "blocks/fluids/christmas/"
+    },
+    {
       "type": "minecraft:single",
       "resource": "buildcraftbuilders:addons/filler_planner"
     },

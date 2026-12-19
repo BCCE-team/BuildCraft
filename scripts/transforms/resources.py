@@ -748,6 +748,74 @@ def generate_legacy_resources_from_modern_canonical(
     return generated
 
 
+CHRISTMAS_MODEL_PROPERTY = "buildcraftenergy:christmas_chocolate"
+
+
+def _add_christmas_model(normal: Path, model_id: str, *, modern: bool) -> bool:
+    data = json.loads(normal.read_text(encoding="utf-8"))
+    if modern:
+        stock = data["model"]
+        if stock.get("property") == CHRISTMAS_MODEL_PROPERTY:
+            return False
+        data["model"] = {
+            "type": "minecraft:range_dispatch",
+            "property": CHRISTMAS_MODEL_PROPERTY,
+            "fallback": stock,
+            "entries": [{"threshold": 1.0, "model": {"type": "minecraft:model", "model": model_id}}],
+        }
+    else:
+        overrides = data.setdefault("overrides", [])
+        if any(CHRISTMAS_MODEL_PROPERTY in override.get("predicate", {}) for override in overrides):
+            return False
+        overrides.append({"predicate": {CHRISTMAS_MODEL_PROPERTY: 1.0}, "model": model_id})
+    normal.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return True
+
+
+def _generate_christmas_engine_model(destination_root: Path, *, minecraft: str) -> int:
+    energy = destination_root / "src/main/resources/assets/buildcraftenergy"
+    if not (energy / "models/seasonal/engine_chocolate.json").is_file():
+        return 0
+    modern = _version_tuple(minecraft) >= _version_tuple("1.21.11")
+    stock = energy / ("items" if modern else "models/item") / "engine_iron.json"
+    return int(_add_christmas_model(stock, "buildcraftenergy:seasonal/engine_chocolate", modern=modern))
+
+
+def _generate_fabric_christmas_bucket_models(destination_root: Path, *, minecraft: str, platform: str) -> int:
+    """Wrap stock Fabric models, leaving vanilla/normal overlays intact when off."""
+    if platform != "fabric":
+        return 0
+    energy = destination_root / "src/main/resources/assets/buildcraftenergy"
+    textures = energy / "textures/item/fluid_overlays/christmas"
+    if not textures.is_dir():
+        return 0
+    model_root = energy / "models/item"
+    item_root = energy / "items"
+    modern = _version_tuple(minecraft) >= _version_tuple("1.21.11")
+    generated = 0
+    for overlay in sorted(textures.glob("*.png")):
+        fuel, heat = overlay.stem.rsplit("_", 1)
+        if fuel not in LEGACY_ENERGY_FLUIDS or heat not in ("cool", "hot", "searing"):
+            continue
+        model_path = f"fluid_overlays/christmas/{overlay.stem}_bucket"
+        model_id = f"buildcraftenergy:item/{model_path}"
+        normal = (item_root if modern else model_root) / fuel / f"{heat}_bucket.json"
+        if not normal.is_file():
+            raise ValueError(f"Missing normal Fabric bucket model for {fuel}/{heat}")
+        if not _add_christmas_model(normal, model_id, modern=modern):
+            continue
+        model = {
+            "parent": "minecraft:item/generated",
+            "textures": {
+                "layer0": "minecraft:item/bucket",
+                "layer1": f"buildcraftenergy:item/fluid_overlays/christmas/{overlay.stem}",
+            },
+        }
+        _write_generated_text(model_root / f"{model_path}.json", json.dumps(model, indent=2) + "\n")
+        generated += 2
+    return generated
+
+
 def generate_target_resources(
     destination_root: Path, *, minecraft: str, family: str, platform: str
 ) -> int:
@@ -758,6 +826,8 @@ def generate_target_resources(
         destination_root, minecraft=minecraft, family=family
     )
     generated += generate_modern_item_definitions(destination_root, minecraft=minecraft, platform=platform)
+    generated += _generate_christmas_engine_model(destination_root, minecraft=minecraft)
+    generated += _generate_fabric_christmas_bucket_models(destination_root, minecraft=minecraft, platform=platform)
     generated += generate_legacy_forge_energy_tags(
         destination_root, minecraft=minecraft, family=family, platform=platform
     )

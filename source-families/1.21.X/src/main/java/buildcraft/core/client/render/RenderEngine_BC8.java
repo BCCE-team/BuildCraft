@@ -5,6 +5,7 @@
  */
 package buildcraft.core.client.render;
 
+import buildcraft.energy.event.ChristmasMode;
 import javax.annotation.Nullable;
 
 import buildcraft.lib.compat.RenderCompat;
@@ -70,6 +71,10 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8,
     private static final Identifier TEX_STONE_SIDE = texture("buildcraftenergy", "blocks/engine/stone/side");
     private static final Identifier TEX_IRON_BACK = texture("buildcraftenergy", "blocks/engine/iron/back");
     private static final Identifier TEX_IRON_SIDE = texture("buildcraftenergy", "blocks/engine/iron/side");
+    private static final Identifier TEX_CHOCOLATE_BACK = texture("buildcraftenergy", "blocks/engine/chocolate/back");
+    private static final Identifier TEX_CHOCOLATE_SIDE = texture("buildcraftenergy", "blocks/engine/chocolate/side");
+    private static final Identifier TEX_CHOCOLATE_TRUNK = texture("buildcraftenergy", "blocks/engine/chocolate/trunk");
+    private static final Identifier TEX_CHOCOLATE_CHAMBER = texture("buildcraftenergy", "blocks/engine/chocolate/chamber");
     private static final Identifier TEX_FE_BACK = texture("buildcraftenergy", "blocks/engine/fe/back");
     private static final Identifier TEX_FE_SIDE = texture("buildcraftenergy", "blocks/engine/fe/side");
     private static final Identifier TEX_DYNAMO_BACK = texture("buildcraftenergy", "blocks/mj_dynamo/back");
@@ -165,7 +170,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8,
             (pose, consumer) -> renderBaseCaps(pose, consumer, light, overlay));
         collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(textures.side),
             (pose, consumer) -> renderBaseSides(pose, consumer, light, overlay));
-        collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(TEX_TRUNK),
+        collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(textures.trunk),
             (pose, consumer) -> renderTrunk(pose, consumer, light, overlay));
 
         if (state.visualType == TileEngineBase_BC8.EngineVisualType.MJ_DYNAMO) {
@@ -179,7 +184,7 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8,
         }
 
         if (state.offset > 0.0001F) {
-            collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(TEX_CHAMBER),
+            collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(textures.chamber),
                 (pose, consumer) -> renderChamber(pose, consumer, light, state.offset, overlay));
         }
         collector.submitCustomGeometry(poseStack, RenderCompat.entityCutout(TEX_LIGHT),
@@ -429,7 +434,10 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8,
         return switch (type) {
             case CREATIVE -> new EngineTextures(TEX_CREATIVE_BACK, TEX_CREATIVE_BACK, TEX_CREATIVE_SIDE);
             case STONE -> new EngineTextures(TEX_STONE_BACK, TEX_STONE_BACK, TEX_STONE_SIDE);
-            case IRON -> new EngineTextures(TEX_IRON_BACK, TEX_IRON_BACK, TEX_IRON_SIDE);
+            case IRON -> ChristmasMode.isActive()
+                ? new EngineTextures(TEX_CHOCOLATE_BACK, TEX_CHOCOLATE_BACK, TEX_CHOCOLATE_SIDE,
+                    TEX_CHOCOLATE_TRUNK, TEX_CHOCOLATE_CHAMBER)
+                : new EngineTextures(TEX_IRON_BACK, TEX_IRON_BACK, TEX_IRON_SIDE);
             case FE -> new EngineTextures(TEX_FE_BACK, TEX_FE_BACK, TEX_FE_SIDE);
             case MJ_DYNAMO -> new EngineTextures(TEX_DYNAMO_BACK, TEX_DYNAMO_FRONT, TEX_DYNAMO_SIDE);
             case REDSTONE -> new EngineTextures(TEX_REDSTONE_BACK, TEX_REDSTONE_BACK, TEX_REDSTONE_SIDE);
@@ -495,7 +503,11 @@ public class RenderEngine_BC8 implements BlockEntityRenderer<TileEngineBase_BC8,
         return CHAMBER;
     }
 
-    private record EngineTextures(Identifier back, Identifier front, Identifier side) {
+    private record EngineTextures(Identifier back, Identifier front, Identifier side,
+        Identifier trunk, Identifier chamber) {
+        EngineTextures(Identifier back, Identifier front, Identifier side) {
+            this(back, front, side, TEX_TRUNK, TEX_CHAMBER);
+        }
     }
 
     public static class EngineRenderState extends BlockEntityRenderState {

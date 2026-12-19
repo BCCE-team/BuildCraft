@@ -24,5 +24,6 @@ public final class FabricEnergyClient {
         BCEnergyClientRenderers.register(PlatformClientRegistration.renderers());
         BCEnergySprites.init();
         FabricEnergyFluidRendering.bootstrap();
+        FabricChristmasItemModels.bootstrap();
     }
 }

@@ -1,5 +1,7 @@
 package buildcraft.core.item;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.core.BCCoreConfig;
 
 import buildcraft.lib.misc.FluidStackUtil;
@@ -46,6 +48,8 @@ public class ItemFragileFluidContainer extends Item implements FluidDropProvider
             return Component.translatable(getDescriptionId(), Component.translatable("buildcraft.error.empty_fluid"));
         }
         if (fluid.getFluid() instanceof BCFluid bcFluid && bcFluid.isHeatable()) {
+            var festive = ChristmasNames.festiveFluidDescription(fluid.getDescriptionId());
+            if (festive != null) return Component.translatable(getDescriptionId(), festive);
             return Component.translatable(getDescriptionId(), bcFluid.getBareLocalizedName(fluid))
                 .copy().append(Component.translatable("buildcraft.fluid.heat_" + bcFluid.getHeatValue()));
         }

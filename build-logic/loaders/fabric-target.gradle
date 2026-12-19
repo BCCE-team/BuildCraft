@@ -279,8 +279,13 @@ dependencies {
         }
     }
     // REI's widget signatures use Point/Rectangle from Cloth Config's nested jar.
-    // Runtime obtains basic-math from Cloth Config itself; do not bundle it twice.
-    compileOnly requiredProperty('deps.rei_math')
+    // A remapped Loom dev run may not put that nested library on the classpath.
+    // Add it only for REI dev runtime; never embed it in the BuildCraft JAR.
+    def reiMathDependency = requiredProperty('deps.rei_math')
+    compileOnly reiMathDependency
+    if (reiRuntimeAvailable && selectedRecipeViewer == 'rei') {
+        add(modRuntime, reiMathDependency) { transitive = false }
+    }
     add(modCompile, requiredProperty('deps.emi'))
     if (emiRuntimeAvailable) {
         if (selectedRecipeViewer == 'emi') add(modRuntime, requiredProperty('deps.emi'))

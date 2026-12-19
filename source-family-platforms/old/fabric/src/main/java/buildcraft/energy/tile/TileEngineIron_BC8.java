@@ -6,6 +6,8 @@
 
 package buildcraft.energy.tile;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.lib.compat.neoforge263.fluids.IFluidHandler.FluidAction;
 
 import buildcraft.lib.internal.core.IFluidFilter;
@@ -635,7 +637,8 @@ public class TileEngineIron_BC8 extends TileEngineBase_BC8 implements MenuProvid
 
     @Override
     public Component getDisplayName() {
-        return Component.translatable("block.buildcraftcore.engine_"+this.getBlockState().getValue(BuildCraftProperties.ENGINE_TYPE).getSerializedName());
+        return Component.translatable(ChristmasNames.engineNameKey(
+            "block.buildcraftcore.engine_" + this.getBlockState().getValue(BuildCraftProperties.ENGINE_TYPE).getSerializedName()));
     }
 
 

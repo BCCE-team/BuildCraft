@@ -1,0 +1,9 @@
+{
+  "parent": "buildcraftlib:block/engine_base",
+  "textures": {
+    "particle": "#back",
+    "back": "buildcraftenergy:blocks/engine/chocolate/back",
+    "side": "buildcraftenergy:blocks/engine/chocolate/side",
+    "trunk": "buildcraftenergy:blocks/engine/chocolate/trunk"
+  }
+}

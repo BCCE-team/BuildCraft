@@ -4,6 +4,8 @@
  */
 package buildcraft.energy;
 
+import buildcraft.energy.event.ChristmasNames;
+
 import buildcraft.energy.fluid.BoatFluidPhysics;
 import buildcraft.energy.fluid.BCFluidFlowTiming;
 import buildcraft.energy.fluid.BCLiquidBlock;
@@ -158,7 +160,8 @@ public final class BCEnergyFluids {
         FluidVariantAttributes.register(source, new FluidVariantAttributeHandler() {
             @Override
             public Component getName(FluidVariant variant) {
-                return Component.translatable(OilIndustry.petroleumFluidDescriptionId(path));
+                return ChristmasNames.fluidName("buildcraftenergy", path,
+                    () -> Component.translatable(OilIndustry.petroleumFluidDescriptionId(path)));
             }
         });
     }
@@ -193,6 +196,8 @@ public final class BCEnergyFluids {
             () -> new BucketItem(source.get(), RegistryCompat.itemProperties(
                 new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET))) {
                 @Override public net.minecraft.network.chat.Component getName(ItemStack stack) {
+                    var festive = ChristmasNames.festiveBucketName(name, heat);
+                    if (festive != null) return festive;
                     String classic = OilIndustry.classicBucketName(name, heat);
                     return classic == null ? super.getName(stack) : net.minecraft.network.chat.Component.translatable(classic);
                 }
@@ -211,9 +216,9 @@ public final class BCEnergyFluids {
         // Like NeoForge, ordinary oil has no special source-radius restriction.
         // Only the spout oil defined below has SPOUT_OIL_SPREAD_LIMIT.
         refs.source = FLUIDS.register(fluidName,
-            () -> new BCFluid.Source(properties).setColour(data[4], data[5]));
+            () -> new BCFluid.Source(properties).setColour(data[4], data[5]).withChristmasPetroleum(name));
         refs.flowing = FLUIDS.register(fluidName + "_flowing",
-            () -> new BCFluid.Flowing(properties).setColour(data[4], data[5]));
+            () -> new BCFluid.Flowing(properties).setColour(data[4], data[5]).withChristmasPetroleum(name));
         OIL_SOURCE.add(refs.source);
         OIL_BUCKET.add(bucket);
         OIL_BLOCK.add(block);
@@ -235,9 +240,9 @@ public final class BCEnergyFluids {
                 .tickDelay(30).density(DATA[0][0]).heat(0)
                 .maxSourceSpreadDistance(SPOUT_OIL_SPREAD_LIMIT).flammable(true);
         refs.source = FLUIDS.register("spout_oil",
-            () -> new BCFluid.Source(properties).setColour(DATA[0][4], DATA[0][5]));
+            () -> new BCFluid.Source(properties).setColour(DATA[0][4], DATA[0][5]).withChristmasPetroleum("oil"));
         refs.flowing = FLUIDS.register("spout_oil_flowing",
-            () -> new BCFluid.Flowing(properties).setColour(DATA[0][4], DATA[0][5]));
+            () -> new BCFluid.Flowing(properties).setColour(DATA[0][4], DATA[0][5]).withChristmasPetroleum("oil"));
         SPOUT_OIL_SOURCE = refs.source;
         SPOUT_OIL_FLOWING = refs.flowing;
     }

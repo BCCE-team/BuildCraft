@@ -1,5 +1,7 @@
 package buildcraft.energy.fluid;
 
+import buildcraft.energy.event.ChristmasPetroleum;
+
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,6 +20,8 @@ public final class BCFluidType {
     private final int tintColor;
     private final int fogColor;
     private final float fogDistance;
+    private ChristmasPetroleum.Palette christmasPalette;
+    private int christmasHeat;
 
     public BCFluidType(int density, int viscosity, int temperature, Identifier stillTexture, Identifier flowTexture,
             int tintColor, int fogColor, float fogDistance) {
@@ -31,17 +35,41 @@ public final class BCFluidType {
         this.fogDistance = fogDistance;
     }
 
-    public int getDensity() { return density; }
+    public BCFluidType withChristmasPetroleum(String family, int heat) {
+        christmasPalette = ChristmasPetroleum.palette(family);
+        christmasHeat = heat;
+        return this;
+    }
+
+    public boolean usesHolidayLiquidFlow() {
+        return density < 0 && christmasActive();
+    }
+
+    private boolean christmasActive() {
+        return ChristmasPetroleum.active(christmasPalette);
+    }
+
+    public int getDensity() {
+        return ChristmasPetroleum.density(christmasPalette, density);
+    }
+
+
     public int getViscosity() { return viscosity; }
     public int getTemperature() { return temperature; }
-    public boolean isLighterThanAir() { return density < 0; }
+    public boolean isLighterThanAir() { return getDensity() < 0; }
+
+    private Identifier holidayTexture(Identifier texture) {
+        if (!christmasActive()) return texture;
+        String path = buildcraft.energy.client.ChristmasFluidSprites.path(texture.getPath());
+        return Identifier.fromNamespaceAndPath(texture.getNamespace(), path);
+    }
 
     public Identifier getStillTextureLocation() {
-        return stillTexture;
+        return holidayTexture(stillTexture);
     }
 
     public Identifier getFlowTextureLocation() {
-        return flowTexture;
+        return holidayTexture(flowTexture);
     }
 
     public int getFluidTintColor() {
@@ -49,11 +77,11 @@ public final class BCFluidType {
     }
 
     public int getFogColor() {
-        return fogColor;
+        return christmasActive() ? BCFluidFog.color(christmasPalette.light(), christmasPalette.dark(), christmasHeat) : fogColor;
     }
 
     public float getFogDistance() {
-        return fogDistance;
+        return christmasActive() ? BCFluidFog.distance(getDensity()) : fogDistance;
     }
 
     /**

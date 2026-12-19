@@ -5,6 +5,9 @@
  */
 package buildcraft.lib.fluid;
 
+import buildcraft.energy.event.ChristmasNames;
+import buildcraft.energy.fluid.BCFluidFlowTiming;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -17,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -76,9 +80,20 @@ public class BCFluid extends BaseFlowingFluid {
     }
 
     public buildcraft.energy.fluid.BCFluidType bcPhysics() { return physics; }
-    @Override public int getTickDelay(LevelReader level) { return tickDelay; }
+    @Override public int getTickDelay(LevelReader level) {
+        return physics.usesHolidayLiquidFlow()
+            ? BCFluidFlowTiming.worldTickDelay(1, 0, getHeatValue()) : tickDelay;
+    }
     @Override public boolean move(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.phys.Vec3 movement, double gravity) {
         return physics.move(entity, movement, gravity);
+    }
+    @Override public Component getDescription() {
+        var festive = ChristmasNames.festiveFluidDescription(super.getDescriptionId());
+        return festive == null ? super.getDescription() : festive;
+    }
+    @Override public Component getDescription(FluidStack stack) {
+        var festive = ChristmasNames.festiveFluidDescription(super.getDescriptionId());
+        return festive == null ? super.getDescription(stack) : festive;
     }
     @Override public String getDescriptionId() {
         return buildcraft.energy.OilIndustry.fluidDescriptionId(super.getDescriptionId());

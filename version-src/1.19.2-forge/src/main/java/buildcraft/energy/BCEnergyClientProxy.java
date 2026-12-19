@@ -8,6 +8,7 @@ package buildcraft.energy;
 
 import buildcraft.lib.platform.client.PlatformClientRegistration;
 import buildcraft.energy.BCEnergyClientRenderers;
+import buildcraft.energy.client.ChristmasItemModels;
 import buildcraft.core.client.render.RenderEngine_BC8;
 import buildcraft.energy.client.gui.GuiDynamoMJ;
 import buildcraft.energy.client.gui.GuiEngineFE;
@@ -30,6 +31,7 @@ public abstract class BCEnergyClientProxy {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            ChristmasItemModels.register(BCEnergyBlocks.ENGINE_IRON_ITEM.get());
             registerLiquidRenderLayers();
             PlatformClientRegistration.directScreens().register(BCEnergyGuis.MENU_STONE.get(), GuiEngineStone_BC8::new);
             PlatformClientRegistration.directScreens().register(BCEnergyGuis.MENU_IRON.get(), GuiEngineIron_BC8::new);

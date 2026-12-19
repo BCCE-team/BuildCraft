@@ -6,6 +6,7 @@
 
 package buildcraft.energy;
 
+import buildcraft.energy.event.ChristmasMode;
 import buildcraft.lib.platform.client.ClientAtlas;
 import net.minecraft.resources.ResourceLocation;
 
@@ -34,6 +35,20 @@ public class BCEnergySprites {
     public static void onTextureStitchPre(ClientAtlas.Before event) {
        
         if("textures/atlas/blocks.png".equals(event.getAtlas().location().getPath())) {
+            event.addSprite(new ResourceLocation(BCEnergy.MODID, "blocks/engine/chocolate/back"));
+            event.addSprite(new ResourceLocation(BCEnergy.MODID, "blocks/engine/chocolate/side"));
+            event.addSprite(new ResourceLocation(BCEnergy.MODID, "blocks/engine/chocolate/chamber"));
+            event.addSprite(new ResourceLocation(BCEnergy.MODID, "blocks/engine/chocolate/trunk"));
+            event.addSprite(new ResourceLocation(BCEnergy.MODID, "blocks/engine/chocolate/trunk_item"));
+            if (ChristmasMode.isActive()) {
+                for (String family : BCEnergyFluids.NAME) {
+                    for (String heat : BCEnergyFluids.HEAT_NAMES) {
+                        String path = "blocks/fluids/christmas/" + family + "/" + heat;
+                        event.addSprite(new ResourceLocation(BCEnergy.MODID, path + "_still"));
+                        event.addSprite(new ResourceLocation(BCEnergy.MODID, path + "_flow"));
+                    }
+                }
+            }
 //    		
 //        	event.addSprite(fuel_flow);
 //            event.addSprite(fuel_still);
