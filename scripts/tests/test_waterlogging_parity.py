@@ -166,7 +166,8 @@ class WaterloggingParity(unittest.TestCase):
                                      'Derived default state must preserve WATERLOGGED=false')
 
     def test_engine_custom_models_cover_dry_and_wet_blockstates(self):
-        # Legacy renderers replace baked blockstate models with ModelEngine.
+        # Legacy renderers replace baked blockstate models, including
+        # the seasonal wrapper for the combustion engine.
         # Each additional BlockState property changes the ModelResourceLocation,
         # so an old type-only key leaves the engine's static texture probe on screen.
         engine_json = json.loads((ROOT / 'source-shared/src/main/resources/assets/buildcraftcore/blockstates/engine.json').read_text(encoding='utf-8'))
@@ -180,18 +181,25 @@ class WaterloggingParity(unittest.TestCase):
                 src = self.resolve(target, owner)
                 self.assertIn('for (boolean waterlogged : new boolean[] { false, true })', src)
                 lines = [line.strip() for line in src.splitlines()
-                         if 'event.getModels().put(new ModelResourceLocation(' in line and 'new ModelEngine(' in line]
+                         if 'event.getModels().put(new ModelResourceLocation(' in line
+                         and ('new ModelEngine(' in line
+                              or 'RenderEngine_BC8.createCombustionBlockModel(' in line)]
                 for name in ('wood', 'creative', 'stone', 'iron', 'fe'):
                     key = 'type=' + name
                     for wet in ('false', 'true'):
                         self.assertIn(key + ',waterlogged=' + wet, engine_json['variants'])
                     matches = [line for line in lines if (key + ',waterlogged="') in line]
                     self.assertEqual(1, len(matches), (target, name))
-                    self.assertIn('+ waterlogged', matches[0])
+                    self.assertIn(key + ',waterlogged=" + waterlogged)', matches[0])
+                    factory = ('RenderEngine_BC8.createCombustionBlockModel('
+                               if name == 'iron' else 'new ModelEngine(')
+                    self.assertIn('), ' + factory, matches[0])
                 self.assertEqual(6, len(lines), (target, lines))
                 for wet in ('false', 'true'):
                     self.assertIn('waterlogged=' + wet, dynamo_json['variants'])
-                self.assertTrue(any('waterlogged=" + waterlogged' in line for line in lines), target)
+                dynamo = [line for line in lines if 'mj_dynamo' in line]
+                self.assertEqual(1, len(dynamo), target)
+                self.assertIn('waterlogged=" + waterlogged), new ModelEngine(', dynamo[0])
 
     def test_pipe_dynamic_model_covers_all_blockstates(self):
         owner = 'buildcraft/transport/BCTransportModels.java'
