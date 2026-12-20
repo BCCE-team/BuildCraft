@@ -6,6 +6,7 @@
 package buildcraft.silicon.gui;
 
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -133,12 +134,17 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
             return true;
         }
         if (widthTooNarrow && recipeBook.isVisible()) {
-            return false;
+            // Do not pass clicks behind the compact recipe book to the container.
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     public boolean keyPressed(int a, int b, int c) {
+        if (widthTooNarrow && recipeBook.isVisible() && a == InputConstants.KEY_ESCAPE) {
+            onPress(recipeButton);
+            return true;
+        }
         return RenderCompat.keyPressed(recipeBook, a, b, c) || super.keyPressed(a, b, c);
     }
 

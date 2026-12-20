@@ -146,8 +146,8 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> implement
             return;
         }
         if (recipeBook.isVisible() && widthTooNarrow) {
+            // On 1.21.1 the container background already invokes renderBg.
             renderBackground(guiGraphics, mouseX, mouseY, partialTicks);
-            drawBackgroundLayer(guiGraphics.pose(), mouseX, mouseY, partialTicks);
             recipeBook.render(guiGraphics, mouseX, mouseY, partialTicks);
             renderTooltip(guiGraphics, mouseX, mouseY);
         } else {

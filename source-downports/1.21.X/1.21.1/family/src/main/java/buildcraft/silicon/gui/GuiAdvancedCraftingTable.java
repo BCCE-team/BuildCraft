@@ -140,8 +140,8 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
             return;
         }
         if (recipeBook.isVisible() && this.widthTooNarrow) {
+            // On 1.21.1 the container background already invokes renderBg.
             renderBackground(guiGraphics, mouseX, mouseY, partialTicks);
-            this.drawBackgroundLayer(guiGraphics.pose(), mouseX, mouseY, partialTicks);
             recipeBook.render(guiGraphics, mouseX, mouseY, partialTicks);
             renderTooltip(guiGraphics, mouseX, mouseY);
         } else {

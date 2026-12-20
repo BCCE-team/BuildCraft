@@ -12,6 +12,7 @@ import buildcraft.lib.gui.recipe.GuiRecipeBookPhantom;
 import buildcraft.lib.gui.slot.SlotBase;
 import buildcraft.lib.gui.slot.SlotDisplay;
 import buildcraft.lib.misc.StackUtil;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -156,12 +157,17 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> {
             return true;
         }
         if (widthTooNarrow && recipeBook.isVisible()) {
-            return false;
+            // Do not pass clicks behind the compact recipe book to the container.
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (widthTooNarrow && recipeBook.isVisible() && keyCode == InputConstants.KEY_ESCAPE) {
+            onPress(recipeButton);
+            return true;
+        }
         return RenderCompat.keyPressed(recipeBook, keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers);
     }
 

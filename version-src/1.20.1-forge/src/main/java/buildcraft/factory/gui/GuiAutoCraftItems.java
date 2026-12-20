@@ -147,7 +147,7 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> implement
         }
         if (recipeBook.isVisible() && widthTooNarrow) {
             renderBackground(guiGraphics);
-            drawBackgroundLayer(guiGraphics.pose(), mouseX, mouseY, partialTicks);
+            drawMachineBackground(guiGraphics, partialTicks);
             recipeBook.render(guiGraphics, mouseX, mouseY, partialTicks);
             renderTooltip(guiGraphics, mouseX, mouseY);
         } else {
@@ -161,7 +161,10 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> implement
 
     @Override
     protected void drawBackgroundLayer(com.mojang.blaze3d.vertex.PoseStack pose, int mouseX, int mouseY, float partialTicks) {
-        GuiGraphics guiGraphics = getActiveGraphics();
+        drawMachineBackground(getActiveGraphics(), partialTicks);
+    }
+
+    private void drawMachineBackground(GuiGraphics guiGraphics, float partialTicks) {
         ICON_GUI.drawAt(guiGraphics, mainGui.rootElement);
 
         double progress = container.tile.getProgress(partialTicks);

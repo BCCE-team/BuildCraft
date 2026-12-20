@@ -140,7 +140,7 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
         }
         if (recipeBook.isVisible() && this.widthTooNarrow) {
             renderBackground(guiGraphics);
-            this.drawBackgroundLayer(guiGraphics.pose(), mouseX, mouseY, partialTicks);
+            drawMachineBackground(guiGraphics, partialTicks);
             recipeBook.render(guiGraphics, mouseX, mouseY, partialTicks);
             renderTooltip(guiGraphics, mouseX, mouseY);
         } else {
@@ -155,13 +155,17 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
 
     @Override
 	protected void drawBackgroundLayer(PoseStack pose, int mouseX, int mouseY, float partialTicks) {
-        ICON_GUI.drawAt(getActiveGraphics(), mainGui.rootElement);
+        drawMachineBackground(getActiveGraphics(), partialTicks);
+    }
+
+    private void drawMachineBackground(GuiGraphics guiGraphics, float partialTicks) {
+        ICON_GUI.drawAt(guiGraphics, mainGui.rootElement);
 
         long target = container.tile.getGuiTarget();
         if (target != 0) {
             double v = (double) container.tile.power / target;
             ICON_PROGRESS.drawCutInside(
-                    getActiveGraphics(), new GuiRectangle(
+                    guiGraphics, new GuiRectangle(
                             RECT_PROGRESS.x,
                             (int) (RECT_PROGRESS.y + RECT_PROGRESS.height * Math.max(1 - v, 0)),
                             RECT_PROGRESS.width,
