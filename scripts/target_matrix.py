@@ -81,17 +81,10 @@ def load_targets() -> tuple[Target, ...]:
     return parse_targets(read_properties(TARGETS_PROPERTIES), names)
 
 
-def ci_matrix(targets: tuple[Target, ...]) -> dict:
-    return {"include": [{"target": t.id, "generation": t.generation, "java": t.java} for t in targets]}
-
-
-def compatibility_matrix(targets: tuple[Target, ...]) -> dict:
-    return {"include": [{"target": t.id, "generation": t.generation, "java": t.java, "profile": p}
-                        for t in targets for p in t.profiles]}
-
-
-def client_viewer_matrix(targets: tuple[Target, ...], props: dict[str, str]) -> dict:
-    """Group available viewer launches by target so EMI and REI run in order."""
+def ci_matrix(targets: tuple[Target, ...], props: dict[str, str] | None = None) -> dict:
+    """One job per target, with independently enabled EMI and REI launch steps."""
+    if props is None:
+        props = read_properties(TARGETS_PROPERTIES)
     rows = []
     for t in targets:
         prefix = f"target.{t.id}."
@@ -102,9 +95,13 @@ def client_viewer_matrix(targets: tuple[Target, ...], props: dict[str, str]) -> 
             if enabled not in ("true", "false"):
                 raise ValueError(f"{t.id}: invalid {flag}: {enabled!r}")
             viewers[viewer] = enabled == "true" and bool(props.get(prefix + "deps." + viewer, "").strip())
-        if any(viewers.values()):
-            rows.append({"target": t.id, "generation": t.generation, "java": t.java, **viewers})
+        rows.append({"target": t.id, "generation": t.generation, "java": t.java, **viewers})
     return {"include": rows}
+
+
+def compatibility_matrix(targets: tuple[Target, ...]) -> dict:
+    return {"include": [{"target": t.id, "generation": t.generation, "java": t.java, "profile": p}
+                        for t in targets for p in t.profiles]}
 
 
 def build_matrix(targets: tuple[Target, ...]) -> dict:
@@ -218,13 +215,12 @@ def validate_lock(targets: tuple[Target, ...], lock: dict) -> None:
 
 def validate_plans(targets: tuple[Target, ...], props: dict[str, str]) -> None:
     expected = {t.id for t in targets}
-    ci = [r["target"] for r in ci_matrix(targets)["include"]]
+    ci = [r["target"] for r in ci_matrix(targets, props)["include"]]
     builds = [t for r in build_matrix(targets)["include"] for t in r["targets"].split(",")]
     publications = [r["target"] for r in publication_matrix(targets, props)["include"]]
     for name, actual in (("CI", ci), ("release builds", builds), ("publication", publications)):
         if set(actual) != expected or len(actual) != len(expected):
             raise ValueError(f"{name} does not cover every target exactly once")
-    client_viewer_matrix(targets, props)
     publication_action(targets, props)
 
 
@@ -246,11 +242,9 @@ def check_repository(targets: tuple[Target, ...], props: dict[str, str]) -> None
 
 def write_outputs(targets: tuple[Target, ...], props: dict[str, str], path: Path) -> None:
     compat = compatibility_matrix(targets)
-    client_views = client_viewer_matrix(targets, props)
     # Emit a compact, single-line JSON object for each matrix, as required by GITHUB_OUTPUT.
-    outputs = {"ci_matrix": ci_matrix(targets), "build_matrix": build_matrix(targets),
+    outputs = {"ci_matrix": ci_matrix(targets, props), "build_matrix": build_matrix(targets),
                "compatibility_matrix": compat, "has_compatibility": bool(compat["include"]),
-               "client_viewer_matrix": client_views, "has_client_viewers": bool(client_views["include"]),
                "publication_matrix": publication_matrix(targets, props)}
     with path.open("a", encoding="utf-8") as handle:
         for key, value in outputs.items():

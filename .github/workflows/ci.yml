@@ -29,8 +29,6 @@ jobs:
       ci_matrix: ${{ steps.targets.outputs.ci_matrix }}
       compatibility_matrix: ${{ steps.targets.outputs.compatibility_matrix }}
       has_compatibility: ${{ steps.targets.outputs.has_compatibility }}
-      client_viewer_matrix: ${{ steps.targets.outputs.client_viewer_matrix }}
-      has_client_viewers: ${{ steps.targets.outputs.has_client_viewers }}
 
     steps:
       - name: Checkout
@@ -331,7 +329,8 @@ jobs:
     name: Build, test and smoke ${{ matrix.target }}
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Allow for two additional client launches only where a viewer is configured.
+    timeout-minutes: ${{ (matrix.emi || matrix.rei) && 180 || 150 }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -381,7 +380,7 @@ jobs:
       - name: Install headless client runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xdotool libgl1-mesa-dri libglx-mesa0
+          sudo apt-get install -y xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
           # Minecraft 26.3 uses SDL3/RenderPearl: Xvfb cannot create its requested GLX
           # visual, so install Mesa's CPU Vulkan implementation as a real fallback.
           if [[ "${STONECUTTER_TARGET}" == "26.3-neoforge" || "${STONECUTTER_TARGET}" == "26.3-fabric" || "${STONECUTTER_TARGET}" == "26.4-neoforge" || "${STONECUTTER_TARGET}" == "26.4-fabric" || "${STONECUTTER_TARGET}" == "26.4.1-neoforge" || "${STONECUTTER_TARGET}" == "26.4.1-fabric" ]]; then
@@ -524,6 +523,7 @@ jobs:
           cmp "build/${minecraft}/${jar}" "build/api-abi/verified/${STONECUTTER_TARGET}/${jar}"
 
       - name: Upload verified production JAR and API report
+        id: verified_production
         uses: actions/upload-artifact@v4
         with:
           name: bcce-verified-${{ matrix.target }}
@@ -533,6 +533,7 @@ jobs:
           retention-days: 7
 
       - name: Upload build products and diagnostics
+        id: build_diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -558,6 +559,38 @@ jobs:
             run-modpack-join/${{ matrix.generation }}/${{ matrix.target }}/**/*.log
             run-modpack-join/${{ matrix.generation }}/${{ matrix.target }}/**/logs/**
             run-modpack-join/${{ matrix.generation }}/${{ matrix.target }}/**/crash-reports/**
+
+      # Keep viewer launches separate from each other and from the verified JAR.
+      - name: Start client with EMI
+        id: viewer_emi
+        if: matrix.emi
+        env:
+          CLIENT_RUNTIME_PROFILE: emi
+          CLIENT_STARTUP_TIMEOUT: '900'
+          ALSOFT_DRIVERS: 'null'
+        run: bash scripts/ci-client-smoke.sh
+
+      # A failure with EMI must not hide an independent REI regression.
+      - name: Start client with REI
+        id: viewer_rei
+        if: ${{ !cancelled() && steps.verified_production.outcome == 'success' && steps.build_diagnostics.outcome == 'success' && matrix.rei }}
+        env:
+          CLIENT_RUNTIME_PROFILE: rei
+          CLIENT_STARTUP_TIMEOUT: '900'
+          ALSOFT_DRIVERS: 'null'
+        run: bash scripts/ci-client-smoke.sh
+
+      - name: Upload optional viewer startup diagnostics
+        if: ${{ always() && (steps.viewer_emi.outcome == 'success' || steps.viewer_emi.outcome == 'failure' || steps.viewer_rei.outcome == 'success' || steps.viewer_rei.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bcce-viewer-startup-${{ matrix.target }}-${{ github.run_attempt }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            ci-client-${{ matrix.generation }}-${{ matrix.target }}-*.log
+            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/logs/**
+            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/crash-reports/**
 
   Compatibility:
     if: needs.validate.outputs.has_compatibility == 'true'
@@ -680,86 +713,3 @@ jobs:
           merge-multiple: true
       - name: Require API compatibility on every configured production target
         run: python scripts/verify-api-artifacts.py verify-all --directory build/verified-production-targets
-
-  recipe-viewer-client:
-    name: Optional recipe viewer client startup · ${{ matrix.target }}
-    needs: validate
-    if: needs.validate.outputs.has_client_viewers == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix: ${{ fromJSON(needs.validate.outputs.client_viewer_matrix) }}
-    env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dfile.encoding=UTF-8
-      BUILD_GENERATION: ${{ matrix.generation }}
-      STONECUTTER_TARGET: ${{ matrix.target }}
-      ALSOFT_DRIVERS: 'null'
-      CLIENT_STARTUP_TIMEOUT: '900'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Checkout BuildCraft localizations
-        uses: actions/checkout@v4
-        with:
-          repository: BCCE-team/Localizations
-          ref: ${{ inputs.localizations_ref || 'main' }}
-          path: build/external/localizations
-          persist-credentials: false
-
-      - name: Set up target Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java }}
-      - name: Set up Gradle JVM for 1.21.X
-        if: matrix.generation == '1.21.X'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Prepare headless client runtime
-        id: prepare
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0
-          case "${STONECUTTER_TARGET}" in
-            26.3-*|26.4-*|26.4.1-*)
-              sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools
-              ;;
-          esac
-          chmod +x "builds/${BUILD_GENERATION}/gradlew"
-
-      - name: Start client with EMI
-        if: matrix.emi
-        env:
-          CLIENT_RUNTIME_PROFILE: emi
-        run: bash scripts/ci-client-smoke.sh
-
-      # A failure with EMI must not hide an independent REI regression.
-      - name: Start client with REI
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && matrix.rei }}
-        env:
-          CLIENT_RUNTIME_PROFILE: rei
-        run: bash scripts/ci-client-smoke.sh
-
-      - name: Upload optional viewer startup diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: bcce-viewer-startup-${{ matrix.target }}
-          if-no-files-found: ignore
-          retention-days: 7
-          path: |
-            ci-client-${{ matrix.generation }}-${{ matrix.target }}-*.log
-            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/logs/**
-            run-client-smoke/${{ matrix.generation }}/${{ matrix.target }}/**/crash-reports/**
