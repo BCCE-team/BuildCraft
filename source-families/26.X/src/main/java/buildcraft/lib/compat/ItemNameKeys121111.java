@@ -56,6 +56,7 @@ public final class ItemNameKeys121111 {
             case "buildcraftcore:paintbrush/purple" -> "item.buildcraftcore.paintbrush.purple";
             case "buildcraftcore:paintbrush/red" -> "item.buildcraftcore.paintbrush.red";
             case "buildcraftcore:paintbrush/white" -> "item.buildcraftcore.paintbrush.white";
+            case "buildcraftcore:scraper" -> "item.buildcraftcore.scraper";
             case "buildcraftcore:paintbrush/yellow" -> "item.buildcraftcore.paintbrush.yellow";
             case "buildcraftcore:spring_oil" -> "block.buildcraftcore.spring_oil";
             case "buildcraftcore:spring_water" -> "block.buildcraftcore.spring_water";

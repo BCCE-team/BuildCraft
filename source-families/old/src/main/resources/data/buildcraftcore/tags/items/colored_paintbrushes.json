@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "buildcraftcore:paintbrush/white",
+    "buildcraftcore:paintbrush/orange",
+    "buildcraftcore:paintbrush/magenta",
+    "buildcraftcore:paintbrush/light_blue",
+    "buildcraftcore:paintbrush/yellow",
+    "buildcraftcore:paintbrush/lime",
+    "buildcraftcore:paintbrush/pink",
+    "buildcraftcore:paintbrush/gray",
+    "buildcraftcore:paintbrush/light_gray",
+    "buildcraftcore:paintbrush/cyan",
+    "buildcraftcore:paintbrush/purple",
+    "buildcraftcore:paintbrush/blue",
+    "buildcraftcore:paintbrush/brown",
+    "buildcraftcore:paintbrush/green",
+    "buildcraftcore:paintbrush/red",
+    "buildcraftcore:paintbrush/black"
+  ]
+}

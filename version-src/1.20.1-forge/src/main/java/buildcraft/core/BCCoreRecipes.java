@@ -10,19 +10,26 @@ import java.util.function.Consumer;
 
 import buildcraft.core.item.ItemPaintbrush_BC8;
 import net.minecraft.advancements.critereon.InventoryChangeTrigger.TriggerInstance;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
 import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
 public class BCCoreRecipes extends RecipeProvider {
+    private static final TagKey<Item> COLORED_PAINTBRUSHES = TagKey.create(
+        Registries.ITEM, new ResourceLocation("buildcraftcore", "colored_paintbrushes"));
+
     public static void init() {
     }
 
@@ -43,6 +50,22 @@ public class BCCoreRecipes extends RecipeProvider {
             .unlockedBy("has_" + BCCoreItems.GEAR_WOOD.getId().getPath(),
                 TriggerInstance.hasItems(BCCoreItems.GEAR_WOOD.get()))
             .save(writer);
+
+        ShapedRecipeBuilder.shaped(RecipeCategory.TOOLS, BCCoreItems.SCRAPER.get())
+            .pattern(" iw")
+            .pattern(" gi")
+            .pattern("s  ")
+            .define('i', Items.IRON_NUGGET)
+            .define('s', Items.STICK)
+            .define('g', BCCoreItems.GEAR_WOOD.get())
+            .define('w', Items.IRON_INGOT)
+            .unlockedBy("has_iron_ingot", has(Items.IRON_INGOT))
+            .save(writer);
+
+        ShapelessRecipeBuilder.shapeless(RecipeCategory.TOOLS, BCCoreItems.PAINT_BRUSH.get())
+            .requires(COLORED_PAINTBRUSHES)
+            .unlockedBy("has_colored_paintbrush", has(COLORED_PAINTBRUSHES))
+            .save(writer, "buildcraftcore:paintbrush/recycle");
 
         for (DyeColor colour : DyeColor.values()) {
             ItemPaintbrush_BC8 output = BCCoreItems.PAINT_BRUSHS.get(colour);

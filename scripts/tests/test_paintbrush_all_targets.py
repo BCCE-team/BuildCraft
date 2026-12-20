@@ -36,6 +36,200 @@ def effective(target: str, path: str) -> str:
 
 
 class PaintbrushAllTargetsTest(unittest.TestCase):
+    def test_scraper_registration_and_blank_stack_limit_on_every_target(self):
+        props = load_properties()
+        for target in props["targets"].split(","):
+            with self.subTest(target=target):
+                items = effective(target, "core/BCCoreItems")
+                blank = next(line for line in items.splitlines() if ' PAINT_BRUSH =' in line and '"paintbrush/clean"' in line)
+                scraper = next(line for line in items.splitlines() if ' SCRAPER =' in line and '"scraper"' in line)
+                self.assertIn(".stacksTo(1)", blank)
+                self.assertIn(", null, true)", scraper)
+                self.assertIn(".durability(250)", scraper)
+                self.assertIn('"buildcraftcore:scraper"', effective(target, "lib/CreativeTabManager"))
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK needed")
+    def test_scraper_and_blank_brush_use_real_selected_methods(self):
+        props = load_properties()
+        checked = set()
+        for target in props["targets"].split(","):
+            with self.subTest(target=target):
+                src = effective(target, "core/item/ItemPaintbrush_BC8")
+                # Extract the selected production methods; use a stub world and paint service.
+                signature = src.index("public InteractionResult useOn(UseOnContext ctx)")
+                beyond_use = src.index("\n    }", signature) + len("\n    }")
+                code = src[signature:beyond_use]
+                signature = src.index("public boolean tryBrush(")
+                code += "\n" + src[signature:src.rindex("}")]
+                if "public static boolean shouldOverrideBlockUse" in src:
+                    priority_signature = src.index("public static boolean shouldOverrideBlockUse")
+                    priority_end = src.index("\n    }", priority_signature) + len("\n    }")
+                    code += "\n" + src[priority_signature:priority_end]
+                    priority = """
+        check(!Brush.shouldOverrideBlockUse(new ItemStack(blank), level, pos), "blank blocks interaction");
+        check(Brush.shouldOverrideBlockUse(new ItemStack(scraper), level, pos), "scraper doesn't reach pipe");
+        level.state = new BlockState(new SignBlock());
+        check(!Brush.shouldOverrideBlockUse(new ItemStack(scraper), level, pos), "scraper blocks a sign");
+        check(Brush.shouldOverrideBlockUse(new ItemStack(dyed), level, pos), "dyed brush loses sign priority");
+"""
+                else:
+                    # Legacy Forge uses the same decision directly in its event handler.
+                    signature = src.index("public static void onRightClickBlock")
+                    code += "\n" + src[signature:src.index("\n    }", signature) + len("\n    }")]
+                    priority = """
+        var click = new PlayerInteractEvent.RightClickBlock(new ItemStack(blank), level);
+        Brush.onRightClickBlock(click);
+        check(click.block == null && click.item == null, "blank blocks interaction");
+        click = new PlayerInteractEvent.RightClickBlock(new ItemStack(scraper), level);
+        Brush.onRightClickBlock(click);
+        check(click.block == Event.Result.DENY && click.item == Event.Result.ALLOW, "scraper doesn't reach pipe");
+        level.state = new BlockState(new SignBlock());
+        click = new PlayerInteractEvent.RightClickBlock(new ItemStack(scraper), level);
+        Brush.onRightClickBlock(click);
+        check(click.block == null, "scraper blocks a sign");
+        click = new PlayerInteractEvent.RightClickBlock(new ItemStack(dyed), level);
+        Brush.onRightClickBlock(click);
+        check(click.block == Event.Result.DENY && click.item == Event.Result.ALLOW, "dyed brush loses sign priority");
+"""
+                code = code.replace("ItemPaintbrush_BC8", "Brush")
+                if code in checked:
+                    continue
+                checked.add(code)
+                fixture = """import java.util.function.Consumer;
+public class Main {
+    enum DyeColor { RED }
+    enum InteractionResult { PASS, SUCCESS, FAIL }
+    enum InteractionHand { MAIN_HAND, OFF_HAND }
+    enum EquipmentSlot { MAINHAND, OFFHAND }
+    static class BlockPos {}
+    static class Vec3 {}
+    static class Direction {}
+    static class CompoundTag {}
+    static class BedBlock {}
+    static class ShulkerBoxBlock {}
+    static class BannerBlock {}
+    static class WallBannerBlock {}
+    static class SignBlock {}
+    static class SignBlockEntity {}
+    interface ICustomPaintHandler {}
+    static class Pipe implements ICustomPaintHandler {}
+    record BlockState(Object getBlock) {}
+    static class Level {
+        boolean client;
+        BlockState state = new BlockState(new Pipe());
+        boolean isClientSide() { return client; }
+        BlockState getBlockState(BlockPos p) { return state; }
+        Object getBlockEntity(BlockPos p) { return state.getBlock() instanceof SignBlock ? new SignBlockEntity() : null; }
+    }
+    static class ItemStack {
+        Object item;
+        int damage;
+        ItemStack(Object item) { this.item = item; }
+        Object getItem() { return item; }
+        int getDamageValue() { return damage; }
+        boolean isEmpty() { return item instanceof Brush brush && damage >= (brush.scraper ? 250 : 64); }
+        CompoundTag getTag() { return null; }
+        void setTag(CompoundTag t) {}
+        void hurtAndBreak(int amount, Player p, EquipmentSlot slot) { damage += amount; }
+        void hurtAndBreak(int amount, Player p, Consumer<Player> broken) { damage += amount; }
+    }
+    static class Player {
+        static int replacements;
+        Inventory inventoryMenu = new Inventory();
+        void broadcastBreakEvent(InteractionHand h) {}
+        void broadcastBreakEvent(EquipmentSlot slot) {}
+        void setItemInHand(InteractionHand h, ItemStack s) { replacements++; }
+    }
+    static class Inventory { void broadcastChanges() {} }
+    record UseOnContext(Level getLevel, ItemStack getItemInHand) {
+        Player getPlayer() { return new Player(); }
+        BlockPos getClickedPos() { return new BlockPos(); }
+        InteractionHand getHand() { return InteractionHand.MAIN_HAND; }
+        Vec3 getClickLocation() { return new Vec3(); }
+        Direction getClickedFace() { return new Direction(); }
+    }
+    static class Event { enum Result { DENY, ALLOW } }
+    static class PlayerInteractEvent {
+        static class RightClickBlock {
+            ItemStack stack; Level level; Event.Result block, item;
+            RightClickBlock(ItemStack stack, Level level) { this.stack=stack; this.level=level; }
+            ItemStack getItemStack() { return stack; }
+            Level getLevel() { return level; }
+            BlockPos getPos() { return new BlockPos(); }
+            void setUseBlock(Event.Result r) { block=r; }
+            void setUseItem(Event.Result r) { item=r; }
+        }
+    }
+    static class ItemStackUtil {
+        static CompoundTag getCustomDataOrNull(ItemStack s) { return null; }
+        static void setCustomData(ItemStack s, CompoundTag t) {}
+    }
+    static class BCCoreItems { static Holder PAINT_BRUSH = new Holder(); }
+    static class Holder { ItemStack get() { return new ItemStack(null); } }
+    static class SoundUtil {
+        static int sounds;
+        static void playChangeColour(Level w, BlockPos p, DyeColor c) { sounds++; }
+    }
+    static class BlockInteractionRuntime {
+        static int calls;
+        static DyeColor last;
+        static InteractionResult result = InteractionResult.SUCCESS;
+        static InteractionResult paint(Level w, BlockPos p, BlockState s, Vec3 point, Direction side, DyeColor c, Player a) {
+            calls++; last=c; return result;
+        }
+    }
+    static class Brush {
+        private DyeColor type;
+        private boolean scraper;
+        Brush(DyeColor t, boolean s) { type=t; scraper=s; }
+        InteractionResult paintSignText(Level w, BlockPos p, Player a) { return InteractionResult.PASS; }
+""" + code + """
+    }
+    static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        var blank = new Brush(null, false);
+        var scraper = new Brush(null, true);
+        var dyed = new Brush(DyeColor.RED, false);
+        var level = new Level();
+        var pos = new BlockPos();
+        check(blank.useOn(new UseOnContext(level, new ItemStack(blank))) == InteractionResult.PASS, "blank used");
+        check(!blank.tryBrush(new ItemStack(blank), level, pos, level.state, new Vec3(), new Direction(), null), "blank painted");
+        check(BlockInteractionRuntime.calls == 0 && SoundUtil.sounds == 0, "blank touched world");
+        var tool = new ItemStack(scraper);
+        level.client = true;
+        check(scraper.useOn(new UseOnContext(level, tool)) == InteractionResult.SUCCESS, "scraper failed prediction");
+        check(BlockInteractionRuntime.calls == 0 && tool.damage == 0, "client modified world or stack");
+        level.client = false;
+        check(scraper.useOn(new UseOnContext(level, tool)) == InteractionResult.SUCCESS, "scraper couldn't clear");
+        check(BlockInteractionRuntime.calls == 1 && BlockInteractionRuntime.last == null, "scraper sent color");
+        check(tool.damage == 1 && SoundUtil.sounds == 1, "scraper did not lose exactly one durability");
+        BlockInteractionRuntime.result = InteractionResult.PASS;
+        check(scraper.useOn(new UseOnContext(level, tool)) == InteractionResult.FAIL, "no-op succeeded");
+        check(tool.damage == 1 && SoundUtil.sounds == 1, "no-op wore out the tool or played a sound");
+        BlockInteractionRuntime.result = InteractionResult.SUCCESS;
+        for (int use = 2; use <= 250; use++) {
+            check(scraper.useOn(new UseOnContext(level, tool)) == InteractionResult.SUCCESS, "scraper failed on use " + use);
+            check(tool.isEmpty() == (use == 250), "wrong scraper break point at use " + use);
+        }
+        check(Player.replacements == 0, "broken scraper generated a replacement");
+        var brush = new ItemStack(dyed);
+        check(dyed.useOn(new UseOnContext(level, brush)) == InteractionResult.SUCCESS, "dyed brush failed");
+        check(BlockInteractionRuntime.last == DyeColor.RED && brush.damage == 1, "colored brush regression");
+        brush.damage = 63;
+        check(dyed.useOn(new UseOnContext(level, brush)) == InteractionResult.SUCCESS, "last colored use failed");
+        check(brush.isEmpty() && Player.replacements == 1, "colored brush did not become blank");
+""" + priority + """
+    }
+}
+"""
+                with tempfile.TemporaryDirectory(prefix="bc-scraper-") as temp:
+                    source = Path(temp) / "Main.java"
+                    source.write_text(fixture, encoding="utf-8")
+                    compiled = subprocess.run(["javac", str(source)], capture_output=True, text=True)
+                    self.assertEqual(compiled.returncode, 0, compiled.stderr)
+                    ran = subprocess.run(["java", "-cp", temp, "Main"], capture_output=True, text=True)
+                    self.assertEqual(ran.returncode, 0, ran.stderr)
+
     def test_materialized_paint_handlers_and_bed_pair_are_present_in_all_seven(self):
         for target in TARGETS:
             with self.subTest(target=target):

@@ -313,6 +313,9 @@ jobs:
       - name: Test all-target paintbrush interactions
         run: python -m unittest discover -s scripts/tests -p test_paintbrush_all_targets.py -v
 
+      - name: Test all-target scraper resources
+        run: python -m unittest discover -s scripts/tests -p test_scraper_resources.py -v
+
       - name: Test all-target sign and lens paint
         run: python -m unittest discover -s scripts/tests -p test_sign_lens_paint_all_targets.py -v
 

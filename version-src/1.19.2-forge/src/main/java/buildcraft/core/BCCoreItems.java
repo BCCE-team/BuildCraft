@@ -33,7 +33,8 @@ public class BCCoreItems {
     public static final BCRegistryEntry<Item> GEAR_IRON = ITEMS.register("gears/gear_iron", () -> new Item(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB)));
     public static final BCRegistryEntry<Item> GEAR_GOLD = ITEMS.register("gears/gear_gold", () -> new Item(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB)));
     public static final BCRegistryEntry<Item> GEAR_DIAMOND = ITEMS.register("gears/gear_diamond", () -> new Item(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB)));
-    public static final BCRegistryEntry<ItemPaintbrush_BC8> PAINT_BRUSH = ITEMS.register("paintbrush/clean", () -> new ItemPaintbrush_BC8(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB), null));
+    public static final BCRegistryEntry<ItemPaintbrush_BC8> PAINT_BRUSH = ITEMS.register("paintbrush/clean", () -> new ItemPaintbrush_BC8(new Item.Properties().stacksTo(1).tab(BCCore.BUILDCRAFT_TAB), null));
+    public static final BCRegistryEntry<ItemPaintbrush_BC8> SCRAPER = ITEMS.register("scraper", () -> new ItemPaintbrush_BC8(new Item.Properties().durability(250).tab(BCCore.BUILDCRAFT_TAB), null, true));
     public static final BCRegistryEntry<ItemMarkerConnector> MARKER_CONNECTOR = ITEMS.register("marker_connector", () -> new ItemMarkerConnector(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB).stacksTo(1)));
     public static final BCRegistryEntry<ItemVolumeBox> VOLUME_BOX = ITEMS.register("volume_box", () -> new ItemVolumeBox(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB)));
     public static final BCRegistryEntry<ItemMapLocation> MAP_LOCATION = ITEMS.register("map_location", () -> new ItemMapLocation(new Item.Properties().tab(BCCore.BUILDCRAFT_TAB).stacksTo(16)));

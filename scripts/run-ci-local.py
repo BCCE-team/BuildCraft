@@ -134,6 +134,7 @@ VALIDATE_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Test external localization packaging", _unittest_command("test_localization_packaging.py")),
     ("Test native facade rendering and materials", _unittest_command("test_facade_rendering.py")),
     ("Test all-target paintbrush interactions", _unittest_command("test_paintbrush_all_targets.py")),
+    ("Test all-target scraper resources", _unittest_command("test_scraper_resources.py")),
     ("Test all-target sign and lens paint", _unittest_command("test_sign_lens_paint_all_targets.py")),
     ("Test 26.3 signed normals", _unittest_command("test_signed_normals_263.py")),
     ("Test 26.3 cushion paint", _unittest_command("test_cushion_paint_263.py")),

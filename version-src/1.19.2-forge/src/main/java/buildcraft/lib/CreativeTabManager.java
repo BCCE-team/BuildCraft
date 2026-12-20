@@ -120,6 +120,7 @@ public class CreativeTabManager {
             "buildcraftcore:paintbrush/magenta",
             "buildcraftcore:paintbrush/orange",
             "buildcraftcore:paintbrush/white",
+            "buildcraftcore:scraper",
             "buildcraftcore:list",
             "buildcraftcore:map_location",
 

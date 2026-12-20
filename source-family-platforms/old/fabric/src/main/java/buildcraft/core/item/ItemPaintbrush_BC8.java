@@ -32,12 +32,20 @@ import net.minecraft.world.phys.Vec3;
 
 public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
     
+    private final boolean scraper;
+
     public ItemPaintbrush_BC8(Properties pro, DyeColor color) {
-		super(pro, color);
+        this(pro, color, false);
+    }
+
+    public ItemPaintbrush_BC8(Properties pro, DyeColor color, boolean scraper) {
+        super(pro, color);
+        this.scraper = scraper;
     }
 		
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
+        if (type == null && !scraper) return InteractionResult.PASS;
         Player player = ctx.getPlayer();
         InteractionHand hand = ctx.getHand();
         Level level = ctx.getLevel();
@@ -60,11 +68,11 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
             return InteractionResult.SUCCESS;
         }
 
-        CompoundTag tag = ItemStackUtil.getCustomDataOrNull(stack);
+        CompoundTag tag = scraper ? null : ItemStackUtil.getCustomDataOrNull(stack);
         EquipmentSlot slot = hand == InteractionHand.MAIN_HAND
                 ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
         stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(slot));
-        if (stack.isEmpty()) {
+        if (!scraper && stack.isEmpty()) {
             ItemStack cleanBrush = new ItemStack(BCCoreItems.PAINT_BRUSH.get());
             if (tag != null) {
                 ItemStackUtil.setCustomData(cleanBrush, tag);
@@ -81,10 +89,11 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
      * NeoForge translates this decision into its native useBlock/useItem flags.
      */
     public static boolean shouldOverrideBlockUse(ItemStack brushStack, Level level, BlockPos pos) {
-        if (!(brushStack.getItem() instanceof ItemPaintbrush_BC8 brush) || brush.type == null) {
+        if (!(brushStack.getItem() instanceof ItemPaintbrush_BC8 brush)) {
             return false;
         }
         BlockState state = level.getBlockState(pos);
+        if (brush.type == null) return brush.scraper && state.getBlock() instanceof ICustomPaintHandler;
         return level.getBlockEntity(pos) instanceof SignBlockEntity
                 || state.getBlock() instanceof BedBlock
                 || state.getBlock() instanceof ShulkerBoxBlock
@@ -106,6 +115,7 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
     }
 
     public boolean tryBrush(ItemStack stack, Level world, BlockPos pos, BlockState state, Vec3 hitPos, Direction side, Player player) {
+        if (type == null && !scraper) return false;
         if (type != null && stack.getDamageValue() > 64) {
             return false;
         }

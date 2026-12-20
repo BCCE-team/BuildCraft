@@ -31,12 +31,20 @@ import net.minecraft.world.phys.Vec3;
 
 public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
     
+    private final boolean scraper;
+
     public ItemPaintbrush_BC8(Properties pro, DyeColor color) {
-		super(pro, color);
+        this(pro, color, false);
+    }
+
+    public ItemPaintbrush_BC8(Properties pro, DyeColor color, boolean scraper) {
+        super(pro, color);
+        this.scraper = scraper;
     }
 		
     @Override
 	public InteractionResult useOn(UseOnContext ctx) {
+        if (type == null && !scraper) return InteractionResult.PASS;
         Player player = ctx.getPlayer();
         InteractionHand hand = ctx.getHand();
         Level level = ctx.getLevel();
@@ -50,9 +58,9 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
         if (result != InteractionResult.SUCCESS) return InteractionResult.FAIL;
         SoundUtil.playChangeColour(level, pos, type);
         if (player == null) return InteractionResult.SUCCESS;
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = scraper ? null : stack.getTag();
         stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
-        if (stack.isEmpty()) {
+        if (!scraper && stack.isEmpty()) {
             ItemStack cleanBrush = new ItemStack(BCCoreItems.PAINT_BRUSH.get());
             cleanBrush.setTag(tag);
             player.setItemInHand(hand, cleanBrush);
@@ -68,15 +76,18 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
 
     /**
      * Beds, signs, shulkers and BuildCraft paintable blocks can consume the
-     * right-click before Item.useOn. Give the colored brush precedence so that
+     * right-click before Item.useOn. Give the active paint tool precedence so that
      * installed pipe lenses/facades get the same paint behavior as world blocks.
      */
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getItemStack().getItem() instanceof ItemPaintbrush_BC8 brush) || brush.type == null) {
+        if (!(event.getItemStack().getItem() instanceof ItemPaintbrush_BC8 brush)) {
             return;
         }
         BlockState state = event.getLevel().getBlockState(event.getPos());
-        if (!(event.getLevel().getBlockEntity(event.getPos()) instanceof SignBlockEntity)
+        if (brush.type == null) {
+            // Clear paint on pipes even when their normal click opens a GUI.
+            if (!brush.scraper || !(state.getBlock() instanceof ICustomPaintHandler)) return;
+        } else if (!(event.getLevel().getBlockEntity(event.getPos()) instanceof SignBlockEntity)
                 && !(state.getBlock() instanceof BedBlock
                 || state.getBlock() instanceof ShulkerBoxBlock
                 || state.getBlock() instanceof BannerBlock
@@ -99,6 +110,7 @@ public class ItemPaintbrush_BC8 extends ItemByEnum<DyeColor> {
     }
 
     public boolean tryBrush(ItemStack stack, Level world, BlockPos pos, BlockState state, Vec3 hitPos, Direction side, Player player) {
+        if (type == null && !scraper) return false;
         if (type != null && stack.getDamageValue() > 64) {
             return false;
         }

@@ -716,6 +716,10 @@
     },
     {
       "type": "minecraft:single",
+      "resource": "buildcraftcore:items/scraper"
+    },
+    {
+      "type": "minecraft:single",
       "resource": "buildcraftcore:items/wrench"
     },
     {
