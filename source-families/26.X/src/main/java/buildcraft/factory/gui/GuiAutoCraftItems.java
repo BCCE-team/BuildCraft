@@ -12,10 +12,15 @@ import buildcraft.lib.gui.recipe.GuiRecipeBookPhantom;
 import buildcraft.lib.gui.slot.SlotBase;
 import buildcraft.lib.gui.slot.SlotDisplay;
 import buildcraft.lib.misc.StackUtil;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
+//? if >=26.4 {
+import java.util.List;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+//?}
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -74,12 +79,26 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> {
             }
         });
         leftPos = recipeBook.updateScreenPosition(width, imageWidth);
+        syncRecipeBookSlotPositions();
         recipeButton = new ImageButton(leftPos + 5, height / 2 - 66, 20, 18,
             RecipeBookComponent.RECIPE_BUTTON_SPRITES, this::onPress,
             Component.translatable("gui.recipebook.toggleRecipes"));
         addRenderableWidget(recipeButton);
     }
 
+//? if >=26.4 {
+    @Override
+    protected void updateSlotWidgets() {
+        // These slots synchronize material filters but are only displayed as overlays on the material row.
+        // Including their offscreen coordinates in a native SlotGroup makes its hit box cover the recipe button.
+        List<SlotBase> hiddenFilters = List.of(container.filtterSlots);
+        setSlotWidgets(menu.slots.stream()
+            .filter(slot -> !hiddenFilters.contains(slot))
+            .map(slot -> new SlotWidget(slot, minecraft, imageWidth, leftPos, topPos, SlotWidget.defaultTooltip(minecraft)))
+            .toList());
+    }
+
+//?}
     public void containerTick() {
         super.containerTick();
         recipeBook.tick();
@@ -150,21 +169,30 @@ public class GuiAutoCraftItems extends GuiBC8<ContainerAutoCraftItems> {
         if (button == recipeButton) {
             recipeBook.toggleVisibility();
             leftPos = recipeBook.updateScreenPosition(width, imageWidth);
+            syncRecipeBookSlotPositions();
             recipeButton.setPosition(leftPos + 5, height / 2 - 66);
         }
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
-        if (RenderCompat.mouseClicked(recipeBook, mouseX, mouseY, mouseButton)) {
+        // The narrow recipe book is an overlay: its clicks must not reach hidden container slots.
+        if (widthTooNarrow && recipeBook.isVisible()) {
+            RenderCompat.mouseClicked(recipeBook, mouseX, mouseY, mouseButton);
             return true;
         }
-        if (widthTooNarrow && recipeBook.isVisible()) {
-            return false;
+        // Slot groups can also cover empty space between slots. Give the recipe button first refusal.
+        if (RenderCompat.mouseClicked(recipeButton, mouseX, mouseY, mouseButton)
+            || RenderCompat.mouseClicked(recipeBook, mouseX, mouseY, mouseButton)) {
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (widthTooNarrow && recipeBook.isVisible() && keyCode == InputConstants.KEY_ESCAPE) {
+            onPress(recipeButton);
+            return true;
+        }
         return RenderCompat.keyPressed(recipeBook, keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers);
     }
 

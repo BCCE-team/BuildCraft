@@ -64,6 +64,9 @@ public abstract class BCContainerScreen<T extends AbstractContainerMenu> extends
         return ((BCContainerScreen<?>) screen).bcTopPos();
     }
 
+    // Earlier clients derive slot positions directly from leftPos each frame.
+    protected final void syncRecipeBookSlotPositions() {}
+
     // Stable internal callbacks. Only this boundary constructs or consumes native event records.
     public boolean mouseClicked(double x, double y, int button) { return false; }
     public boolean mouseDragged(double x, double y, int button, double dragX, double dragY) { return false; }

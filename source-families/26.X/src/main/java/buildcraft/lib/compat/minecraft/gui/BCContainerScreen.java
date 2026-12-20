@@ -71,6 +71,13 @@ public abstract class BCContainerScreen<T extends AbstractContainerMenu> extends
 //?}
     }
 
+    /** Reposition native slot widgets after the recipe book moves the machine horizontally. */
+    protected final void syncRecipeBookSlotPositions() {
+//? if >=26.4 {
+        updateScreenPositions();
+//?}
+    }
+
     // Stable internal callbacks. Only this boundary constructs or consumes native event records.
     public boolean mouseClicked(double x, double y, int button) { return false; }
     public boolean mouseDragged(double x, double y, int button, double dragX, double dragY) { return false; }

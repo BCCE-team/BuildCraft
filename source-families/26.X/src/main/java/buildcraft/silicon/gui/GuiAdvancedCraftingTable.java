@@ -5,6 +5,7 @@
 package buildcraft.silicon.gui;
 
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -78,6 +79,7 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
             }
         });
         leftPos = recipeBook.updateScreenPosition(width, imageWidth);
+        syncRecipeBookSlotPositions();
         recipeButton = new ImageButton(leftPos + 5, height / 2 - 90, 20, 18,
             RecipeBookComponent.RECIPE_BUTTON_SPRITES, this::onPress,
             Component.translatable("gui.recipebook.toggleRecipes"));
@@ -126,21 +128,29 @@ public class GuiAdvancedCraftingTable extends GuiBC8<ContainerAdvancedCraftingTa
         if (button == recipeButton) {
             recipeBook.toggleVisibility();
             leftPos = recipeBook.updateScreenPosition(width, imageWidth);
+            syncRecipeBookSlotPositions();
             recipeButton.setPosition(this.leftPos + 5, this.height / 2 - 90);
         }
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
-        if (recipeBook.mouseClicked(mouseX, mouseY, mouseButton)) {
+        if (widthTooNarrow && recipeBook.isVisible()) {
+            recipeBook.mouseClicked(mouseX, mouseY, mouseButton);
             return true;
         }
-        if (widthTooNarrow && recipeBook.isVisible()) {
-            return false;
+        // Slot groups can cover the toggle even where there is no individual slot.
+        if (RenderCompat.mouseClicked(recipeButton, mouseX, mouseY, mouseButton)
+            || recipeBook.mouseClicked(mouseX, mouseY, mouseButton)) {
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     public boolean keyPressed(int a, int b, int c) {
+        if (widthTooNarrow && recipeBook.isVisible() && a == InputConstants.KEY_ESCAPE) {
+            onPress(recipeButton);
+            return true;
+        }
         return recipeBook.keyPressed(a, b, c) || super.keyPressed(a, b, c);
     }
 
