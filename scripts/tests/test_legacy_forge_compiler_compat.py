@@ -242,6 +242,91 @@ class LegacyForgeCompilerCompatibilityTests(unittest.TestCase):
                 self.assertIn("copied.setAmount(Math.max(0, millibuckets));", source)
                 self.assertIn("restoreUnexpectedFluid(fluidHandler, copyWithAmount(toAdd,", source)
 
+    def test_forge_1_20_1_fragile_shard_holiday_name(self):
+        from java_fixture_support import extract_java_member, run_java_probe
+        from source_lookup import read_materialized_java
+        source = read_materialized_java(
+            "1.20.1-forge", "src/main/java/buildcraft/core/item/ItemFragileFluidContainer.java"
+        )
+        member = extract_java_member(source, "public Component getName(ItemStack stack)")
+        # Model only the 47.4.10 FluidStack naming API: getTranslationKey is
+        # stack-aware; getDescriptionId() is not a Forge FluidStack method.
+        probe = """package buildcraft.energy.event;
+import buildcraft.energy.OilIndustry;
+import net.minecraft.network.chat.Component;
+public class ForgeShardProbe {
+    static class BCFluid {
+        boolean isHeatable() { return true; }
+        int getHeatValue() { return 2; }
+        Component getBareLocalizedName(FluidStack stack) { return Component.literal("bare name"); }
+    }
+    record FluidStack(Object raw, String key) {
+        boolean isEmpty() { return raw == null; }
+        Object getRawFluid() { return raw; }
+        String getTranslationKey() { return OilIndustry.fluidDescriptionId(key); }
+        Component getDisplayName() { return Component.literal("standard display name"); }
+    }
+    record ItemStack(FluidStack fluid) {}
+    static FluidStack getFluid(ItemStack stack) { return stack.fluid(); }
+    String getDescriptionId() { return "shard"; }
+    /*NAME*/
+    static void expect(String value, FluidStack fluid) {
+        var actual = new ForgeShardProbe().getName(new ItemStack(fluid)).toString();
+        if (!value.equals(actual)) throw new AssertionError(actual + " != " + value);
+    }
+    public static void main(String[] args) {
+        var heat = new FluidStack(new BCFluid(), "fluid_type.buildcraftenergy.oil_heat_2");
+        var classic = new FluidStack(new BCFluid(), "fluid_type.buildcraftenergy.fuel_dense");
+        var foreign = new FluidStack(new Object(), "fluid_type.other.oil");
+        ChristmasMode.apply("always");
+        expect("shard[buildcraft.christmas.buildcraft.fluid.heat_2[buildcraft.christmas.fluid.oil]]", heat);
+        OilIndustry.setServerMode(OilIndustry.Mode.CLASSIC);
+        expect("shard[buildcraft.christmas.buildcraft.fluid.heat_0[buildcraft.christmas.fluid.fuel]]", classic);
+        expect("shard[standard display name]", foreign);
+        expect("shard[ERROR! EMPTY FLUID!]", new FluidStack(null, ""));
+        ChristmasMode.apply("disabled");
+        expect("shard[bare name]buildcraft.fluid.heat_2", heat);
+        expect("shard[standard display name]", foreign);
+    }
+}
+""".replace("/*NAME*/", member)
+        shared = ROOT / "source-shared/src/main/java"
+        input_files = {rel: (shared / rel).read_text(encoding="utf-8") for rel in (
+            "buildcraft/energy/event/ChristmasNames.java",
+            "buildcraft/energy/event/ChristmasMode.java",
+            "buildcraft/energy/OilIndustry.java",
+        )}
+        input_files["ForgeShardProbe.java"] = probe
+        input_files["net/minecraft/network/chat/Component.java"] = """package net.minecraft.network.chat;
+import java.util.Arrays;
+import net.minecraft.network.chat.contents.TranslatableContents;
+public class Component {
+    protected String text;
+    protected Component(String text) { this.text = text; }
+    public static MutableComponent translatable(String key, Object... args) {
+        return new MutableComponent(args.length == 0 ? key : key + Arrays.toString(args));
+    }
+    public static MutableComponent literal(String text) { return new MutableComponent(text); }
+    public Object getContents() { return new TranslatableContents(text); }
+    public Object getStyle() { return null; }
+    public MutableComponent copy() { return new MutableComponent(text); }
+    @Override public String toString() { return text; }
+}
+"""
+        input_files["net/minecraft/network/chat/MutableComponent.java"] = """package net.minecraft.network.chat;
+public class MutableComponent extends Component {
+    MutableComponent(String text) { super(text); }
+    public MutableComponent withStyle(Object style) { return this; }
+    public MutableComponent append(Component other) { text += other; return this; }
+}
+"""
+        input_files["net/minecraft/network/chat/contents/TranslatableContents.java"] = """package net.minecraft.network.chat.contents;
+public record TranslatableContents(String key) {
+    public String getKey() { return key; }
+}
+"""
+        run_java_probe(input_files, "buildcraft.energy.event.ForgeShardProbe")
+
     def test_forge_assembly_equality_handles_facade_jei_wrappers(self):
         # Execute the actual materialized equals implementation with the same
         # subclass hierarchy used by facades and JEI. List.equals exercises

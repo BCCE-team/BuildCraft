@@ -57,17 +57,25 @@ class Minecraft264RuntimeMetadataTests(unittest.TestCase):
                     self.assertIn('localRuntime(jeiConfigDependency)', adapter)
                     self.assertLess(adapter.index("if (jeiRuntimeAvailable && recipeViewerRuntimeEnabled('jei'))"), adapter.index("optionalProperty('deps.jei_config')"))
 
-    def test_neoforge_jei_stays_compile_only_until_compatible_runtime_exists(self):
+    def test_2641_neoforge_world_join_has_the_compatible_jei_runtime(self):
         target = '26.4.1-neoforge'
         current = _neoforge_build_gradle(self.props, target)
-        previous = _neoforge_build_gradle(self.props, '26.3-neoforge')
-        self.assertIn("compileOnly 'curse.maven:jei-238222:10412664'", current)
-        self.assertNotIn("localRuntime 'curse.maven:jei-238222:", current)
+        pin = 'maven.modrinth:jei:InkqZHxK'
+        self.assertEqual(self.props[f'target.{target}.deps.jei'], pin)
+        self.assertEqual(self.props[f'target.{target}.compat.jei.runtime.enabled'], 'true')
+        self.assertIn(f"compileOnly '{pin}'", current)
+        self.assertIn(f"localRuntime '{pin}'", current)
+        self.assertIn("localRuntime('maven.modrinth:mezzconfig:orSEuevm')", current)
+
+    def test_world_join_still_fails_if_jei_runtime_is_disabled(self):
+        target = '26.4.1-neoforge'
+        disabled = {**self.props, f'target.{target}.compat.jei.runtime.enabled': 'false'}
+        current = _neoforge_build_gradle(disabled, target)
+        pin = self.props[f'target.{target}.deps.jei']
+        self.assertIn(f"compileOnly '{pin}'", current)
+        self.assertNotIn(f"localRuntime '{pin}'", current)
         self.assertNotIn("localRuntime('maven.modrinth:mezzconfig:", current)
-        self.assertIn(f"localRuntime '{self.props['target.26.3-neoforge.deps.jei']}'", previous)
-        self.assertEqual(self.props[f'target.{target}.compat.jei.runtime.enabled'], 'false')
         adapter = (ROOT / 'build-logic/loaders/neoforge-target.gradle').read_text(encoding='utf-8')
-        self.assertIn("!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')", adapter)
         guard = adapter.split("!jeiRuntimeAvailable && ciWorldJoin && recipeViewerRuntimeEnabled('jei')", 1)[1]
         guard = guard.split("dependencies {", 1)[0]
         self.assertIn("tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach", guard)

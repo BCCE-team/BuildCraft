@@ -13,7 +13,12 @@ def createMotorDependency = optionalProperty('deps.create_motor')
 def createMotorPonderDependency = createMotorDependency ? requiredProperty('deps.create_motor_ponder') : null
 def booleanProperty = bc.booleanProperty
 def minecraftVersion = bc.minecraftVersion
-def neoForgeVersion = requiredProperty('deps.neoforge')
+def productionNeoForgeVersion = requiredProperty('deps.neoforge')
+// Optional viewer smoke can exercise the viewer's minimum loader independently
+// of the production loader and the range written to the mod metadata.
+def clientSmokeNeoForgeVersion = bc.ciClientSmokeDirectory != null
+        ? optionalProperty("ci.client.${bc.recipeViewerMod}.neoforge") : ''
+def neoForgeVersion = clientSmokeNeoForgeVersion ?: productionNeoForgeVersion
 def loaderName = bc.loaderName
 def modVersion = bc.modVersion
 def archiveName = bc.archiveName

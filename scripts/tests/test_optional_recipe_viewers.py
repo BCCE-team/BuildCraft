@@ -232,6 +232,26 @@ public class RecipeViewerPreviewProbe {
         self.assertNotIn('roughlyenoughitems', meta['depends'])
 
 
+    def test_neoforge_viewers_use_compatible_architectury_and_emi_smoke_loader(self):
+        props = load_properties()
+        self.assertEqual(props['target.26.2-neoforge.deps.rei_architectury'],
+                         'maven.modrinth:architectury-api:21.1.13+neoforge')
+        self.assertEqual(props['target.26.3-neoforge.deps.rei_architectury'],
+                         'maven.modrinth:architectury-api:22.0.6+neoforge')
+        self.assertEqual(props['target.26.3-neoforge.deps.neoforge'], '26.3.0.64-beta')
+        self.assertEqual(props['target.26.3-neoforge.neoforge.version_range'], '[26.3.0.64-beta,)')
+        self.assertEqual(props['target.26.3-neoforge.ci.client.emi.neoforge'], '26.3.0.76')
+        self.assertNotIn('target.26.3-neoforge.ci.client.rei.neoforge', props)
+
+        common = (ROOT / 'build-logic/common-target.gradle').read_text(encoding='utf-8')
+        self.assertIn('if (ciClientSmoke && (classicPipesWorldJoin || classicPipesRuntimeProfile != recipeViewerMod))',
+                      common)
+        code = (ROOT / 'build-logic/loaders/neoforge-target.gradle').read_text(encoding='utf-8')
+        self.assertRegex(code, r'def clientSmokeNeoForgeVersion = bc\.ciClientSmokeDirectory != null\s*'
+                               r'\? optionalProperty\("ci\.client\.\$\{bc\.recipeViewerMod\}\.neoforge"\) : ' r"''")
+        self.assertIn('def neoForgeVersion = clientSmokeNeoForgeVersion ?: productionNeoForgeVersion', code)
+        self.assertRegex(code, r'neoForge \{\s*version = neoForgeVersion')
+
     def test_optional_recipe_viewer_dependencies_and_runtime_selection(self):
         props = load_properties()
         self.assertEqual(props['common.recipe_viewer_mod'], 'jei')

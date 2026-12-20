@@ -54,7 +54,7 @@ public class ItemFragileFluidContainer extends Item implements FluidDropProvider
             return Component.translatable(getDescriptionId(), Component.literal("ERROR! EMPTY FLUID!"));
         }
         if (fluid.getRawFluid() instanceof BCFluid bcFluid && bcFluid.isHeatable()) {
-            var festive = ChristmasNames.festiveFluidDescription(fluid.getDescriptionId());
+            var festive = ChristmasNames.festiveFluidDescription(fluid.getTranslationKey());
             if (festive != null) return Component.translatable(getDescriptionId(), festive);
             return Component.translatable(getDescriptionId(), bcFluid.getBareLocalizedName(fluid))
                 .copy().append(Component.translatable("buildcraft.fluid.heat_" + bcFluid.getHeatValue()));
