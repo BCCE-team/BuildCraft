@@ -78,16 +78,7 @@ public class ElementHelpInfo {
         int width = Math.max(10, wrapWidth);
         int y = 20;
         if (heading != null) {
-            int headingY = 3;
-            for (String paragraph : heading.getString().split("\\n", -1)) {
-                for (String line : wrap(paragraph, font, width)) {
-                    GuiElementText text = new GuiElementText(gui, container.offset(0, headingY), Component.literal(line), headingColour);
-                    text.setDropShadow(true);
-                    container.add(text);
-                    headingY += font.lineHeight + 1;
-                }
-            }
-            y = Math.max(y, headingY + 7);
+            y = Math.max(y, addHeading(container, width, heading, headingColour) + 7);
         }
         for (String key : localeKeys) {
             if (key == null) {
@@ -109,6 +100,21 @@ public class ElementHelpInfo {
             }
         }
     }
+    /** Draw the heading on its own for the open ledger before any control is selected. */
+    public static int addHeading(GuiElementContainerHelp container, int wrapWidth, Component heading, int colour) {
+        Font font = Minecraft.getInstance().font;
+        int y = 3;
+        for (String paragraph : heading.getString().split("\\n", -1)) {
+            for (String line : wrap(paragraph, font, Math.max(10, wrapWidth))) {
+                GuiElementText text = new GuiElementText(container.gui, container.offset(0, y), Component.literal(line), colour);
+                text.setDropShadow(true);
+                container.add(text);
+                y += font.lineHeight + 1;
+            }
+        }
+        return y;
+    }
+
     private String resolve(String keyOrText) {
         if (keyOrText == null) {
             return "";

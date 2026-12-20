@@ -18,7 +18,7 @@ public final class HelpLedgerLayout {
     }
 
     /** Fit text between the icon/gaps and the edge of the ledger; narrower windows need more wrapping. */
-    public static int textWidth(double panelWidth, int preferredWidth) {
-        return Math.max(10, Math.min(preferredWidth, (int) Math.floor(panelWidth) - 32));
+    public static int textWidth(double panelWidth) {
+        return Math.max(10, (int) Math.floor(panelWidth) - 32);
     }
 }

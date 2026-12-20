@@ -49,7 +49,7 @@ public class GuiGraphicsExtractor {
 package net.minecraft.network.chat;
 public record Component(String name) {
     public static Component translatable(String key, Object... args){
-        return new Component(key.equals("gui.ledger.help.selected") ? "Help: " + ((Component)args[0]).name() : key);
+        return new Component(key.equals("gui.ledger.help.selected") ? "Help: " + ((Component)args[0]).name() : key.equals("gui.ledger.help") ? "Help" : key);
     }
     public static Component literal(String text){return new Component(text);}
     public String getString(){return name;}
@@ -127,9 +127,9 @@ package buildcraft.lib.gui;
 import buildcraft.lib.gui.pos.*;
 import java.util.*;
 public class BuildCraftGui {
-    public double left, mouseX, mouseY;
+    public double left, right=220, mouseX, mouseY;
     public IGuiPosition lowerLeftLedgerPos = IGuiPosition.create(() -> left, () -> 40);
-    public IGuiPosition lowerRightLedgerPos = IGuiPosition.create(() -> 220, () -> 40);
+    public IGuiPosition lowerRightLedgerPos = IGuiPosition.create(() -> right, () -> 40);
     public final IGuiPosition mouse=IGuiPosition.create(() -> mouseX, () -> mouseY);
     public final List<IGuiElement> shownElements = new ArrayList<>();
     public float getLastPartialTicks(){return 1;}
@@ -217,8 +217,8 @@ public final class GuiElementContainerHelp implements IGuiElement {
     public void add(IGuiElement element){elements.add((GuiElementText)element);}
     public double getX(){return pos.getX();}
     public double getY(){return pos.getY();}
-    public double getWidth(){return elements.stream().mapToDouble(IGuiElement::getEndX).max().orElse(0);}
-    public double getHeight(){return elements.stream().mapToDouble(IGuiElement::getEndY).max().orElse(0);}
+    public double getWidth(){return elements.stream().mapToDouble(line->line.getEndX()-getX()).max().orElse(0);}
+    public double getHeight(){return elements.stream().mapToDouble(line->line.getEndY()-getY()).max().orElse(0);}
 }
 """,
     "buildcraft/lib/gui/elem/ToolTip.java": """
@@ -250,6 +250,12 @@ public class HelpLedgerProbe {
         expect(tab.getWidth()==Ledger_Neptune.CLOSED_WIDTH, phase+" width "+tab.getWidth());
         expect(tab.getHeight()==Ledger_Neptune.CLOSED_HEIGHT, phase+" height "+tab.getHeight());
         expect(!tab.shouldDrawOpen(),phase+" should not draw a description");
+    }
+    static void checkIdle(LedgerHelp tab, String phase){
+        expect(tab.getWidth()>Ledger_Neptune.CLOSED_WIDTH, phase+" did not open to the title");
+        expect(tab.getHeight()==Ledger_Neptune.CLOSED_HEIGHT, phase+" left empty vertical space");
+        var page=(GuiElementContainerHelp)tab.getChildElements().get(0);
+        expect(page.elements.size()==1 && page.elements.get(0).txt().get().name().equals("Help"), phase+" missing idle title");
     }
     static IGuiElement element(String title, String text, GuiRectangle area){
         return new IGuiElement() {
@@ -298,10 +304,14 @@ public class HelpLedgerProbe {
 
         mouse(gui,130,48);
         tab.onMouseClicked(0);
+        tab.tick();
+        double firstStep=tab.getWidth();
+        expect(firstStep>22,"open animation did not start");
         settle(tab);
+        expect(tab.getWidth()>firstStep,"opening snapped to the final size");
         render(tab);
         expect(SpriteNineSliced.outlines==2,"compact inspection mode did not outline controls");
-        checkCompact(tab,"inspecting blank area");
+        checkIdle(tab,"inspecting blank area");
         var tips=new ArrayList<ToolTip>();
         tab.addToolTips(tips);
         expect(tips.size()==1 && tips.get(0).title().name().equals("gui.ledger.help.hint"),"idle hint missing");
@@ -326,7 +336,7 @@ public class HelpLedgerProbe {
                                                                   "Small target details",106),"narrow heading did not wrap more");
         gui.shownElements.remove(small);
         settle(tab);
-        checkCompact(tab,"selected control disappeared");
+        checkIdle(tab,"selected control disappeared");
 
         mouse(gui,171,80);
         render(tab);
@@ -334,15 +344,39 @@ public class HelpLedgerProbe {
         verifyWords(GuiElementContainerHelp.last,"Help: large","Large target help",56);
         mouse(gui,tab.getX()+3,tab.getY()+3);
         tab.onMouseClicked(0);
+        tab.tick();
+        expect(tab.shouldDrawOpen(),"closing snapped instead of shrinking");
         settle(tab);
         checkCompact(tab,"turned off");
+        mouse(gui,tab.getX()+3,tab.getY()+3);
+        tab.onMouseClicked(0);
+        settle(tab);
+        checkIdle(tab,"reopened after clearing the previous page");
 
         GuiConfigManager.setting.set(true);
         var otherGui=new BuildCraftGui();
         var persisted=new LedgerHelp(otherGui,false);
         otherGui.left=140;
         settle(persisted);
-        checkCompact(persisted,"persisted inspect mode opened in a new GUI");
+        checkIdle(persisted,"persisted open state");
+
+        var wideGui=new BuildCraftGui();
+        var wide=new LedgerHelp(wideGui,true);
+        wideGui.right=25;
+        String body="A sufficiently long help message for the wide screen";
+        wideGui.shownElements.add(element("Wide",body,new GuiRectangle(10,65,14,16)));
+        mouse(wideGui,13,70);
+        render(wide);
+        settle(wide);
+        var widePage=GuiElementContainerHelp.last;
+        verifyWords(widePage,"Help: Wide",body,261);
+        expect(widePage.elements.size()==3,"long description still uses a fixed 150 px cap or lost text");
+        expect(wide.getWidth()>150,"wide ledger did not size to its natural content");
+        wideGui.right=220;
+        render(wide);
+        expect(wide.getX()+wide.interpWidth<=318,"shrinking the viewport let the ledger overflow one frame");
+        settle(wide);
+        expect(wide.getWidth()<=98,"right ledger exceeds the available screen width");
         System.out.println(checks);
     }
 }

@@ -20,8 +20,9 @@ class HelpLedgerLayoutTest(unittest.TestCase):
                 eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.upwardShift(110, 160, 240), 32);
                 eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.upwardShift(110, 60, 240), 0);
                 eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.upwardShift(110, 400, 240), 108);
-                eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.textWidth(70, 150), 38);
-                eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.textWidth(40, 150), 10);
+                eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.textWidth(70), 38);
+                eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.textWidth(40), 10);
+                eq(buildcraft.lib.gui.ledger.HelpLedgerLayout.textWidth(310), 278);
             }
         }'''
         with tempfile.TemporaryDirectory() as td:
@@ -42,8 +43,8 @@ class HelpLedgerLayoutTest(unittest.TestCase):
             self.assertIn('availableHelpTextWidth()', text, rel)
             self.assertIn('fitToScreen()', text, rel)
             self.assertIn('if (!inspectionEnabled.evaluate())', text, rel)
-            self.assertIn('maxWidth = CLOSED_WIDTH;', text, rel)
-            self.assertIn('maxHeight = CLOSED_HEIGHT;', text, rel)
+            self.assertIn('maxWidth = page == null ? CLOSED_WIDTH', text, rel)
+            self.assertIn('maxHeight = page == null ? CLOSED_HEIGHT', text, rel)
             self.assertNotIn('private void showHint()', text, rel)
 
     def test_ledger_anchors_all_materialization_layers(self):
@@ -59,6 +60,25 @@ class HelpLedgerLayoutTest(unittest.TestCase):
             self.assertIn('positionAnchor.offset', text, path)
             render = text[text.index('public void drawBackground('):]
             self.assertLess(render.index('updateScreenShift();'), render.index('double startY = getY();'), path)
+
+    def test_all_targets_keep_the_idle_title_and_use_viewport_width(self):
+        from source_config import load_properties
+        from source_lookup import read_materialized_java
+
+        for key in load_properties():
+            if not key.startswith('target.') or not key.endswith('.deps.minecraft'):
+                continue
+            target = key.removeprefix('target.').removesuffix('.deps.minecraft')
+            with self.subTest(target=target):
+                prefix = 'src/main/java/buildcraft/lib/gui/ledger/'
+                help_tab = read_materialized_java(target, prefix + 'LedgerHelp.java')
+                ledger = read_materialized_java(target, prefix + 'Ledger_Neptune.java')
+                self.assertIn('ElementHelpInfo.addHeading(page, textWidth, title, getTitleColour());', help_tab)
+                self.assertIn('info.info.addGuiElements(page, textWidth, title, getTitleColour());', help_tab)
+                self.assertIn('HelpLedgerLayout.textWidth(availablePanelWidth())', ledger)
+                self.assertIn('interpWidth = Math.min(interpWidth, availablePanelWidth())', ledger)
+                self.assertIn('setPage(null, availableHelpTextWidth())', help_tab)
+                self.assertEqual(1, help_tab.count('setOpenProperty(inspectionEnabled);'))
 
     def test_additional_context_regions(self):
         for family in ['1.21.X', '26.X']:

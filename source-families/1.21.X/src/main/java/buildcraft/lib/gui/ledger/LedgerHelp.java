@@ -22,6 +22,7 @@ import buildcraft.lib.gui.IGuiElement;
 import buildcraft.lib.gui.config.GuiConfigManager;
 import buildcraft.lib.gui.elem.GuiElementContainerHelp;
 import buildcraft.lib.gui.elem.ToolTip;
+import buildcraft.lib.gui.help.ElementHelpInfo;
 import buildcraft.lib.gui.help.ElementHelpInfo.HelpPosition;
 import buildcraft.lib.gui.pos.IGuiArea;
 import buildcraft.lib.misc.GuiUtil;
@@ -48,18 +49,16 @@ public class LedgerHelp extends Ledger_Neptune {
         return true;
     }
 
-    // Inspecting controls and expanding the description are two different states.
     private final IVariableNodeBoolean inspectionEnabled;
     private HelpPosition selected = null;
-    private int selectedTextWidth;
+    private GuiElementContainerHelp page;
+    private int pageTextWidth;
     private boolean foundAny = false;
 
     public LedgerHelp(BuildCraftGui gui, boolean expandPositive) {
         super(gui, 0xFF_CC_99_FF, expandPositive);
-        // The selected help page supplies its own wrapped heading.
-        openElements.clear();
-        title = Component.translatable("gui.ledger.help");
-        calculateMaxSize();
+        // A newly constructed screen does not have a usable anchor yet.
+        setPage(null, Integer.MAX_VALUE);
 
         Identifier id = Identifier.parse("buildcraftlib:base");
         inspectionEnabled = GuiConfigManager.getOrAddBoolean(id, "ledger.help.is_open", false);
@@ -69,24 +68,25 @@ public class LedgerHelp extends Ledger_Neptune {
     @Override
     public void tick() {
         super.tick();
-        List<HelpPosition> positions = collectHelpPositions();
-        foundAny = !positions.isEmpty();
-
         if (!inspectionEnabled.evaluate()) {
-            clearSelected();
+            // Keep the last page visible while the tab animates shut.
+            if (selected != null && !shouldDrawOpen()) {
+                setPage(null, availableHelpTextWidth());
+            }
             return;
         }
 
-        if (selected != null) {
-            HelpPosition replacement = positions.stream().filter(this::sameTargetAsSelected).findFirst().orElse(null);
-            if (replacement == null) {
-                clearSelected();
-            } else if (!sameContent(replacement, selected) || selectedTextWidth != availableHelpTextWidth()) {
-                setSelected(replacement);
-            } else {
-                // Keep the freshest HelpPosition instance so dynamic providers can replace their object safely.
-                selected = replacement;
-            }
+        int width = availableHelpTextWidth();
+        List<HelpPosition> positions = collectHelpPositions();
+        foundAny = !positions.isEmpty();
+        HelpPosition replacement = selected == null ? null
+            : positions.stream().filter(this::sameTargetAsSelected).findFirst().orElse(null);
+        boolean changedPage = replacement == null ? selected != null : !sameContent(replacement, selected);
+        if (width != pageTextWidth || changedPage) {
+            setPage(replacement, width);
+        } else {
+            // Retain the current provider instance without rebuilding unchanged rows.
+            selected = replacement;
         }
     }
 
@@ -121,7 +121,7 @@ public class LedgerHelp extends Ledger_Neptune {
             }
         }
         if (hovered != null && (!sameTarget(hovered, selected) || !sameContent(hovered, selected))) {
-            setSelected(hovered);
+            setPage(hovered, availableHelpTextWidth());
         }
 
         for (HelpPosition info : positions) {
@@ -144,39 +144,30 @@ public class LedgerHelp extends Ledger_Neptune {
         return positions;
     }
 
-    private void setSelected(HelpPosition info) {
+    private void setPage(HelpPosition info, int textWidth) {
         selected = info;
-        GuiElementContainerHelp container = new GuiElementContainerHelp(gui, positionLedgerInnerStart);
-        selectedTextWidth = availableHelpTextWidth();
-        title = Component.translatable("gui.ledger.help.selected", info.info.getLocalizedTitle());
-        info.info.addGuiElements(container, selectedTextWidth, title, getTitleColour());
-        openElements.clear();
-        openElements.add(container);
-        calculateMaxSize();
-    }
-
-    private void clearSelected() {
-        if (selected == null) {
-            return;
+        pageTextWidth = textWidth;
+        page = new GuiElementContainerHelp(gui, positionLedgerInnerStart);
+        if (info == null) {
+            title = Component.translatable("gui.ledger.help");
+            ElementHelpInfo.addHeading(page, textWidth, title, getTitleColour());
+        } else {
+            title = Component.translatable("gui.ledger.help.selected", info.info.getLocalizedTitle());
+            info.info.addGuiElements(page, textWidth, title, getTitleColour());
         }
-        selected = null;
         openElements.clear();
-        title = Component.translatable("gui.ledger.help");
+        openElements.add(page);
         calculateMaxSize();
-        // With no page left to draw, snap back to the compact inspection tab.
-        setOpenProperty(inspectionEnabled);
     }
 
     @Override
     public void calculateMaxSize() {
-        // The screen anchor is not initialized in the menu constructor. More importantly,
-        // inspection by itself should never open an empty description panel.
-        if (selected == null) {
-            maxWidth = CLOSED_WIDTH;
-            maxHeight = CLOSED_HEIGHT;
-        } else {
-            super.calculateMaxSize();
-        }
+        // Measure the page locally, independent of the screen anchor and the animation.
+        double left = (expandPositive ? 2 : LEDGER_GAP) + 16 + LEDGER_GAP;
+        maxWidth = page == null ? CLOSED_WIDTH
+            : Math.max(CLOSED_WIDTH, left + page.getWidth() + LEDGER_GAP * 2);
+        maxHeight = page == null ? CLOSED_HEIGHT
+            : Math.max(CLOSED_HEIGHT, page.getHeight() + LEDGER_GAP * 3);
     }
 
     @Override

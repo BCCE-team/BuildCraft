@@ -103,10 +103,10 @@ class GuiRegressions(unittest.TestCase):
         self.assertNotIn('setGLColor', ledger)
         help = self.src('lib/gui/ledger/LedgerHelp.java')
         self.assertIn('split.draw(guiGraphics, rect, 0xFF000000', help)
-        # Only selected help wraps; the idle hint is a tooltip rather than a full panel.
-        self.assertIn('selectedTextWidth = availableHelpTextWidth();', help)
-        self.assertIn('info.info.addGuiElements(container, selectedTextWidth, title, getTitleColour());', help)
-        self.assertIn('return HelpLedgerLayout.textWidth(availablePanelWidth(), 150);', ledger)
+        # Both idle and selected headings follow the actual window width.
+        self.assertIn('ElementHelpInfo.addHeading(page, textWidth, title, getTitleColour());', help)
+        self.assertIn('info.info.addGuiElements(page, textWidth, title, getTitleColour());', help)
+        self.assertIn('return HelpLedgerLayout.textWidth(availablePanelWidth());', ledger)
         self.assertIn('new ToolTip(Component.translatable("gui.ledger.help.hint"))', help)
         self.assertIn('gui.ledger.help.hint', self.lang)
         self.assertEqual(2, self.src('lib/gui/elem/GuiElementText.java').count('opaqueRgb(colourValue)'))

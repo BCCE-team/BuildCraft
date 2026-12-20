@@ -179,7 +179,7 @@ public class Ledger_Neptune implements IInteractionElement, IContainingElement {
     }
 
     protected final int availableHelpTextWidth() {
-        return HelpLedgerLayout.textWidth(availablePanelWidth(), 150);
+        return HelpLedgerLayout.textWidth(availablePanelWidth());
     }
 
     private void updateScreenShift() {
@@ -267,6 +267,9 @@ public class Ledger_Neptune implements IInteractionElement, IContainingElement {
 
     public void drawBackground(GuiGraphicsExtractor guiGraphics, float partialTicks) {
         interpWidth = interp(lastWidth, currentWidth, partialTicks);
+        if (fitToScreen()) {
+            interpWidth = Math.min(interpWidth, availablePanelWidth());
+        }
         interpHeight = interp(lastHeight, currentHeight, partialTicks);
         // Recalculate the viewport shift before resolving the background coordinates.
         // Otherwise the background stays at the old position while child elements move.
@@ -398,11 +401,8 @@ public class Ledger_Neptune implements IInteractionElement, IContainingElement {
     }
 
     public double getWidth() {
-        float partialTicks = gui.getLastPartialTicks();
-        if (lastWidth == currentWidth) return currentWidth;
-        else if (partialTicks <= 0) return lastWidth;
-        else if (partialTicks >= 1) return currentWidth;
-        else return lastWidth * (1 - partialTicks) + currentWidth * partialTicks;
+        double width = interp(lastWidth, currentWidth, gui.getLastPartialTicks());
+        return fitToScreen() ? Math.min(width, availablePanelWidth()) : width;
     }
 
     public double getHeight() {
