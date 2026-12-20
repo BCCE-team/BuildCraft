@@ -81,6 +81,11 @@ public class BalanceConfigRuntimeTester {
             values(reg,"10","1.0",10,1.0);
             eq(reg.value(ConfigurationRegistry.MACHINE_BALANCE_SWITCH).orElseThrow(),"false");
             eq(reg.value(ConfigurationRegistry.ROBOT_BALANCE_SWITCH).orElseThrow(),"false");
+            eq(reg.value(PANEL).orElseThrow(), "true");
+            check(BalanceConfig.robotPanelEnabled(), "Fresh defaults must enable the robot panel");
+            reg.openWorld(Path.of("new-world"));
+            check(BalanceConfig.robotPanelEnabled(), "A new world without an override must enable the robot panel");
+            reg.closeWorld();
             eq(BalanceConfig.machine("buildcraftfactory:pump", "energy_per_bucket_mj", 123),123.0);
             eq(BalanceConfig.robot("picker", "movement_speed_multiplier", 7),7.0);
             System.out.println("Fresh built-in balance passed"); return;

@@ -1328,6 +1328,7 @@
   "gui.buildcraftrobotics.robot_processor.max_queue": "Max task queue: %s",
   "gui.buildcraftrobotics.robot_processor.disk.required": "Insert hard drive",
   "gui.buildcraftrobotics.robot_processor.disk.invalid": "Invalid hard drive",
+  "gui.buildcraftrobotics.robot_processor.disk.disabled": "Off in world settings",
   "gui.buildcraftrobotics.robot_processor.disk.power": "Supply MJ power",
   "gui.buildcraftrobotics.robot_processor.no_linked": "No linked",
   "gui.buildcraftrobotics.robot_processor.no_robot_selected": "No robot selected",

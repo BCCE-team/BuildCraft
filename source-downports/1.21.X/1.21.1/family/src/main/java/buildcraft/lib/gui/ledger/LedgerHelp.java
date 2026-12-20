@@ -16,11 +16,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import buildcraft.lib.internal.core.render.ISprite;
 import buildcraft.lib.BCLibSprites;
 import buildcraft.lib.client.sprite.SpriteNineSliced;
+import buildcraft.lib.expression.api.IVariableNode.IVariableNodeBoolean;
 import buildcraft.lib.gui.BuildCraftGui;
 import buildcraft.lib.gui.GuiIcon;
 import buildcraft.lib.gui.IGuiElement;
 import buildcraft.lib.gui.config.GuiConfigManager;
 import buildcraft.lib.gui.elem.GuiElementContainerHelp;
+import buildcraft.lib.gui.elem.ToolTip;
 import buildcraft.lib.gui.help.ElementHelpInfo.HelpPosition;
 import buildcraft.lib.gui.pos.IGuiArea;
 import buildcraft.lib.misc.GuiUtil;
@@ -48,16 +50,22 @@ public class LedgerHelp extends Ledger_Neptune {
         return true;
     }
 
+    // Inspecting controls and expanding the description are two different states.
+    private final IVariableNodeBoolean inspectionEnabled;
     private HelpPosition selected = null;
+    private int selectedTextWidth;
     private boolean foundAny = false;
 
     public LedgerHelp(BuildCraftGui gui, boolean expandPositive) {
         super(gui, 0xFF_CC_99_FF, expandPositive);
+        // The selected help page supplies its own wrapped heading.
+        openElements.clear();
         title = Component.translatable("gui.ledger.help");
         calculateMaxSize();
 
         ResourceLocation id = ResourceLocation.parse("buildcraftlib:base");
-        setOpenProperty(GuiConfigManager.getOrAddBoolean(id, "ledger.help.is_open", false));
+        inspectionEnabled = GuiConfigManager.getOrAddBoolean(id, "ledger.help.is_open", false);
+        setOpenProperty(inspectionEnabled);
     }
 
     @Override
@@ -66,7 +74,7 @@ public class LedgerHelp extends Ledger_Neptune {
         List<HelpPosition> positions = collectHelpPositions();
         foundAny = !positions.isEmpty();
 
-        if (currentWidth == CLOSED_WIDTH && currentHeight == CLOSED_HEIGHT) {
+        if (!inspectionEnabled.evaluate()) {
             clearSelected();
             return;
         }
@@ -75,7 +83,7 @@ public class LedgerHelp extends Ledger_Neptune {
             HelpPosition replacement = positions.stream().filter(this::sameTargetAsSelected).findFirst().orElse(null);
             if (replacement == null) {
                 clearSelected();
-            } else if (!sameContent(replacement, selected)) {
+            } else if (!sameContent(replacement, selected) || selectedTextWidth != availableHelpTextWidth()) {
                 setSelected(replacement);
             } else {
                 // Keep the freshest HelpPosition instance so dynamic providers can replace their object safely.
@@ -96,7 +104,7 @@ public class LedgerHelp extends Ledger_Neptune {
         PoseStack pose = guiGraphics.pose();
         super.drawForeground(guiGraphics, partialTicks);
         RenderSystem.enableBlend();
-        if (!shouldDrawOpen()) {
+        if (!inspectionEnabled.evaluate()) {
             return;
         }
 
@@ -144,26 +152,44 @@ public class LedgerHelp extends Ledger_Neptune {
     private void setSelected(HelpPosition info) {
         selected = info;
         GuiElementContainerHelp container = new GuiElementContainerHelp(gui, positionLedgerInnerStart);
-        info.info.addGuiElements(container, availableHelpTextWidth());
-        removeSelectedContainer();
-        openElements.add(container);
+        selectedTextWidth = availableHelpTextWidth();
         title = Component.translatable("gui.ledger.help.selected", info.info.getLocalizedTitle());
+        info.info.addGuiElements(container, selectedTextWidth, title, getTitleColour());
+        openElements.clear();
+        openElements.add(container);
         calculateMaxSize();
     }
 
     private void clearSelected() {
-        if (selected == null && openElements.size() <= 1) {
+        if (selected == null) {
             return;
         }
         selected = null;
-        removeSelectedContainer();
+        openElements.clear();
         title = Component.translatable("gui.ledger.help");
         calculateMaxSize();
+        // With no page left to draw, snap back to the compact inspection tab.
+        setOpenProperty(inspectionEnabled);
     }
 
-    private void removeSelectedContainer() {
-        while (openElements.size() > 1) {
-            openElements.remove(openElements.size() - 1);
+    @Override
+    public void calculateMaxSize() {
+        // The screen anchor is not initialized in the menu constructor. More importantly,
+        // inspection by itself should never open an empty description panel.
+        if (selected == null) {
+            maxWidth = CLOSED_WIDTH;
+            maxHeight = CLOSED_HEIGHT;
+        } else {
+            super.calculateMaxSize();
+        }
+    }
+
+    @Override
+    public void addToolTips(List<ToolTip> tooltips) {
+        if (inspectionEnabled.evaluate() && selected == null && contains(gui.mouse)) {
+            tooltips.add(new ToolTip(Component.translatable("gui.ledger.help.hint")));
+        } else {
+            super.addToolTips(tooltips);
         }
     }
 

@@ -68,9 +68,27 @@ public class ElementHelpInfo {
 
     /** Wrap to the width actually available beside the open help ledger. */
     public void addGuiElements(GuiElementContainerHelp container, int wrapWidth) {
+        addGuiElements(container, wrapWidth, null, 0);
+    }
+
+    /** Lay out the heading and description together so additional heading lines reserve space. */
+    public void addGuiElements(GuiElementContainerHelp container, int wrapWidth, Component heading, int headingColour) {
         BuildCraftGui gui = container.gui;
         Font font = Minecraft.getInstance().font;
+        int width = Math.max(10, wrapWidth);
         int y = 20;
+        if (heading != null) {
+            int headingY = 3;
+            for (String paragraph : heading.getString().split("\\n", -1)) {
+                for (String line : wrap(paragraph, font, width)) {
+                    GuiElementText text = new GuiElementText(gui, container.offset(0, headingY), Component.literal(line), headingColour);
+                    text.setDropShadow(true);
+                    container.add(text);
+                    headingY += font.lineHeight + 1;
+                }
+            }
+            y = Math.max(y, headingY + 7);
+        }
         for (String key : localeKeys) {
             if (key == null) {
                 y += font.lineHeight + 5;
@@ -83,7 +101,7 @@ public class ElementHelpInfo {
                     y += font.lineHeight + 5;
                     continue;
                 }
-                for (String line : wrap(rawLine, font, Math.max(10, wrapWidth))) {
+                for (String line : wrap(rawLine, font, width)) {
                     GuiElementText elemText = new GuiElementText(gui, container.offset(0, y), Component.literal(line), 0);
                     container.add(elemText);
                     y += elemText.getHeight() + 5;

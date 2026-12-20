@@ -41,6 +41,10 @@ class HelpLedgerLayoutTest(unittest.TestCase):
             self.assertIn('area < smallest', text, rel)
             self.assertIn('availableHelpTextWidth()', text, rel)
             self.assertIn('fitToScreen()', text, rel)
+            self.assertIn('if (!inspectionEnabled.evaluate())', text, rel)
+            self.assertIn('maxWidth = CLOSED_WIDTH;', text, rel)
+            self.assertIn('maxHeight = CLOSED_HEIGHT;', text, rel)
+            self.assertNotIn('private void showHint()', text, rel)
 
     def test_ledger_anchors_all_materialization_layers(self):
         sources = [

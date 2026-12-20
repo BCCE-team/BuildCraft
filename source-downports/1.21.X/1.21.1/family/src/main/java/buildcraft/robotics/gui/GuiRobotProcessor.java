@@ -413,9 +413,7 @@ public class GuiRobotProcessor extends GuiZonePlanner<ContainerRobotProcessor> {
             draggingScrollbar = draggingCargoScrollbar = false;
             selectedRobotId = -1L; selectedStationSide = -1;
             listOffset = cargoOffset = 0;
-            String label = !processorMenu.diskPresent() ? "disk.required"
-                    : !processorMenu.diskMounted() ? "disk.invalid" : "disk.power";
-            panelText(pose, RobotProcessorUiText.text(label), 215, 44, 108, 0xFFA02424);
+            panelText(pose, RobotProcessorUiText.offlineStatus(processorMenu), 215, 44, 108, 0xFFA02424);
             String machineTitle = fitText(title.getString(), 202);
             panelText(pose, machineTitle, 157 - font.width(machineTitle) / 2, 6, 202, 0xFF404040);
             renderEnergyGauge(pose);

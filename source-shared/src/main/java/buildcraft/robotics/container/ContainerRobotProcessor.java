@@ -1,5 +1,6 @@
 package buildcraft.robotics.container;
 
+import buildcraft.lib.balance.BalanceConfig;
 import buildcraft.robotics.RobotTaskNames;
 import buildcraft.robotics.item.ItemHardDisk;
 import buildcraft.robotics.zone.ProcessorDiskLayout;
@@ -72,8 +73,12 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
     private static final int ID_DISK_STATE = ROBOT_IDS.allocId("processor_disk_state");
     public static final int HDD_SLOT = 2;
     public static final int HDD_X = 229, HDD_Y = 22;
-    private record DiskState(boolean present, boolean mounted, boolean online, int revision, int offsetX, int offsetZ, int layer) { }
-    private DiskState diskState = new DiskState(false, false, false, -1, -48, -48, 0);
+    // The presence field has always been a Netty boolean (any non-zero byte is true).
+    // Reserve a non-zero value for this hint without changing the existing frame layout.
+    private static final int HDD_PRESENT_WORLD_DISABLED = 2;
+    private record DiskState(boolean present, boolean mounted, boolean online, int revision,
+                             int offsetX, int offsetZ, int layer, boolean disabledInWorld) { }
+    private DiskState diskState = new DiskState(false, false, false, -1, -48, -48, 0, false);
     private DiskState lastSentDiskState;
     private boolean areaReady;
     public boolean areaReady() { return areaReady; }
@@ -85,6 +90,7 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
     public boolean processorOnline() { return diskState.online(); }
     public boolean diskPresent() { return diskState.present(); }
     public boolean diskMounted() { return diskState.mounted(); }
+    public boolean disabledInWorld() { return diskState.disabledInWorld(); }
     public int mediaRevision() { return diskState.revision(); }
     public int diskLayer() { return diskState.layer(); }
     public ProcessorDiskLayout diskLayout() { return new ProcessorDiskLayout(diskState.offsetX(), diskState.offsetZ()); }
@@ -316,11 +322,15 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
         TileRobotProcessor processor = getProcessor();
         if (playerInventory.player instanceof ServerPlayer && processor != null) {
             ProcessorDiskLayout layout = processor.getDiskLayout();
-            DiskState next = new DiskState(processor.hasHardDisk(), processor.hasMountedDisk(), processor.isOperational(),
-                    processor.getMediaRevision(), layout.offsetX(), layout.offsetZ(), processor.getCurrentSelectedArea());
+            boolean mounted = processor.hasMountedDisk();
+            boolean online = processor.isOperational();
+            DiskState next = new DiskState(processor.hasHardDisk(), mounted, online,
+                    processor.getMediaRevision(), layout.offsetX(), layout.offsetZ(), processor.getCurrentSelectedArea(),
+                    mounted && !online && !BalanceConfig.robotPanelEnabled());
             if (lastSentDiskState == null || next.revision() != lastSentDiskState.revision()
                     || next.online() != lastSentDiskState.online() || next.present() != lastSentDiskState.present()
-                    || next.mounted() != lastSentDiskState.mounted()) {
+                    || next.mounted() != lastSentDiskState.mounted()
+                    || next.disabledInWorld() != lastSentDiskState.disabledInWorld()) {
                 lastSentDiskState = next;
                 diskState = next;
                 resetAreaTransfers();
@@ -328,7 +338,8 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
                 stationSnapshots.clear();
                 requestedCargoRobotId = -1L;
                 sendMessage(ID_DISK_STATE, out -> {
-                    out.writeBoolean(next.present()); out.writeBoolean(next.mounted()); out.writeBoolean(next.online());
+                    out.writeByte(next.disabledInWorld() ? HDD_PRESENT_WORLD_DISABLED : next.present() ? 1 : 0);
+                    out.writeBoolean(next.mounted()); out.writeBoolean(next.online());
                     out.writeInt(next.revision()); out.writeInt(next.offsetX()); out.writeInt(next.offsetZ());
                     out.writeByte(next.layer());
                 });
@@ -653,13 +664,16 @@ public class ContainerRobotProcessor extends ContainerZonePlanner {
             if (buffer.readableBytes() < Integer.BYTES || buffer.readInt() != machine.getMediaRevision()) return;
         }
         if (id == ID_DISK_STATE && side == BCNetworkSide.CLIENT) {
-            boolean present = buffer.readBoolean(), mounted = buffer.readBoolean(), online = buffer.readBoolean();
+            int presentTag = buffer.readUnsignedByte();
+            boolean present = presentTag != 0, mounted = buffer.readBoolean(), online = buffer.readBoolean();
+            boolean disabledInWorld = presentTag == HDD_PRESENT_WORLD_DISABLED;
             int revision = buffer.readInt();
             int offsetX = NetworkSecurity.requireRange(buffer.readInt(), -63, -48, "HDD X offset");
             int offsetZ = NetworkSecurity.requireRange(buffer.readInt(), -63, -48, "HDD Z offset");
             int layer = NetworkSecurity.requireRange(buffer.readUnsignedByte(), 0, 15, "HDD layer");
-            if (online && !mounted || mounted && !present) throw new IOException("Invalid HDD state");
-            diskState = new DiskState(present, mounted, online, revision, offsetX, offsetZ, layer);
+            if (presentTag > HDD_PRESENT_WORLD_DISABLED || online && !mounted || mounted && !present
+                    || disabledInWorld && (!mounted || online)) throw new IOException("Invalid HDD state");
+            diskState = new DiskState(present, mounted, online, revision, offsetX, offsetZ, layer, disabledInWorld);
             snapshots.clear(); stationSnapshots.clear(); cargo.clear(); cargoOnline = false; cargoRobotId = -1L;
             areaReady = false;
             currentAreaSelection = new ZonePlan(); currentLayer = layer;

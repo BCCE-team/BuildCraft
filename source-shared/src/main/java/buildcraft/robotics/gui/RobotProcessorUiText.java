@@ -30,6 +30,12 @@ public final class RobotProcessorUiText {
         return component(key, args).getString();
     }
 
+    static String offlineStatus(ContainerRobotProcessor menu) {
+        return text(!menu.diskPresent() ? "disk.required"
+                : !menu.diskMounted() ? "disk.invalid"
+                : menu.disabledInWorld() ? "disk.disabled" : "disk.power");
+    }
+
     // A narrow machine panel uses the short MJ unit even with long unit names enabled.
     private static Component energyRate(long microMjPerTick) {
         if (BCLibConfig.hidePowerValues) return Component.translatable("buildcraft.value.hidden");

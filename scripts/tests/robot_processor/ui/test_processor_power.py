@@ -15,6 +15,73 @@ ROBOTICS = 'src/main/java/buildcraft/robotics/'
 
 
 class ProcessorPowerTests(unittest.TestCase):
+    def test_world_disabled_hint_preserves_disk_and_power_states_on_the_wire(self):
+        menu_path = ROBOTICS + 'container/ContainerRobotProcessor.java'
+        menu = (JAVA/'robotics/container/ContainerRobotProcessor.java').read_text()
+        encoder = menu.split('sendMessage(ID_DISK_STATE, out -> {', 1)[1].split('});', 1)[0]
+        decoder = menu.split('if (id == ID_DISK_STATE && side == BCNetworkSide.CLIENT) {', 1)[1].split('            snapshots.clear();', 1)[0]
+        disk_state = menu.split('    private static final int HDD_PRESENT_WORLD_DISABLED', 1)[1].split('    private DiskState diskState', 1)[0]
+        ui = (JAVA/'robotics/gui/RobotProcessorUiText.java').read_text()
+        label = ui.split('    static String offlineStatus(', 1)[1].split('    }', 1)[0]
+        for target in ('26.4-neoforge', '26.4-fabric', '26.4.1-neoforge', '26.4.1-fabric'):
+            with self.subTest(target=target):
+                effective = read_materialized_java(target, menu_path)
+                self.assertIn('mounted && !online && !BalanceConfig.robotPanelEnabled()', effective)
+                self.assertIn('next.disabledInWorld() != lastSentDiskState.disabledInWorld()', effective)
+                self.assertIn(encoder, effective)
+                self.assertIn(decoder, effective)
+                self.assertIn('RobotProcessorUiText.offlineStatus(processorMenu)',
+                              read_materialized_java(target, ROBOTICS + 'gui/GuiRobotProcessor.java'))
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp) / 'CheckDisabledHint.java'
+            probe.write_text('''
+import java.io.*;
+class CheckDisabledHint {
+    private static final int HDD_PRESENT_WORLD_DISABLED''' + disk_state + '''
+    private DiskState diskState;
+    record ContainerRobotProcessor(DiskState state) {
+        boolean diskPresent() { return state.present(); }
+        boolean diskMounted() { return state.mounted(); }
+        boolean disabledInWorld() { return state.disabledInWorld(); }
+    }
+    static class NetworkSecurity {
+        static int requireRange(int x, int min, int max, String field) throws IOException {
+            if (x < min || x > max) throw new IOException(field);
+            return x;
+        }
+    }
+    static String text(String key) { return key; }
+    static String offlineStatus(''' + label + '''
+    }
+    void verify(boolean installed, boolean readyDisk, boolean powered, boolean disabled, String expected) throws IOException {
+        var next = new DiskState(installed, readyDisk, powered, 7, -48, -63, 15, disabled);
+        var bytes = new ByteArrayOutputStream();
+        var out = new DataOutputStream(bytes);
+''' + encoder + '''
+        var raw = bytes.toByteArray();
+        var legacy = new DataInputStream(new ByteArrayInputStream(raw));
+        if (raw.length != 16 || legacy.readBoolean() != installed || legacy.readBoolean() != readyDisk
+                || legacy.readBoolean() != powered || legacy.readInt() != 7 || legacy.readInt() != -48
+                || legacy.readInt() != -63 || legacy.readUnsignedByte() != 15 || legacy.available() != 0)
+            throw new AssertionError("Legacy frame changed");
+        var buffer = new DataInputStream(new ByteArrayInputStream(raw));
+''' + decoder + '''
+        if (!diskState.equals(next) || buffer.available() != 0) throw new AssertionError(diskState);
+        if (!online && !expected.equals(offlineStatus(new ContainerRobotProcessor(diskState))))
+            throw new AssertionError(expected);
+    }
+    public static void main(String[] args) throws IOException {
+        var probe = new CheckDisabledHint();
+        probe.verify(true, true, false, true, "disk.disabled");
+        probe.verify(true, true, false, false, "disk.power");
+        probe.verify(true, false, false, false, "disk.invalid");
+        probe.verify(false, false, false, false, "disk.required");
+        probe.verify(true, true, true, false, "");
+    }
+}
+''')
+            subprocess.run(['java', str(probe)], check=True)
+
     def test_exact_long_power_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
             check = Path(tmp) / 'CheckProcessorPower.java'
