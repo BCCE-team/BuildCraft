@@ -604,19 +604,24 @@ def advancement_id(data_root: Path, path: Path) -> str:
     return f"{namespace}:{Path(*parts).with_suffix('').as_posix()}"
 
 
+# Includes the scraper and colored paintbrush recycling recipe unlocks.
+EXPECTED_ADVANCEMENTS = 194
+EXPECTED_RECIPE_ADVANCEMENTS = 149
+
+
 def validate_advancements() -> None:
     legacy_root = TARGETS["1.19.2-forge"] / "src/main/resources/data"
     legacy_files = sorted(legacy_root.glob("*/advancements/**/*.json"))
     legacy_ids = {advancement_id(legacy_root, path) for path in legacy_files}
-    if len(legacy_files) != 192:
-        fail(f"1.19.2-forge: expected 192 advancements, found {len(legacy_files)}")
+    if len(legacy_files) != EXPECTED_ADVANCEMENTS:
+        fail(f"1.19.2-forge: expected {EXPECTED_ADVANCEMENTS} advancements, found {len(legacy_files)}")
 
     for target in ("1.21.1-neoforge",):
         data = TARGETS[target] / "src/main/resources/data"
         all_files = sorted(data.glob("*/advancement/**/*.json"))
         recipe_files = sorted(data.glob("*/advancement/recipe/**/*.json"))
-        if len(all_files) != 192:
-            fail(f"{target}: expected 192 advancements, found {len(all_files)}")
+        if len(all_files) != EXPECTED_ADVANCEMENTS:
+            fail(f"{target}: expected {EXPECTED_ADVANCEMENTS} advancements, found {len(all_files)}")
         current_ids = {advancement_id(data, path) for path in all_files}
         if current_ids != legacy_ids:
             fail(f"{target}: advancement IDs differ from 1.19.2; "
@@ -624,8 +629,8 @@ def validate_advancements() -> None:
                  f"extra={sorted(current_ids - legacy_ids)[:8]}")
         if "buildcraftcore:free_power" not in current_ids:
             fail(f"{target}: restored Redstone Engine free_power advancement is missing")
-        if len(recipe_files) != 147:
-            fail(f"{target}: expected 147 recipe advancements, found {len(recipe_files)}")
+        if len(recipe_files) != EXPECTED_RECIPE_ADVANCEMENTS:
+            fail(f"{target}: expected {EXPECTED_RECIPE_ADVANCEMENTS} recipe advancements, found {len(recipe_files)}")
         recipe_ids = set(recipe_inventory(target))
         referenced_recipes: set[str] = set()
         for path in all_files:
@@ -1429,7 +1434,7 @@ def main() -> None:
     print(
         "Behavior parity OK: 2 newer targets locked to the 1.19.2 reference; "
         f"{len(recipe_inventory('1.19.2-forge'))} recipes compared per target, "
-        "33 loot tables and 192 advancements validated"
+        f"33 loot tables and {EXPECTED_ADVANCEMENTS} advancements validated"
     )
 
 
