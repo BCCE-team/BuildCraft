@@ -9,15 +9,15 @@ Security fixes are prioritized for the **latest stable BCCE release** available 
 | Minecraft version | Mod loader | Status |
 | --- | --- | --- |
 | 1.19.2 | Forge | Supported |
-| 1.20.1 | Forge | Supported |
-| 1.21.1 | NeoForge | Supported |
-| 1.21.11 | NeoForge | Supported |
-| 26.1.2 | NeoForge | Supported |
-| 26.2 | NeoForge | Supported |
-| 26.2 | Fabric | Supported |
-| 26.3 | NeoForge | Supported |
-| 26.3 | Fabric | Supported |
-| 1.21.1 | Forge | Discontinued |
+| 1.20.1 | Forge/Fabric | Supported |
+| 1.21.1 | NeoForge/Fabric | Supported |
+| 1.21.11 | NeoForge/Fabric | Supported |
+| 26.1.2 | NeoForge/Fabric | Supported |
+| 26.2 | NeoForge/Fabric | Supported |
+| 26.3 | NeoForge/Fabric | Supported |
+| 26.4.1 | NeoForge/Fabric | Supported |
+| 26.4 | NeoForge/Fabric | Dropped |
+| 1.21.1 | Forge | Dropped |
 | 1.12.2 | Forge | Paused |
 
 Development builds and older releases may receive fixes at the maintainers' discretion, but are not guaranteed security updates. Planned ports, including other Fabric targets, are not covered until officially released. See the [README](README.md) and [releases](https://github.com/BCCE-team/BuildCraft/releases) for the current support matrix and available versions.
