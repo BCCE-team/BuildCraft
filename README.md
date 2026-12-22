@@ -4,7 +4,7 @@
 
 BuildCraft Community Edition (BCCE) combines the newer foundation of **BuildCraft 8.0.0** with mechanics that were present in **BuildCraft 7.1.27** but were not completed or carried over into BC8, including robotics and building-related features.
 
-The goal of the project is to preserve and continue the classic BuildCraft experience on newer Minecraft versions, restoring missing content and completing unfinished ideas from the original mod without changing its core identity.
+The goal of the project is to preserve and continue the classic BuildCraft experience on newer Minecraft versions, restoring missing content, completing unfinished ideas and developing new automation mechanics, integrations and configuration options without changing its core identity.
 
 ## Downloads
 
@@ -63,7 +63,7 @@ Loader-specific implementation details remain outside the public API, while comm
 
 API v2.1 expanded addon capabilities, including custom pipe behaviours and flows, robot programs, machine integrations and interactions with BuildCraft's internal systems through supported public interfaces. API v2.2 adds typed and versioned addon configuration, runtime capability negotiation based on installed services and registries, independent fuel heat output, and new machine recipe definitions.
 
-The production build requires public API binary-compatibility checks against the published API 2.1 baseline (BCCE 8.0.30), plus independent addon compilation and a precompiled binary-consumer check. Existing targets have a same-target baseline. New Fabric targets without an 8.0.30 release use an explicitly pinned reference from an existing target. These checks do not establish that an addon JAR compiled for one Minecraft version or loader can run unchanged on another.
+The production build requires public API binary-compatibility checks against the published API 2.1 baseline (BCCE 8.0.30), plus independent addon compilation and a precompiled binary-consumer check. Targets published in BCCE 8.0.30 use their own historical JAR as the baseline. Targets introduced later use an explicitly pinned reference from an existing target, including the additional Fabric ports and Minecraft 26.4/26.4.1 NeoForge. These checks do not establish that an addon JAR compiled for one Minecraft version or loader can run unchanged on another.
 
 BCCE uses MJ internally. Forge Energy compatibility is integrated through loader-specific adapters, including the bundled TeamReborn Energy API on Fabric. The default `MJ_ONLY` power mode preserves ordinary MJ-only machinery while allowing dedicated FE conversion blocks and FE pipes. `MJ_AUTOCONVERT_FE` and `DISPLAY_FE` enable automatic conversion. The public API does not depend on native loader energy classes.
 
@@ -77,9 +77,11 @@ Documentation: [BCCE API Documentation](https://bcce-team.github.io/BuildCraft/)
 
 All configured targets use the BCCE configuration editor and storage rather than native loader configuration specs. Modpack creators can configure client preferences, world rules and balance, including addon settings; dedicated-server settings are server-authoritative.
 
-The 8.0.32+ configuration separates built-in machine and robot balance into `config/buildcraft/bcce-machine-balance.ini` and `config/buildcraft/bcce-robotics-balance.ini`. Both remain editable through the Balance tab and are always active, without opt-in switches. Singleplayer uses an installation-wide gameplay profile, while existing dedicated-server worlds keep their own authoritative world settings; the two balance INIs are installation-wide on both sides. Older releases may have different configuration layouts or migration rules.
+Machine and robot balance is stored in `config/buildcraft/bcce-machine-balance.ini` and `config/buildcraft/bcce-robotics-balance.ini`. Since BCCE 8.0.33, each group has its own **Use Custom Balance** switch (`[meta] use_config`) under **Balance > Machines/Robots > General**. Newly generated files are disabled by default; disabling a group restores built-in balance without deleting custom values. Changes take effect after reopening the world or restarting the server.
 
-Datapacks can define or override supported machine recipes and apply absolute, machine-specific recipe blacklists. The blacklist is enforced by the server, not just by recipe viewers.
+Singleplayer uses an installation-wide gameplay profile, while existing dedicated-server worlds keep their own authoritative world settings; the two balance INIs are installation-wide on both sides. Older releases may have different configuration layouts or migration rules.
+
+Datapacks can define or override supported machine recipes and apply absolute, machine-specific recipe blacklists. Supported recipe conditions can also check whether optional mod fluids are present or absent. The blacklist is enforced by the server, not just by recipe viewers.
 
 See the [Modpack Creator Guide](FOR_MODPACK_CREATORS.md), [configuration and migration](docs/configuration-v2.2.md), [machine recipe datapacks and blacklists](docs/recipe_docs.md) and [logging and diagnostics](docs/LOGGING.md).
 
@@ -89,7 +91,7 @@ BCCE has three active Stonecutter/Gradle build generations:
 
 - **old** — Minecraft 1.19.2 Forge, and 1.20.1 Forge and Fabric;
 - **1.21.X** — Minecraft 1.21.1 and 1.21.11 (NeoForge and Fabric);
-- **26.X** — Minecraft 26.1.2, 26.2 and 26.3 (NeoForge and Fabric).
+- **26.X** — Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 (NeoForge and Fabric).
 
 Each generation has its own Gradle Wrapper and Stonecutter controller under `builds/<generation>`.
 
@@ -103,7 +105,7 @@ source-shared
 + version-src/<target>
 ```
 
-Small Minecraft-version differences may use localized Stonecutter conditions inside family/family-platform files. Larger version-specific adaptations may use explicit `source-downports`, inserted after the corresponding family or family-platform layer, while some source families can inherit implementations from earlier generations.
+Small Minecraft-version differences may use localized Stonecutter conditions inside family/family-platform files. Larger version-specific adaptations may use explicit `source-downports`, inserted after the corresponding family, family-platform or target-overlay layer, while some source families can inherit implementations from earlier generations. For example, Minecraft 26.4 and 26.4.1 share the 26.4.1 target overlay for each loader; Fabric 26.4 adds its own overlay downport.
 
 Loader-wide code belongs in `source-platforms`; loader code tied to one source family belongs in `source-family-platforms`. `version-src` is reserved for irreducible target-specific files and resources. Per-target metadata is centralized in `build-config/targets.properties`.
 
@@ -111,7 +113,9 @@ The 1.19.2 implementation is the gameplay reference, but source code is allowed 
 
 The compatibility target is player-visible behaviour: **different implementation, indistinguishable BuildCraft**.
 
-CI derives its per-target build and test matrix from the canonical registry and tests all configured targets independently. Each target has production-JAR API compatibility checks, GameTests, a real client/server world-join and restart/rejoin check, and an installed dedicated-server smoke with an independent API test addon. The aggregate job compares four semantic gameplay traces across all configured targets. Release publication independently rebuilds all configured targets from the release tag with a freshly pinned external localization revision, verifies the resulting JARs and their ABI reports, and does not consume CI artifacts. Configured targets and checks are not a claim that every runtime behavior has been tested.
+CI derives its per-target build and test matrix from the canonical registry and tests all configured targets independently. Each target has production-JAR API compatibility checks, GameTests, a real client/server world-join and restart/rejoin check, and an installed dedicated-server smoke test with an independent API test addon. The combined runtime gate also runs extended chunk-cycle checks on 1.20.1 Forge and 1.21.1 NeoForge. EMI and REI client startup tests run as separate steps within the same target job wherever their runtime profiles are enabled. Compatibility server smoke tests also cover the configured Forestry and IC2 profiles. Repository-wide checks validate source ownership, loader-neutral boundaries and gameplay regressions.
+
+The aggregate job compares four semantic gameplay traces across all configured targets. Release publication independently rebuilds all configured targets from the release tag with a freshly pinned external localization revision, verifies the resulting JARs and their ABI reports, and does not consume CI artifacts. Configured targets and checks are not a claim that every runtime behavior has been tested.
 
 See [`SOURCE_FAMILIES.md`](SOURCE_FAMILIES.md) for layout rules, parity policy and build commands.
 
