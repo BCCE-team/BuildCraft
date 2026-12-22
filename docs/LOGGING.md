@@ -42,7 +42,7 @@ Logging settings are owned by **BuildCraft Core** and exposed in the shared BCCE
 | Platform | Configuration entry |
 | --- | --- |
 | Forge / NeoForge | Native **Mods > Config** entrypoint opens the BCCE editor |
-| Fabric 26.3 | Optional Mod Menu configuration entrypoint opens the same editor |
+| Fabric | Optional Mod Menu configuration entrypoint opens the same editor |
 | All targets | In a world, assign and use the **Open BuildCraft settings** key binding (unbound by default) |
 
 The Diagnostics category contains two independent settings: **Logging Profile** and **Verbose Robot Logging**. The latter is described in [Robot tracing](#robot-tracing). In multiplayer only an authorized operator can read and modify the remote server's settings; they do not configure the local client's installation.
@@ -162,4 +162,4 @@ Existing subsystem-specific debugging switches are separate compatibility mechan
 
 **Hard debugging is not enough to explain a robot problem.** Enable `verboseRobotLogging` temporarily and reproduce the issue on the affected side, usually the server. Disable it afterward to avoid per-tick output accumulating indefinitely.
 
-**Migration from earlier experimental builds.** The retired `config/buildcraft-logging.properties` file is no longer read. Transfer its `profile` value once to `[debug] loggingProfile` in `config/buildcraftcore-common.toml` or select the profile through the BCCE editor. Legacy `-Dbuildcraft.debug` flags remain supported for compatibility, but new workflows should use `loggingProfile` or `-Dbuildcraft.log.profile`.
+**Migration from earlier experimental builds.** The retired `config/buildcraft-logging.properties` file is no longer read. Select the corresponding profile through the BCCE editor or transfer its value to `buildcraftcore\:debug/loggingProfile` in the active new-format Properties file (see [Configuration file](#configuration-file)). The legacy Core TOML is only a migration input; it does not override existing new-format settings. Legacy `-Dbuildcraft.debug` flags remain supported for compatibility, but new workflows should use `loggingProfile` or `-Dbuildcraft.log.profile`.

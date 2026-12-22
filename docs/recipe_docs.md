@@ -2,7 +2,7 @@
 
 ## Directory layout
 
-For Minecraft 1.19.2 and 1.20.1 (Forge):
+For Minecraft 1.19.2 and 1.20.1 (including Fabric on 1.20.1):
 
 ```text
 data/<namespace>/recipes/<machine>/<recipe>.json
@@ -207,7 +207,7 @@ The highest-priority standard Minecraft resource wins for duplicate IDs, and a w
 
 The loader validates staged machine recipes and deny rules before publishing the new registry and blacklist snapshots. On validation failure it retains the previous machine recipe registry, **but merges every newly discovered blacklist entry into the previous blacklist** (fail-closed), so an invalid recipe cannot bypass a ban. The errors are logged. Successful reloads replace the blacklist with the exact union of currently loaded bans, allowing removal of bans only when all applicable rules are gone. This does not override Minecraft's own native recipe-loading error policy.
 
-Native Assembly and ordinary crafting recipes already use Minecraft recipe files. Static Integration Table processing, the built-in robot-board integration descriptor, and standard Programming Table costs are now JSON-defined as well. The robot integration **algorithm** and each board AI are still Java implementations; they cannot and should not be serialized as arbitrary code in JSON. Generic dynamic addon integrations still require a registered handler or the legacy API v2 Java registration path. The blacklist applies in all machine runtimes. The server synchronizes the **Distiller, Heat Exchanger, Integration and Programming JSON catalogs and machine blacklist rules** to remote clients and JEI (see below). Programmatic addon recipes without a JSON wire representation remain an explicit limitation. Existing public API v2 Java registration remains available for addon compatibility.
+Native Assembly and ordinary crafting recipes already use Minecraft recipe files. Static Integration Table processing, the built-in robot-board integration descriptor, and standard Programming Table costs are now JSON-defined as well. The robot integration **algorithm** and each board AI are still Java implementations; they cannot and should not be serialized as arbitrary code in JSON. Generic dynamic addon integrations still require a registered handler or the legacy API v2 Java registration path. The blacklist applies in all machine runtimes. The server synchronizes the **Distiller, Heat Exchanger, Integration and Programming JSON catalogs and machine blacklist rules** to remote clients for recipe-viewer integration (see below). Programmatic addon recipes without a JSON wire representation remain an explicit limitation. Existing public API v2 Java registration remains available for addon compatibility.
 
 The migration changes built-in distillation and heat-exchange recipe IDs to `buildcraftfactory:distiller/...` and `buildcraftfactory:heat_exchanger/...`. Update any datapacks and persisted machine configurations that reference older `buildcraftenergy:distillation/...` or `buildcraftenergy:heating/...` IDs. The fluids and energy amounts are intended to remain unchanged.
 
@@ -226,6 +226,12 @@ client snapshot whenever it is available. Disabled recipes are filtered from JEI
 Assembly, Integration board, and Programming board views. Legacy clients poll
 for recipe-generation changes; modern clients subscribe directly to the snapshot.
 The actual machine calculation continues exclusively on the server.
+
+Native EMI and REI integrations also use the active client machine recipe catalog
+and its blacklist for their supported recipe displays. EMI rebuilds its machine
+recipes when the server snapshot changes; REI queries the live catalog and
+refreshes its displays. Viewer availability and transfer support depend on the
+Minecraft/loader target.
 
 **Scope limitation:** This wire protocol now carries the JSON descriptors for
 Distiller, Heat Exchanger, Integration Table and Programming Table. Its client

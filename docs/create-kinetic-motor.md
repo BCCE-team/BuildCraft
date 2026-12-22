@@ -6,9 +6,9 @@
 | 1.20.1 Forge | 6.0.8 |
 | 1.21.1 NeoForge | 6.0.10 |
 
-No Fabric or newer-version motor is registered by this patch. The existing BuildCraft fluid-item adapter for Create potion bottles is enabled on these targets when supported Create is present.
+As of BCCE 8.0.35, the motor is registered only on the three targets above. The existing BuildCraft fluid-item adapter for Create potion bottles is enabled on these targets when supported Create is present.
 
-The new block is `buildcraftenergy:engine_create`. Craft it from an MJ dynamo, a precision mechanism, a piston, a shaft, and a gold gear. It accepts actual BuildCraft MJ via the five non-output faces; the sixth face is a native Create shaft connection. It does not expose FE or an MJ output.
+The motor block is `buildcraftenergy:engine_create`. Craft it from an MJ dynamo, a precision mechanism, a piston, a shaft, and a gold gear. It accepts actual BuildCraft MJ via the five non-output faces; the sixth face is a native Create shaft connection. It does not expose FE or an MJ output.
 
 - Place against a shaft or point the motor using either wrench.
 - Supply a redstone signal to enable it (same activation convention as BuildCraft engines).
@@ -43,10 +43,11 @@ python scripts/validate-source-families.py
 (cd builds/1.21.X && ./gradlew --configure-on-demand :1.21.1-neoforge:build)
 ```
 
-By default, the GameTest runtime on these two targets stays isolated without Create. To exercise the motor and a real Create shaft, run:
+By default, the GameTest runtime on these three targets stays isolated without Create. To exercise the motor and a real Create shaft, run:
 
 ```sh
 (cd builds/old && ./gradlew :1.19.2-forge:runGameTestServer -Pci_runtime_profile=create)
+(cd builds/old && ./gradlew :1.20.1-forge:runGameTestServer -Pci_runtime_profile=create)
 (cd builds/1.21.X && ./gradlew --configure-on-demand :1.21.1-neoforge:runGameTestServer -Pci_runtime_profile=create)
 ```
 

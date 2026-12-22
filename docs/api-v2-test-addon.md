@@ -15,7 +15,7 @@ This keeps every third-party API check in one place:
 
 ## Build and execute
 
-`verifyApi2Fixtures` aggregates the compile-only gate, ABI gate and `buildApiTestAddon`. It is a mandatory dependency of `check` for all eight targets.
+`verifyApi2Fixtures` aggregates the compile-only gate, ABI gate and `buildApiTestAddon`. It is a mandatory dependency of `check` for all configured targets.
 It invokes the target toolchain's `javac`, with no source lookup or annotation
 processing. The compiler sees public API class files extracted from the actual
 production JAR plus that target's Minecraft and loader dependencies. A dedicated
@@ -87,6 +87,6 @@ This is an installed **dedicated-server** conformance smoke, not exhaustive
 coverage of every API operation. It does not place an addon block, create a
 custom robot in the world, simulate pipe transport, render a client UI, or
 simulate connection/reconnect with the test addon installed. Keep the four mandatory cross-target semantic scenarios, other GameTests, fixture conformance, binary compatibility and client/world-join
-checks enabled on all eight targets. Offline tests compile the probe with materialized API contracts
+checks enabled on all configured targets. Offline tests compile the probe with materialized API contracts
 and stand-ins, check loader metadata and artifact binding; they are not live
 Minecraft tests. Only the real target matrix establishes installed-server success.

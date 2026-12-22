@@ -27,12 +27,13 @@ The old build owns ForgeGradle-era targets and currently uses its own Gradle 8 w
 Current targets:
 
 - `1.21.1-neoforge`
-- `1.21.1-fabric` (experimental source port; compilation and runtime verification pending)
+- `1.21.1-fabric`
 - `1.21.11-neoforge`
+- `1.21.11-fabric`
 
-- `1.21.11-fabric` (source port; compilation and runtime verification pending)
+Both Fabric targets are configured production targets covered by the same per-target CI and release publication process as NeoForge.
 
-The 1.20.1 Fabric port uses `source-family-platforms/old/fabric` and legacy NBT, recipe, rendering and networking adapters over the old gameplay family. The 1.20.1 Fabric protocol is separate from Forge until packet compatibility is verified.
+The 1.20.1 Fabric port uses `source-family-platforms/old/fabric` and legacy NBT, recipe, rendering and networking adapters over the old gameplay family. The 1.20.1 Fabric protocol is separate from Forge; clients should use the matching target.
 
 The 1.21.1 Fabric target uses the explicit `source-downports/1.21.X/1.21.1/fabric` layer over the modern family/platform sources; the older vanilla API comes from the existing 1.21.1 family downport.
 
@@ -54,12 +55,20 @@ Current targets:
 - `26.2-fabric`
 - `26.3-neoforge`
 - `26.3-fabric`
+- `26.4-neoforge` (final release: BCCE 8.0.35)
+- `26.4-fabric` (final release: BCCE 8.0.35)
+- `26.4.1-neoforge`
+- `26.4.1-fabric`
+
+The 26.4 targets are still present in the 8.0.35 build registry for the final release of that Minecraft version. All configured targets, including experimental ones, use mandatory CI and release gates.
 
 Build root: `builds/26.X`
 
 The 26.X build uses Java 25, NeoForge/ModDevGradle and Fabric Loom toolchains. It shares the same repository-level source architecture and parity rules as the older generations while keeping toolchain requirements isolated.
 
 ## Repository layout
+
+The following tree illustrates source ownership rather than listing every target or downport.
 
 ```text
 build-config/
@@ -112,9 +121,11 @@ source-downports/
    ├─ 26.1.2/
    │  ├─ family/               
    │  └─ neoforge/             
-   └─ 26.2/
-      ├─ family/               
-      └─ neoforge/           
+   ├─ 26.2/
+   │  ├─ family/
+   │  └─ neoforge/
+   └─ 26.4/
+      └─ fabric/                  target-overlay downport
 
 version-src/
 ├─ 1.19.2-forge/
@@ -123,10 +134,12 @@ version-src/
 ├─ 1.21.11-neoforge/
 ├─ 26.1.2-neoforge/
 ├─ 26.2-neoforge/
-└─ 26.3-neoforge/                     irreducible target-only files/resources
+├─ 26.3-neoforge/                     irreducible target-only files/resources
+├─ 26.4.1-neoforge/                   shared with the 26.4 NeoForge target
+└─ 26.4.1-fabric/                     shared with the 26.4 Fabric target
 ```
 
-A target is materialized from the same five ownership layers. Older targets may additionally insert a downport view immediately after the family or family-platform owner:
+A target is materialized from the same five ownership layers. Older targets may additionally insert a downport view immediately after the family, family-platform or target-overlay owner:
 
 ```text
 shared
@@ -534,7 +547,8 @@ repository revision in `publish.yml` and inspect every finished JAR.
 
 ## 26.3 Fabric production target
 
-`26.3-fabric` is an eighth canonical target of the `26.X` build generation. It
+`26.3-fabric` was the first published Fabric target and remains a canonical
+target of the `26.X` build generation. It
 uses Loom 1.18, Gradle 9.8.1 and Java 25 and the same repository-wide `buildAndCollect`,
 translation-staging and release-artifact naming convention as NeoForge:
 
@@ -548,9 +562,10 @@ cd builds/26.X
 Run the target through the convenience launcher with
 `./run-client.ps1 26.3 -Loader fabric`. CI installs a real Fabric server, places
 Fabric API and TeamReborn Energy 5.0.0 in `mods/`, and performs the same client/server
-join, stop, restart, and rejoin smoke as the existing targets. The CI runner and
-release pipeline now include the Fabric JAR, published separately to Modrinth,
-CurseForge, and the GitHub release.
+join, stop, restart, and rejoin smoke as the existing targets. The CI runner
+and release pipeline include all configured Fabric JARs, published separately to
+Modrinth, CurseForge and GitHub Releases. Selected compatible Fabric targets also
+carry a Quilt publication alias; there is no separate Quilt implementation.
 
 Source ownership is retained: shared gameplay stays in `source-shared` and
 `source-families/26.X`; platform-owned implementations live in
@@ -563,11 +578,13 @@ requires all four observations from every configured target, including Fabric;
 missing traces and mismatched observations fail the aggregate gate. Passing these
 scenarios is not a complete 1:1 behavior certificate. CI also requires actual
 compilation, API/ABI gates, client/server world join and restart/rejoin, and
-installed production-server conformance. The independent release workflow
+installed production-server conformance. The target jobs also run independent
+EMI and REI client startup steps when the corresponding runtime profiles are
+enabled. The independent release workflow
 rebuilds the release tag with pinned external translations and rechecks the
 production-JAR API/ABI gates; it does not rerun or consume the CI runtime matrix. See
 [release gates](docs/api-v2-abi-gates.md).
 
 ## 26.2 Fabric downport
 
-The ninth canonical target reuses the 26.X Fabric platform layer and the 26.2 family downport. Its native API differences live in `source-downports/26.X/26.2/fabric`. See [port verification notes](docs/port-26.2-fabric.md).
+The `26.2-fabric` target reuses the 26.X Fabric platform layer and the 26.2 family downport. Its native API differences live in `source-downports/26.X/26.2/fabric`.
