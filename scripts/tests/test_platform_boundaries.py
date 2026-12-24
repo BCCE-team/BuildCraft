@@ -146,6 +146,9 @@ class PlatformBoundaries(unittest.TestCase):
                     accepted = list(entries)
                     for position, registration in ROBOT_PROCESSOR_CATALOG_ADDITIONS.get(name, ()):
                         accepted.insert(position, registration)
+                    if name == 'core/BCCoreItems.java':
+                        # The scraper was added after the empty paintbrush; preserve the historical order.
+                        accepted.insert(8, 'ITEMS:"scraper"')
                     if target in ('1.19.2-forge', '1.20.1-forge') and name == 'energy/BCEnergyBlocks.java':
                         # The legacy Forge catalogs own the optional Create motor.
                         accepted[5:5] = [
