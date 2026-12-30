@@ -50,6 +50,23 @@ def require_pattern(rel, *patterns):
             errors.append(f"{rel}: missing performance regression pattern {pattern!r}")
 
 
+# Legacy Forge: BufferBuilder owns native memory; endBatch releases ranges,
+# not its backing allocation. Only one reusable buffer may be constructed.
+LEGACY_PIPE_ALPHA = "src/main/java/buildcraft/transport/client/render/LegacyPipeAlphaRenderer.java"
+for target in ("1.19.2-forge", "1.20.1-forge"):
+    source = read_materialized_java(target, LEGACY_PIPE_ALPHA)
+    if source.count("new BufferBuilder(") != 1:
+        errors.append(f"{target}: legacy pipe alpha must own exactly one backing buffer")
+    if not re.search(r"private static final MultiBufferSource\.BufferSource WORLD_BATCH\s*=\s*"
+                     r"MultiBufferSource\.immediate\(new BufferBuilder\(8192\)\);", source):
+        errors.append(f"{target}: legacy pipe alpha backing buffer is not shared between frames")
+    flush = source.split("public static void flush(", 1)[1].split("private static void renderLitQuads(", 1)[0]
+    if ("new BufferBuilder(" in flush or "MultiBufferSource.immediate(" in flush
+            or "MultiBufferSource.BufferSource batch = WORLD_BATCH;" not in flush
+            or not re.search(r"finally\s*\{[^{}]*pose\.popPose\(\);[^{}]*batch\.endBatch\(\);", flush)):
+        errors.append(f"{target}: legacy alpha flush must reuse and finish its backing batch")
+
+
 # Legacy GUI scale.
 require(
     "version-src/1.19.2-forge/src/main/java/buildcraft/lib/gui/elem/GuiElementText.java",

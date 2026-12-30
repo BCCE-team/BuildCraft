@@ -49,6 +49,13 @@ public final class LegacyPipeAlphaRenderer {
     private static final RenderType GLASS_LAYER = AlphaRenderType.make(true);
     private static final RenderType OTHER_LAYER = AlphaRenderType.make(false);
 
+    // Legacy BufferBuilder allocates native memory via MemoryTracker. endBatch()
+    // uploads/releases the rendered ranges but does not free the backing buffer.
+    // Keep one render-thread-owned batch across frames, just like vanilla and
+    // the legacy laser renderer. The buffer can grow and is reused on later views.
+    private static final MultiBufferSource.BufferSource WORLD_BATCH =
+        MultiBufferSource.immediate(new BufferBuilder(8192));
+
     /** User-calibrated stained-glass alpha (out of 255). Its texture alpha is still applied. */
     private static final int STAINED_GLASS_ALPHA = 255;
     /** Original pipe-paint/lens alpha; independent of stained glass. */
@@ -115,7 +122,7 @@ public final class LegacyPipeAlphaRenderer {
         pending.sort(Comparator.comparingDouble((PendingPipe p) ->
             p.tile.getBlockPos().distToCenterSqr(camera.x, camera.y, camera.z)).reversed());
 
-        MultiBufferSource.BufferSource batch = MultiBufferSource.immediate(new BufferBuilder(8192));
+        MultiBufferSource.BufferSource batch = WORLD_BATCH;
         pose.pushPose();
         try {
             pose.translate(-camera.x, -camera.y, -camera.z);
