@@ -522,7 +522,10 @@ public final class PipeFlowItems extends PipeFlow implements IFlowItems {
         TravellingItem predecessor = claimClientPredecessor(item);
         // Apply a small interpolation buffer only to a new visual chain. Successors reuse the predecessor's exact
         // finish tick, so the delay is not accumulated at every center/boundary like the old +1-per-packet scheme.
-        item.tickStarted = predecessor == null ? now + CLIENT_INTERPOLATION_DELAY_TICKS : predecessor.tickFinished;
+        long start = predecessor == null ? now + CLIENT_INTERPOLATION_DELAY_TICKS : predecessor.tickFinished;
+        // Predecessors are matched by appearance, so crowded pipes can link the wrong segments. Without a limit those
+        // links push each other ever further into the future and the client queue fills with undrawn segments.
+        item.tickStarted = ClientPredecessorIndex.limitStart(start, now);
         item.tickFinished = item.tickStarted + item.timeToDest;
 
         scheduleTravellingItem(item);
