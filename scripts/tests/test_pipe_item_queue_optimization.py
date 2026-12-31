@@ -114,7 +114,80 @@ public class QueueProbe {
         queue.clear(); index.clear();
         for (int stack = 0; stack < 16; stack++) check(index.claim(stack, s -> true, s -> s.finish) == null);
     }
-    public static void main(String[] args) { queue(); index(); }
+    static final class Moving {
+        final boolean toCenter;
+        final long start, finish;
+        boolean linked, predicted;
+        Moving(boolean toCenter, long start, int duration) {
+            this.toCenter = toCenter; this.start = start; finish = start + duration;
+        }
+    }
+    static final class Flow {
+        final DelayedList<Moving> queue = new DelayedList<>();
+        final ClientPredecessorIndex<Moving> index = new ClientPredecessorIndex<>();
+        long tick;
+        void add(int delay, Moving item) {
+            queue.add(delay, item);
+            index.add(0, tick + delay, item, queue.getAllElements().get(delay));
+        }
+        Moving claim(boolean toCenter) {
+            var match = index.claim(0, item -> !item.linked && item.toCenter == toCenter, item -> item.finish);
+            if (match == null) return null;
+            match.item().linked = true;
+            if (match.item().predicted) match.bucket().remove(match.item());
+            return match.item();
+        }
+        void advance() {
+            List<Moving> done = new ArrayList<>(queue.advance());
+            tick++;
+            for (Moving item : done) index.remove(0, item);
+            for (Moving item : done) {
+                if (item.linked || item.predicted) continue;
+                item.predicted = true;
+                add(3, item);
+            }
+        }
+        int size() { return queue.getAllElements().stream().mapToInt(List::size).sum(); }
+    }
+    /** Identical items circle a ring of pipes, scheduled like PipeFlowItems.scheduleClientItem. Returns the most
+     * segments held at once. */
+    static int crowdedRing(int cargo, boolean limited) {
+        int pipes = 10, duration = 5;
+        Random random = new Random(1);
+        List<Flow> flows = new ArrayList<>();
+        for (int i = 0; i < pipes; i++) flows.add(new Flow());
+        int[] position = new int[cargo], phase = new int[cargo];
+        for (int i = 0; i < cargo; i++) { position[i] = random.nextInt(pipes * 2); phase[i] = random.nextInt(duration); }
+        int peak = 0;
+        for (long now = 0; now < 2400; now++) {
+            for (int i = 0; i < cargo; i++) {
+                if (now % duration != phase[i]) continue;
+                position[i] = (position[i] + 1) % (pipes * 2);
+                int pipe = position[i] / 2;
+                boolean toCenter = position[i] % 2 == 0;
+                Moving previous = toCenter ? flows.get((pipe + pipes - 1) % pipes).claim(false) : flows.get(pipe).claim(true);
+                long start = previous == null ? now + 1 : previous.finish;
+                if (limited) start = ClientPredecessorIndex.limitStart(start, now);
+                Moving item = new Moving(toCenter, start, duration);
+                // The queue has already advanced this tick, so the next bucket is one tick closer.
+                flows.get(pipe).add((int) Math.min(1200, Math.max(0, item.finish - now - 1)), item);
+            }
+            int held = 0;
+            for (Flow flow : flows) { flow.advance(); held += flow.size(); }
+            peak = Math.max(peak, held);
+        }
+        return peak;
+    }
+    static void crowded() {
+        int cargo = 300;
+        check(crowdedRing(cargo, true) <= cargo * 4);
+        // Without the limit the same traffic must run away, or this test no longer covers the bug.
+        check(crowdedRing(cargo, false) > cargo * 20);
+        check(ClientPredecessorIndex.limitStart(101, 100) == 101);
+        check(ClientPredecessorIndex.limitStart(98, 100) == 98);
+        check(ClientPredecessorIndex.limitStart(5000, 100) == 100 + ClientPredecessorIndex.MAX_START_LEAD_TICKS);
+    }
+    public static void main(String[] args) { queue(); index(); crowded(); }
 }
 '''
 
@@ -149,6 +222,7 @@ class PipeItemQueueOptimization(unittest.TestCase):
                     self.assertIn('trackClientSegment(item, delay);', flow)
                     self.assertIn('match.bucket().remove(best);\n            clientRenderSnapshot = null;', flow)
                     self.assertIn('clientPredecessors.claim(stackId', flow)
+                    self.assertIn('item.tickStarted = ClientPredecessorIndex.limitStart(start, now);', flow)
                 if 'submitLegacyGeometry(' in holder:
                     self.assertIn('if (hasDynamicPluggables(tile))', holder)
                     self.assertIn('!tile.getWireManager().parts.isEmpty() || !tile.getWireManager().betweens.isEmpty()', holder)

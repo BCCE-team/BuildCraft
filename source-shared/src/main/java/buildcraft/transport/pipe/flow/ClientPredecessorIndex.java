@@ -15,7 +15,17 @@ import java.util.function.ToLongFunction;
 final class ClientPredecessorIndex<T> {
     record Entry<T>(T item, long due, List<T> bucket) {}
 
+    /**
+     * How far ahead of the current tick a client segment may start. One more than the four-tick hand-off prediction,
+     * so a short packet stall still plays back without items doubling or vanishing.
+     */
+    static final int MAX_START_LEAD_TICKS = 5;
+
     private final Map<Integer, List<Entry<T>>> byStack = new HashMap<>();
+
+    static long limitStart(long start, long now) {
+        return Math.min(start, now + MAX_START_LEAD_TICKS);
+    }
 
     void add(int stackId, long due, T item, List<T> bucket) {
         if (stackId < 0) return;
