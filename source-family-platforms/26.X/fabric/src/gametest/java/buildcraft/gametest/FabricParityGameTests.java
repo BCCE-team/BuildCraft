@@ -254,17 +254,17 @@ public final class FabricParityGameTests {
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 350)
     public void pickerRequiresActiveMatchingGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.pickerRequiresActiveMatchingGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.pickerRequiresActiveMatchingGate(helper);
     }
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 350)
     public void extractionRequiresConnectedInventoryAndActiveProvideGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
     }
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 350)
     public void fluidAcceptanceRequiresActiveGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.fluidAcceptanceRequiresActiveGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.fluidAcceptanceRequiresActiveGate(helper);
     }
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 430)
@@ -1160,12 +1160,12 @@ public final class FabricParityGameTests {
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 40)
     public void replacerEditsNamedPipeBlueprint(GameTestHelper helper) throws Exception {
-        ReplacerHeaderGameTests.replacerEditsNamedPipeBlueprint(helper);
+        buildcraft.gametest.ReplacerHeaderGameTests.replacerEditsNamedPipeBlueprint(helper);
     }
 
     @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 40)
     public void replacerRecoversPreviouslyBrokenPipeBlueprint(GameTestHelper helper) throws Exception {
-        ReplacerHeaderGameTests.replacerRecoversPreviouslyBrokenPipeBlueprint(helper);
+        buildcraft.gametest.ReplacerHeaderGameTests.replacerRecoversPreviouslyBrokenPipeBlueprint(helper);
     }
 
 }

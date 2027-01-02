@@ -248,17 +248,17 @@ public final class FabricParityGameTests {
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
     public void pickerRequiresActiveMatchingGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.pickerRequiresActiveMatchingGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.pickerRequiresActiveMatchingGate(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
     public void extractionRequiresConnectedInventoryAndActiveProvideGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
     public void fluidAcceptanceRequiresActiveGate(GameTestHelper helper) throws Exception {
-        buildcraft.gametest.RobotStationGateGameTests.fluidAcceptanceRequiresActiveGate(helper);
+        buildcraft.gametest.SystemRobotPipeDeliveryGameTests.fluidAcceptanceRequiresActiveGate(helper);
     }
 
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 430)
@@ -1141,4 +1141,15 @@ public final class FabricParityGameTests {
     public void requesterGhostSlotClickPersistsTemplate(GameTestHelper helper) throws Exception {
         buildcraft.gametest.RequesterMenuGameTests.requesterGhostSlotClickPersistsTemplate(helper);
     }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 40)
+    public void replacerEditsNamedPipeBlueprint(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.ReplacerHeaderGameTests.replacerEditsNamedPipeBlueprint(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 40)
+    public void replacerRecoversPreviouslyBrokenPipeBlueprint(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.ReplacerHeaderGameTests.replacerRecoversPreviouslyBrokenPipeBlueprint(helper);
+    }
+
 }

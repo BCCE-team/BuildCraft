@@ -383,7 +383,7 @@ class ResourcePipeline(unittest.TestCase):
             self.assertEqual(original.get("requirements"), actual.get("requirements"), rel)
             self.assertEqual(original.get("rewards"), actual.get("rewards"), rel)
 
-        self.assertEqual(145, counts["minecraft:recipe_unlocked"])
+        self.assertEqual(147, counts["minecraft:recipe_unlocked"])
         self.assertEqual(1, counts["minecraft:enter_block"])
 
         # Older targets still use the old keys and must not change.

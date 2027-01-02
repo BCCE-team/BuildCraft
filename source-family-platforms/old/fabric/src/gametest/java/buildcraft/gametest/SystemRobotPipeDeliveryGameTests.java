@@ -42,6 +42,19 @@ public final class SystemRobotPipeDeliveryGameTests {
     private static final String TEMPLATE = PipeGameTestSupport.LARGE_EMPTY_TEMPLATE;
     private SystemRobotPipeDeliveryGameTests() {}
 
+    public static void pickerRequiresActiveMatchingGate(GameTestHelper helper) {
+        RobotStationGateGameTests.pickerRequiresActiveMatchingGate(helper);
+    }
+
+    public static void extractionRequiresConnectedInventoryAndActiveProvideGate(GameTestHelper helper) {
+        RobotStationGateGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
+    }
+
+    public static void fluidAcceptanceRequiresActiveGate(GameTestHelper helper) {
+        RobotStationGateGameTests.fluidAcceptanceRequiresActiveGate(helper);
+    }
+
+
     public static void enchantedChargedToolSurvivesRobotPipeWarehouseHandoffs(GameTestHelper helper) {
         ChestBlockEntity source = chest(helper, new BlockPos(1, 1, 3));
         ChestBlockEntity warehouse = chest(helper, new BlockPos(4, 1, 3));

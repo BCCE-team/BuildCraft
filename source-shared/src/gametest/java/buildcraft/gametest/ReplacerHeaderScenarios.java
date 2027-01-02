@@ -21,7 +21,9 @@ import buildcraft.builders.snapshot.SnapshotCreationPersistence;
 import buildcraft.builders.snapshot.SnapshotFileOperations;
 import buildcraft.builders.tile.TileReplacer;
 import buildcraft.lib.internal.enums.EnumSnapshotType;
+//? if >=1.21 {
 import buildcraft.lib.misc.ItemStackUtil;
+//? }
 import buildcraft.lib.nbt.NbtSquisher;
 import buildcraft.transport.BCTransportPipes;
 import io.netty.buffer.Unpooled;
@@ -34,7 +36,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 
-public final class ReplacerHeaderGameTests {
+public final class ReplacerHeaderScenarios {
+    private ReplacerHeaderScenarios() {}
     public static void replacerEditsNamedPipeBlueprint(GameTestHelper helper) throws Exception {
         run(helper, false);
     }
@@ -73,9 +76,17 @@ public final class ReplacerHeaderGameTests {
             // a new content hash and header, with another header inside its key.
             CompoundTag malformed = header.serializeNBT();
             ((CompoundTag) malformed.get("key")).put("header", new CompoundTag());
+            //? if >=1.21 {
             CompoundTag itemData = ItemStackUtil.getCustomDataOrNull(blueprintItem);
             itemData.put("header", malformed);
             ItemStackUtil.setCustomData(blueprintItem, itemData);
+            //? } else {
+            /*?
+            CompoundTag itemData = blueprintItem.getOrCreateTag();
+            itemData.put("header", malformed);
+            blueprintItem.setTag(itemData);
+            ?*/
+            //? }
 
             before.key = new Snapshot.Key(before.key, header);
             CompoundTag rawSnapshot = Snapshot.writeToNBT(before);
@@ -137,7 +148,13 @@ public final class ReplacerHeaderGameTests {
         ItemStack stack = new ItemStack(BCBuildersItems.SCHEMATIC_SINGLE.get());
         CompoundTag data = new CompoundTag();
         data.put(ItemSchematicSingle.NBT_KEY, SchematicBlockManager.writeToNBT(schematic));
+        //? if >=1.21 {
         ItemStackUtil.setCustomData(stack, data);
+        //? } else {
+        /*?
+        stack.setTag(data);
+        ?*/
+        //? }
         return stack;
     }
 

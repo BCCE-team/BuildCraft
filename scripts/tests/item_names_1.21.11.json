@@ -301,6 +301,13 @@
     "kind": "Item"
   },
   {
+    "id": "buildcraftcore:scraper",
+    "key": "item.buildcraftcore.scraper",
+    "name_en_us": "Scraper",
+    "source": "buildcraft/core/BCCoreItems.java",
+    "kind": "ItemPaintbrush_BC8"
+  },
+  {
     "id": "buildcraftcore:spring_oil",
     "key": "block.buildcraftcore.spring_oil",
     "name_en_us": "Oil Spring",
