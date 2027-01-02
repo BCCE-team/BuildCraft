@@ -50,6 +50,21 @@ public final class SystemRobotPipeDeliveryGameTests {
     private static final String TEMPLATE = PipeGameTestSupport.LARGE_EMPTY_TEMPLATE;
     private SystemRobotPipeDeliveryGameTests() {}
 
+    @GameTest(templateNamespace = BCLib.MODID, template = TEMPLATE, timeoutTicks = 350)
+    public static void pickerRequiresActiveMatchingGate(GameTestHelper helper) {
+        buildcraft.gametest.RobotStationGateGameTests.pickerRequiresActiveMatchingGate(helper);
+    }
+
+    @GameTest(templateNamespace = BCLib.MODID, template = TEMPLATE, timeoutTicks = 350)
+    public static void extractionRequiresConnectedInventoryAndActiveProvideGate(GameTestHelper helper) {
+        buildcraft.gametest.RobotStationGateGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
+    }
+
+    @GameTest(templateNamespace = BCLib.MODID, template = TEMPLATE, timeoutTicks = 350)
+    public static void fluidAcceptanceRequiresActiveGate(GameTestHelper helper) {
+        buildcraft.gametest.RobotStationGateGameTests.fluidAcceptanceRequiresActiveGate(helper);
+    }
+
     @GameTest(templateNamespace = BCLib.MODID, template = TEMPLATE, timeoutTicks = 430)
     public static void enchantedChargedToolSurvivesRobotPipeWarehouseHandoffs(GameTestHelper helper) {
         ChestBlockEntity source = chest(helper, new BlockPos(1, 1, 3));

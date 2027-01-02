@@ -13,6 +13,10 @@ import buildcraft.lib.internal.statement.IActionInternalSided;
 import buildcraft.lib.internal.statement.IActionProvider;
 import buildcraft.lib.internal.statement.IStatementContainer;
 import buildcraft.transport.internal.pipe.IPipeHolder;
+import buildcraft.transport.internal.pipe.IPipe;
+import buildcraft.transport.pipe.flow.PipeFlowItems;
+import buildcraft.transport.pipe.flow.PipeFlowFluids;
+import buildcraft.robotics.internal.legacy.robots.DockingStation;
 import buildcraft.robotics.BCRoboticsStatements;
 import buildcraft.robotics.plug.RobotStationPluggable;
 
@@ -37,13 +41,28 @@ public class RobotsActionProvider implements IActionProvider {
         actions.add(BCRoboticsStatements.ACTION_ROBOT_WAKEUP);
         actions.add(BCRoboticsStatements.ACTION_ROBOT_WORK_IN_AREA);
         actions.add(BCRoboticsStatements.ACTION_ROBOT_LOAD_UNLOAD_AREA);
-        actions.add(BCRoboticsStatements.ACTION_STATION_ACCEPT_ITEMS);
-        actions.add(BCRoboticsStatements.ACTION_STATION_ACCEPT_FLUIDS);
         actions.add(BCRoboticsStatements.ACTION_STATION_FORBID_ROBOT);
         actions.add(BCRoboticsStatements.ACTION_STATION_FORCE_ROBOT);
-        actions.add(BCRoboticsStatements.ACTION_STATION_PROVIDE_ITEMS);
-        actions.add(BCRoboticsStatements.ACTION_STATION_PROVIDE_FLUIDS);
-        actions.add(BCRoboticsStatements.ACTION_STATION_REQUEST_ITEMS);
+        IPipe pipe = holder.getPipe();
+        if (pipe != null && pipe.getFlow() instanceof PipeFlowItems) {
+            actions.add(BCRoboticsStatements.ACTION_STATION_ACCEPT_ITEMS);
+            actions.add(BCRoboticsStatements.ACTION_STATION_REQUEST_ITEMS);
+        }
+        if (pipe != null && pipe.getFlow() instanceof PipeFlowFluids) {
+            actions.add(BCRoboticsStatements.ACTION_STATION_ACCEPT_FLUIDS);
+        }
+
+        // A provision action belongs only to a station that actually has a
+        // connected extraction inventory/tank. The gate need not be active
+        // yet: this list is used while the player is configuring it.
+        boolean providesItems = false;
+        boolean providesFluids = false;
+        for (DockingStation station : RobotStatementUtils.getStations(container)) {
+            providesItems |= station.getItemInput() != null;
+            providesFluids |= station.getFluidInput() != null;
+        }
+        if (providesItems) actions.add(BCRoboticsStatements.ACTION_STATION_PROVIDE_ITEMS);
+        if (providesFluids) actions.add(BCRoboticsStatements.ACTION_STATION_PROVIDE_FLUIDS);
         actions.add(BCRoboticsStatements.ACTION_STATION_MACHINE_REQUEST);
     }
 

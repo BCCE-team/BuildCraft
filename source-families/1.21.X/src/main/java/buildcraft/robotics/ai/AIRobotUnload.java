@@ -8,11 +8,8 @@ import buildcraft.robotics.internal.legacy.robots.EntityRobotBase;
 import buildcraft.robotics.internal.api2.RobotAutomationSupport;
 import buildcraft.api.v2.OperationMode;
 import buildcraft.transport.internal.IInjectable;
-import buildcraft.lib.internal.statement.StatementSlot;
-import buildcraft.lib.inventory.filter.ArrayStackOrListFilter;
 import buildcraft.robotics.DockingStationPipe;
-import buildcraft.robotics.statements.ActionRobotFilter;
-import buildcraft.robotics.statements.ActionStationAcceptItems;
+import buildcraft.robotics.statements.RobotStationGateRules;
 import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
 import net.minecraft.world.WorldlyContainer;
@@ -41,7 +38,8 @@ public class AIRobotUnload extends AIRobot {
                 waitedCycles = 0;
             } else {
                 DockingStation station = robot.getDockingStation();
-                if (robot.containsItems() && isTemporarilyBlocked(station)) {
+                if (robot.containsItems() && isTemporarilyBlocked(station)
+                    && hasAcceptableCargo(robot, station)) {
                     waitedCycles = 0;
                     return;
                 }
@@ -108,40 +106,21 @@ public class AIRobotUnload extends AIRobot {
         return Math.max(0, stack.getCount() - remaining.getCount());
     }
 
+    private static boolean hasAcceptableCargo(EntityRobotBase robot, DockingStation station) {
+        for (int slot = 0; slot < robot.getContainerSize(); slot++) {
+            if (RobotStationGateRules.canAcceptItem(station, robot.getItem(slot))) return true;
+        }
+        return RobotStationGateRules.canAcceptItem(station, robot.getItemBySlot(EquipmentSlot.MAINHAND));
+    }
+
     private static boolean isTemporarilyBlocked(DockingStation station) {
         return station instanceof DockingStationPipe pipeStation && pipeStation.isItemOutputBusy();
     }
 
     private static boolean canUnloadStack(DockingStation station, ItemStack stack, boolean requireAcceptAction) {
-        if (station == null || stack.isEmpty()) {
-            return false;
-        }
-
-        boolean hasExplicitAcceptAction = false;
-        for (StatementSlot slot : station.getActiveActions()) {
-            if (slot.statement instanceof ActionStationAcceptItems) {
-                hasExplicitAcceptAction = true;
-                break;
-            }
-        }
-
-        if (hasExplicitAcceptAction) {
-            return ActionRobotFilter.canInteractWithItem(station, new ArrayStackOrListFilter(stack), ActionStationAcceptItems.class);
-        }
-
-        if (requireAcceptAction) {
-            return false;
-        }
-
-        // Classic gates can explicitly filter/allow unloading, but a plain robot station mounted on a normal item pipe
-        // is still a useful unload point. Do not use wooden item pipes as an implicit unload target though: in BC they
-        // are the loading/extraction side of a station, and treating them as automatic output makes picker robots dump
-        // cargo into the extraction line by accident. A wooden pipe can still be used for unloading when the player
-        // explicitly enables station.accept_items on its gate.
-        if (station instanceof DockingStationPipe pipeStation && pipeStation.isWoodenItemPipe()) {
-            return false;
-        }
-        return station.getItemOutput() != null;
+        // A dock alone is not permission to unload, including for picker
+        // robots and callers using the legacy requireAcceptAction=false overload.
+        return RobotStationGateRules.canAcceptItem(station, stack);
     }
 
     private static ItemStack offer(DockingStation station, ItemStack stack, boolean doAdd) {
@@ -153,6 +132,7 @@ public class AIRobotUnload extends AIRobot {
                 return remaining;
             }
         }
+        if (station instanceof DockingStationPipe) return stack;
         Container container = station.getItemInput();
         if (container != null) {
             return insertIntoContainer(container, stack, doAdd, station.getItemInputSide());

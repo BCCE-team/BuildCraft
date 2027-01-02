@@ -24,6 +24,8 @@ import buildcraft.compat.CompatCapTransfromer;
 import buildcraft.lib.misc.CapUtil;
 import buildcraft.lib.platform.storage.FluidStorage;
 import buildcraft.robotics.statements.ActionStationRequestItems;
+import buildcraft.robotics.statements.RobotStationGateRules;
+import buildcraft.lib.inventory.filter.SimpleFluidFilter;
 import buildcraft.robotics.plug.RobotStationPluggable;
 import buildcraft.silicon.plug.PluggableGate;
 import buildcraft.transport.pipe.behaviour.PipeBehaviourWood;
@@ -64,6 +66,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
             if (stack.isEmpty()) {
                 return ItemStack.EMPTY;
             }
+            if (!RobotStationGateRules.canAcceptItem(DockingStationPipe.this, stack)) {
+                return stack;
+            }
             if (getPipe() == null || !(getPipe().getPipe().flow instanceof PipeFlowItems items)) {
                 return stack;
             }
@@ -87,7 +92,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         public int getTankCapacity(int index) { return 0; }
         public boolean isFluidValid(int index, FluidStack stack) { return canFillFluid(stack); }
         public int fill(FluidStack resource, boolean simulate) {
-            if (resource == null || resource.isEmpty() || getPipe() == null || getPipe().getPipe() == null
+            if (resource == null || resource.isEmpty()
+                    || !RobotStationGateRules.canAcceptFluid(DockingStationPipe.this, new SimpleFluidFilter(resource))
+                    || getPipe() == null || getPipe().getPipe() == null
                     || !(getPipe().getPipe().flow instanceof PipeFlowFluids fluids)) return 0;
             return fluids.insertFluidsForce(resource.copy(), normalizeOutputSide(side()),
                     simulate ? FluidAction.SIMULATE : FluidAction.EXECUTE);
@@ -95,7 +102,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         public FluidStack drain(FluidStack resource, boolean simulate) { return FluidStack.EMPTY; }
         public FluidStack drain(int amount, boolean simulate) { return FluidStack.EMPTY; }
         private boolean canFillFluid(FluidStack stack) {
-            return stack != null && !stack.isEmpty() && getPipe() != null
+            return stack != null && !stack.isEmpty()
+                    && RobotStationGateRules.canAcceptFluid(DockingStationPipe.this, new SimpleFluidFilter(stack))
+                    && getPipe() != null
                     && getPipe().getPipe() != null
                     && getPipe().getPipe().flow instanceof PipeFlowFluids fluids
                     && fluids.insertFluidsForce(stack.copy(), normalizeOutputSide(side()), FluidAction.SIMULATE) > 0;
@@ -298,7 +307,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         if (!(getPipe().getPipe().flow instanceof PipeFlowItems)) return null;
         if (!(getPipe().getPipe().behaviour instanceof PipeBehaviourWood wood)) return null;
         Direction inputSide = wood.getCurrentDir();
-        if (inputSide == null || inputSide == side()) return null;
+        if (inputSide == null || inputSide == side()
+                || getPipe().getPipe().getConnectedType(inputSide)
+                        != buildcraft.transport.internal.pipe.IPipe.ConnectedType.TILE) return null;
         return inputSide;
     }
 
@@ -307,7 +318,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         if (!(getPipe().getPipe().flow instanceof PipeFlowFluids)) return null;
         if (!(getPipe().getPipe().behaviour instanceof PipeBehaviourWood wood)) return null;
         Direction inputSide = wood.getCurrentDir();
-        if (inputSide == null || inputSide == side()) return null;
+        if (inputSide == null || inputSide == side()
+                || getPipe().getPipe().getConnectedType(inputSide)
+                        != buildcraft.transport.internal.pipe.IPipe.ConnectedType.TILE) return null;
         return inputSide;
     }
 

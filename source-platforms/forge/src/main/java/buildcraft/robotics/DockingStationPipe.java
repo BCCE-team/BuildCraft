@@ -28,6 +28,8 @@ import buildcraft.lib.platform.storage.ItemStorageContainer;
 import buildcraft.lib.platform.storage.PlatformStorage;
 import buildcraft.lib.platform.storage.StorageAdapters;
 import buildcraft.robotics.statements.ActionStationRequestItems;
+import buildcraft.robotics.statements.RobotStationGateRules;
+import buildcraft.lib.inventory.filter.SimpleFluidFilter;
 import buildcraft.robotics.plug.RobotStationPluggable;
 import buildcraft.silicon.plug.PluggableGate;
 import buildcraft.transport.pipe.behaviour.PipeBehaviourWood;
@@ -65,6 +67,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         public ItemStack injectItem(ItemStack stack, boolean doAdd, Direction from, DyeColor color, double speed) {
             if (stack.isEmpty()) {
                 return ItemStack.EMPTY;
+            }
+            if (!RobotStationGateRules.canAcceptItem(DockingStationPipe.this, stack)) {
+                return stack;
             }
             if (getPipe() == null || !(getPipe().getPipe().flow instanceof PipeFlowItems items)) {
                 return stack;
@@ -106,7 +111,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
 
         @Override
         public int fill(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty() || getPipe() == null || getPipe().getPipe() == null
+            if (resource.isEmpty()
+                    || !RobotStationGateRules.canAcceptFluid(DockingStationPipe.this, new SimpleFluidFilter(resource))
+                    || getPipe() == null || getPipe().getPipe() == null
                     || !(getPipe().getPipe().flow instanceof PipeFlowFluids fluids)) {
                 return 0;
             }
@@ -124,7 +131,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         }
 
         private boolean canFillFluid(FluidStack stack) {
-            if (stack.isEmpty() || getPipe() == null || getPipe().getPipe() == null
+            if (stack.isEmpty()
+                    || !RobotStationGateRules.canAcceptFluid(DockingStationPipe.this, new SimpleFluidFilter(stack))
+                    || getPipe() == null || getPipe().getPipe() == null
                     || !(getPipe().getPipe().flow instanceof PipeFlowFluids fluids)) {
                 return false;
             }
@@ -329,7 +338,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         if (!(getPipe().getPipe().flow instanceof PipeFlowItems)) return null;
         if (!(getPipe().getPipe().behaviour instanceof PipeBehaviourWood wood)) return null;
         Direction inputSide = wood.getCurrentDir();
-        if (inputSide == null || inputSide == side()) return null;
+        if (inputSide == null || inputSide == side()
+                || getPipe().getPipe().getConnectedType(inputSide)
+                        != buildcraft.transport.internal.pipe.IPipe.ConnectedType.TILE) return null;
         return inputSide;
     }
 
@@ -338,7 +349,9 @@ public class DockingStationPipe extends DockingStation implements RequestProvide
         if (!(getPipe().getPipe().flow instanceof PipeFlowFluids)) return null;
         if (!(getPipe().getPipe().behaviour instanceof PipeBehaviourWood wood)) return null;
         Direction inputSide = wood.getCurrentDir();
-        if (inputSide == null || inputSide == side()) return null;
+        if (inputSide == null || inputSide == side()
+                || getPipe().getPipe().getConnectedType(inputSide)
+                        != buildcraft.transport.internal.pipe.IPipe.ConnectedType.TILE) return null;
         return inputSide;
     }
 

@@ -246,6 +246,21 @@ public final class FabricParityGameTests {
         buildcraft.gametest.BuildCraftPipeTransportGameTests.doubleChestInsertionStartsAtGlobalSlotZeroFromEitherHalf(helper);
     }
 
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
+    public void pickerRequiresActiveMatchingGate(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.RobotStationGateGameTests.pickerRequiresActiveMatchingGate(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
+    public void extractionRequiresConnectedInventoryAndActiveProvideGate(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.RobotStationGateGameTests.extractionRequiresConnectedInventoryAndActiveProvideGate(helper);
+    }
+
+    @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 350)
+    public void fluidAcceptanceRequiresActiveGate(GameTestHelper helper) throws Exception {
+        buildcraft.gametest.RobotStationGateGameTests.fluidAcceptanceRequiresActiveGate(helper);
+    }
+
     @GameTest(template = "buildcraftlib:empty7x3x7", timeoutTicks = 430)
     public void enchantedChargedToolSurvivesRobotPipeWarehouseHandoffs(GameTestHelper helper) throws Exception {
         buildcraft.gametest.SystemRobotPipeDeliveryGameTests.enchantedChargedToolSurvivesRobotPipeWarehouseHandoffs(helper);

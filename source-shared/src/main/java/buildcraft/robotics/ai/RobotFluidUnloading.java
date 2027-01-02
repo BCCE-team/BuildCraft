@@ -6,33 +6,16 @@
 package buildcraft.robotics.ai;
 
 import buildcraft.lib.internal.core.IFluidFilter;
-import buildcraft.lib.internal.statement.StatementSlot;
 import buildcraft.robotics.internal.legacy.robots.DockingStation;
-import buildcraft.robotics.statements.ActionRobotFilter;
-import buildcraft.robotics.statements.ActionStationAcceptFluids;
+import buildcraft.robotics.statements.RobotStationGateRules;
 
 /** Common gate and station acceptance rules for fluid unloading. */
 final class RobotFluidUnloading {
     private RobotFluidUnloading() {}
 
     static boolean canUnloadFluid(DockingStation station, IFluidFilter filter, boolean requireAcceptAction) {
-        boolean hasExplicitAcceptAction = false;
-        for (StatementSlot slot : station.getActiveActions()) {
-            if (slot.statement instanceof ActionStationAcceptFluids) {
-                hasExplicitAcceptAction = true;
-                break;
-            }
-        }
-
-        if (hasExplicitAcceptAction) {
-            return ActionRobotFilter.canInteractWithFluid(station, filter, ActionStationAcceptFluids.class);
-        }
-
-        if (requireAcceptAction) {
-            return false;
-        }
-
-        // A plain robot station on a fluid pipe should be usable without forcing the player to add a gate action.
-        return station.getFluidOutput() != null;
+        // A fluid docking station must have an active acceptance action,
+        // regardless of the board's legacy requireAcceptAction setting.
+        return RobotStationGateRules.canAcceptFluid(station, filter);
     }
 }
