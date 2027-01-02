@@ -75,6 +75,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     private boolean disabled;
     private boolean isReceiver;
     private long currentWorldTime = Long.MIN_VALUE;
+    private buildcraft.transport.api2.RemotePowerDemand remoteDemand;
     private final EnumMap<Direction, Section> sections = new EnumMap<>(Direction.class);
 
     private final SafeTimeTracker networkTracker = new SafeTimeTracker(BCCoreConfig.networkUpdateRate, 2);
@@ -412,7 +413,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
     }
 
     private boolean isIdle() {
-        if (networkUpdatePending) return false;
+        if (networkUpdatePending || remotePowerDemand() > 0) return false;
         for (Direction face : DIRECTIONS) {
             Section section = sections.get(face);
             int index = face.ordinal();
@@ -553,6 +554,7 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         for (Direction face : DIRECTIONS) {
             total += sections.get(face).powerQuery;
         }
+        total += remotePowerDemand();
         if (total <= 0) return;
         if (transferQueries == null) transferQueries = new int[DIRECTIONS.length];
         int[] transferQuery = transferQueries;
@@ -628,11 +630,54 @@ public class PipeFlowForgeEnergy extends PipeFlow implements IFlowForgeEnergy, I
         for (Direction face : DIRECTIONS) {
             if (side == null || face != side) requested = saturatingAdd(requested, sections.get(face).getEffectivePowerQuery());
         }
-        return grossForLoss(requested);
+        return grossForLoss(saturatingAdd(requested, remotePowerDemand()));
     }
 
     public double getMaxTransferForRender(float partialTicks) {
         return maxPower / (double) MjAmount.MICRO_MJ_PER_MJ;
+    }
+
+    /** Non-local consumers request energy without claiming a physical connection. */
+    public void offerRemoteDemandForApi(int requested) {
+        ensureConfigured();
+        if (disabled || requested <= 0) return;
+        if (remoteDemand == null) remoteDemand = new buildcraft.transport.api2.RemotePowerDemand();
+        remoteDemand.offer(pipe.getHolder().getPipeWorld().getGameTime(), requested, maxPower);
+    }
+
+    private int remotePowerDemand() {
+        return remoteDemand == null ? 0 : (int) Math.min(Integer.MAX_VALUE, remoteDemand.get(pipe.getHolder().getPipeWorld().getGameTime()));
+    }
+
+    /** Choose an internal ingress section distinct from the physical face
+     * with demand. Prefer an unconnected section; no face is reserved. */
+    public Direction bridgeIngressForApi() {
+        ensureConfigured();
+        if (disabled) return null;
+        Direction output = null;
+        int best = 0;
+        for (Direction side : DIRECTIONS) {
+            int query = pipe.isConnected(side) ? sections.get(side).getEffectivePowerQuery() : 0;
+            if (query > best) { best = query; output = side; }
+        }
+        if (output == null) return null;
+        for (Direction side : DIRECTIONS) {
+            if (side != output && !pipe.isConnected(side)) return side;
+        }
+        return output.getOpposite();
+    }
+
+    /** Only physical demand is relayed; queued energy reduces new demand. */
+    public int bridgeDemandForApi(Direction ingress) {
+        if (ingress == null || disabled) return 0;
+        int query = 0, buffered = 0;
+        for (Direction side : DIRECTIONS) {
+            if (side != ingress && pipe.isConnected(side)) {
+                query = saturatingAdd(query, sections.get(side).getEffectivePowerQuery());
+            }
+            buffered = saturatingAdd(buffered, getStoredEnergyForApi(side));
+        }
+        return Math.max(0, Math.min(maxPower, grossForLoss(query)) - buffered);
     }
 
     private int effectiveResistance() {

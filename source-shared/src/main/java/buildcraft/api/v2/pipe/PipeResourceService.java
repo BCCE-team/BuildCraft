@@ -31,4 +31,20 @@ public interface PipeResourceService {
     PipeFeTransferResult transferExternalEnergy(Level sourceWorld, BlockPos source, Direction sourceSide,
         Level targetWorld, BlockPos target, Direction targetSide,
         long limit, AutomationActor actor, OperationMode mode);
+    /**
+     * Relay a remote pipe's physical MJ demand to the source for this tick and
+     * move up to that demand from its existing buffers. The caller must renew
+     * the link each tick. No face is reserved; a receiver with a single physical
+     * connection works. SIMULATE does not publish demand or mutate buffers.
+     */
+    default PipeMjTransferResult bridgeMj(Level sourceWorld, BlockPos source,
+        Level targetWorld, BlockPos target, MjAmount limit, AutomationActor actor, OperationMode mode) {
+        return PipeMjTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+    }
+
+    /** External-energy equivalent of bridgeMj. */
+    default PipeFeTransferResult bridgeExternalEnergy(Level sourceWorld, BlockPos source,
+        Level targetWorld, BlockPos target, long limit, AutomationActor actor, OperationMode mode) {
+        return PipeFeTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+    }
 }

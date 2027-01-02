@@ -87,6 +87,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
     private boolean disabled = false;
 
     private long currentWorldTime = Long.MIN_VALUE;
+    private buildcraft.transport.api2.RemotePowerDemand remoteDemand;
     private final buildcraft.lib.compat.transfer.TransferJournal<PowerTransferState> transferJournal =
         new buildcraft.lib.compat.transfer.TransferJournal<>(this::capturePowerTransfer, this::restorePowerTransfer,
             old -> pipe.getHolder().getPipeTile().setChanged());
@@ -505,7 +506,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
     }
 
     private boolean isIdle() {
-        if (networkUpdatePending) return false;
+        if (networkUpdatePending || remotePowerDemand() > 0) return false;
         for (Direction face : DIRECTIONS) {
             Section section = sections.get(face);
             int index = face.ordinal();
@@ -641,7 +642,8 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
         for (Direction face : DIRECTIONS) {
             total = saturatingAdd(total, sections.get(face).powerQuery);
         }
-        if (total <= 0) return;
+        long remote = remotePowerDemand();
+        if (total <= 0 && remote <= 0) return;
         if (transferQueries == null) transferQueries = new long[DIRECTIONS.length];
         long[] transferQueryTemp = transferQueries;
         for (Direction face : DIRECTIONS) {
@@ -651,7 +653,7 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
             }
             // Subtracting from a saturated total can undercount the other five sides.
             long query = total == Long.MAX_VALUE ? sumOtherQueries(face) : total - sections.get(face).powerQuery;
-            query = Math.min(maxPower, query);
+            query = Math.min(maxPower, saturatingAdd(query, remote));
             transferQueryTemp[face.ordinal()] = grossForLoss(query);
         }
 
@@ -778,7 +780,76 @@ public class PipeFlowPower extends PipeFlow implements IFlowPower, IDebuggable {
                 req = saturatingAdd(req, sections.get(face).getEffectivePowerQuery());
             }
         }
-        return grossForLoss(req);
+        return grossForLoss(saturatingAdd(req, remotePowerDemand()));
+    }
+
+    /** Non-local consumers request energy without claiming a physical connection. */
+    public void offerRemoteDemandForApi(long requested) {
+        ensureConfigured();
+        if (disabled || requested <= 0) return;
+        if (remoteDemand == null) remoteDemand = new buildcraft.transport.api2.RemotePowerDemand();
+        remoteDemand.offer(pipe.getHolder().getPipeWorld().getGameTime(), requested, maxPower);
+    }
+
+    private long remotePowerDemand() {
+        return remoteDemand == null ? 0 : remoteDemand.get(pipe.getHolder().getPipeWorld().getGameTime());
+    }
+
+    /** Choose an internal ingress section distinct from the physical face
+     * with demand. Prefer an unconnected section; no face is reserved. */
+    public Direction bridgeIngressForApi() {
+        ensureConfigured();
+        if (disabled) return null;
+        Direction output = null;
+        long best = 0;
+        for (Direction side : DIRECTIONS) {
+            long query = pipe.isConnected(side) ? sections.get(side).getEffectivePowerQuery() : 0;
+            if (query > best) { best = query; output = side; }
+        }
+        if (output == null) return null;
+        for (Direction side : DIRECTIONS) {
+            if (side != output && !pipe.isConnected(side)) return side;
+        }
+        return output.getOpposite();
+    }
+
+    /** Saved receivers from the old bridge may have energy in the sole
+     * outlet section. Move that energy to an unused ingress, without adding
+     * energy or claiming a physical port. Ordinary connected pipes are untouched. */
+    public boolean repairBridgeIngressForApi(Direction ingress) {
+        if (ingress == null || disabled || pipe.isConnected(ingress)) return false;
+        Direction outlet = null;
+        for (Direction side : DIRECTIONS) {
+            if (!pipe.isConnected(side)) continue;
+            if (outlet != null) return false;
+            outlet = side;
+        }
+        if (outlet == null || sections.get(outlet).getEffectivePowerQuery() <= 0) return false;
+        Section from = sections.get(outlet), to = sections.get(ingress);
+        long free = Math.max(0, maxPower - saturatingAdd(to.internalPower, to.internalNextPower));
+        long current = Math.min(free, Math.max(0, from.internalPower));
+        long queued = Math.min(free - current, Math.max(0, from.internalNextPower));
+        if (current == 0 && queued == 0) return false;
+        from.internalPower -= current;
+        to.internalPower += current;
+        from.internalNextPower -= queued;
+        to.internalNextPower += queued;
+        transferJournal.record();
+        return true;
+    }
+
+    /** Only actual directional demand is relayed, not demand from another
+     * virtual link. Existing queued energy is deducted before asking for more. */
+    public long bridgeDemandForApi(Direction ingress) {
+        if (ingress == null || disabled) return 0;
+        long query = 0, buffered = 0;
+        for (Direction side : DIRECTIONS) {
+            if (side != ingress && pipe.isConnected(side)) {
+                query = saturatingAdd(query, sections.get(side).getEffectivePowerQuery());
+            }
+            buffered = saturatingAdd(buffered, getStoredPowerForApi(side));
+        }
+        return Math.max(0, Math.min(maxPower, grossForLoss(query)) - buffered);
     }
 
     private long effectiveResistance() {

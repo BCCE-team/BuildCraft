@@ -209,4 +209,70 @@ public final class PipeResourceServiceImpl implements PipeResourceService {
             return PipeFeTransferResult.none(limit, PipeResourceStatus.FAILED);
         }
     }
+    @Override
+    public PipeMjTransferResult bridgeMj(Level sourceWorld, BlockPos source,
+        Level targetWorld, BlockPos target, MjAmount limit, AutomationActor actor, OperationMode mode) {
+        Objects.requireNonNull(limit, "limit");
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(mode, "mode");
+        if (limit.isZero()) return PipeMjTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+        Pair pair = locate(sourceWorld, source, targetWorld, target);
+        if (pair.status() != null) return PipeMjTransferResult.none(limit, pair.status());
+        if (!(pair.source().flow instanceof PipeFlowPower from))
+            return PipeMjTransferResult.none(limit, PipeResourceStatus.INVALID_SOURCE);
+        if (!(pair.target().flow instanceof PipeFlowPower to))
+            return PipeMjTransferResult.none(limit, PipeResourceStatus.INVALID_TARGET);
+        PipeResourceStatus verdict = permission(sourceWorld, source, targetWorld, target, actor,
+            WorldOperationKind.OTHER, WorldOperationKind.OTHER, mode);
+        if (verdict != null) return PipeMjTransferResult.none(limit, verdict);
+        Direction ingress = to.bridgeIngressForApi();
+        if (mode == OperationMode.EXECUTE && to.repairBridgeIngressForApi(ingress)) pair.target().markChanged();
+        long demand = Math.min(limit.microMj(), to.bridgeDemandForApi(ingress));
+        if (demand <= 0) return PipeMjTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+        boolean simulate = mode == OperationMode.SIMULATE;
+        // Advertise the demand even when the sender is completely empty.
+        if (!simulate) from.offerRemoteDemandForApi(demand);
+        long moved = 0;
+        for (Direction side : Direction.values()) {
+            if (moved >= demand) break;
+            long actual = from.transferPowerForApi(to, side, ingress, demand - moved, simulate);
+            moved += actual;
+            // Each simulated transfer sees the same target capacity and budget.
+            // Simulate only one source at a time rather than promise impossible moves.
+            if (simulate && moved > 0) break;
+        }
+        if (!simulate && moved > 0) { pair.source().markChanged(); pair.target().markChanged(); }
+        return new PipeMjTransferResult(limit, MjAmount.ofMicro(moved), outcome(limit.microMj(), moved, mode));
+    }
+
+    @Override
+    public PipeFeTransferResult bridgeExternalEnergy(Level sourceWorld, BlockPos source,
+        Level targetWorld, BlockPos target, long limit, AutomationActor actor, OperationMode mode) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(mode, "mode");
+        if (limit < 0) throw new IllegalArgumentException("limit must be non-negative");
+        if (limit == 0) return PipeFeTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+        Pair pair = locate(sourceWorld, source, targetWorld, target);
+        if (pair.status() != null) return PipeFeTransferResult.none(limit, pair.status());
+        if (!(pair.source().flow instanceof PipeFlowForgeEnergy from))
+            return PipeFeTransferResult.none(limit, PipeResourceStatus.INVALID_SOURCE);
+        if (!(pair.target().flow instanceof PipeFlowForgeEnergy to))
+            return PipeFeTransferResult.none(limit, PipeResourceStatus.INVALID_TARGET);
+        PipeResourceStatus verdict = permission(sourceWorld, source, targetWorld, target, actor,
+            WorldOperationKind.OTHER, WorldOperationKind.OTHER, mode);
+        if (verdict != null) return PipeFeTransferResult.none(limit, verdict);
+        Direction ingress = to.bridgeIngressForApi();
+        int demand = (int) Math.min(limit, to.bridgeDemandForApi(ingress));
+        if (demand <= 0) return PipeFeTransferResult.none(limit, PipeResourceStatus.BLOCKED);
+        boolean simulate = mode == OperationMode.SIMULATE;
+        if (!simulate) from.offerRemoteDemandForApi(demand);
+        int moved = 0;
+        for (Direction side : Direction.values()) {
+            if (moved >= demand) break;
+            moved += from.transferEnergyForApi(to, side, ingress, demand - moved, simulate);
+            if (simulate && moved > 0) break;
+        }
+        if (!simulate && moved > 0) { pair.source().markChanged(); pair.target().markChanged(); }
+        return new PipeFeTransferResult(limit, moved, outcome(limit, moved, mode));
+    }
 }
