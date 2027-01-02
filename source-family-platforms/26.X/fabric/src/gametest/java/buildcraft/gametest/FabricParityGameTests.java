@@ -1142,4 +1142,15 @@ public final class FabricParityGameTests {
         buildcraft.gametest.SystemBuilderLifecycleGameTests.worldTemplateBuilderStarvesThenResumesWithoutFreeBlocks(helper);
     }
 
+
+    @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 40)
+    public void replacerEditsNamedPipeBlueprint(GameTestHelper helper) throws Exception {
+        ReplacerHeaderGameTests.replacerEditsNamedPipeBlueprint(helper);
+    }
+
+    @GameTest(structure = "buildcraftlib:empty7x3x7", maxTicks = 40)
+    public void replacerRecoversPreviouslyBrokenPipeBlueprint(GameTestHelper helper) throws Exception {
+        ReplacerHeaderGameTests.replacerRecoversPreviouslyBrokenPipeBlueprint(helper);
+    }
+
 }

@@ -205,11 +205,12 @@ public abstract class Snapshot {
 
         private Key(CompoundTag nbt, boolean allowHeader) {
             hash = nbt.getByteArray("hash");
-            boolean hasHeader = nbt.contains("header");
-            if (hasHeader && !allowHeader) {
-                throw new IllegalArgumentException("Nested snapshot key headers are not valid");
-            }
-            header = hasHeader ? new Header(nbt.getCompound("header")) : null;
+            // Older Replacers saved the previous blueprint's header inside the
+            // replacement's content key. Keep the current hash and discard that
+            // obsolete metadata without descending into it. Network decoding
+            // below remains strict and cannot recurse into a nested header.
+            header = allowHeader && nbt.contains("header")
+                ? new Header(nbt.getCompound("header")) : null;
         }
 
         public Key(FriendlyByteBuf buffer) {
@@ -306,7 +307,10 @@ public abstract class Snapshot {
 
         public Header(Key key, UUID owner, String ownerName, Date created, String name, boolean allowCreative,
             boolean canRotate, boolean canExcavate) {
-            this.key = key;
+            // A header describes a content hash, never another header. Copies
+            // of named snapshots retain their metadata, so callers may supply a
+            // key that already carries a header (e.g. after a Replacer edit).
+            this.key = key.header == null ? key : new Key(key, (Header) null);
             this.owner = owner;
             this.ownerName = ownerName == null ? "" : ownerName;
             this.created = created;
