@@ -33,6 +33,7 @@ SOURCES = [BASE / p for p in (
     'buildcraft/api/v2/pipe/PipeResourceTickContext.java',
     'buildcraft/transport/api2/PipeResourceServiceImpl.java',
     'buildcraft/transport/api2/PipeResourceRuntime.java',
+    'buildcraft/transport/api2/RemotePowerDemand.java',
 )]
 
 
@@ -58,7 +59,9 @@ public record ResourceLocation(String id) {
     public static ResourceLocation tryParse(String id) { return new ResourceLocation(id); }
 }''',
     'net/minecraft/core/Direction.java': '''package net.minecraft.core;
-public enum Direction { NORTH, SOUTH, WEST, EAST, UP, DOWN }''',
+public enum Direction { NORTH, SOUTH, WEST, EAST, UP, DOWN;
+    public Direction getOpposite() { return values()[ordinal() ^ 1]; }
+}''',
     'net/minecraft/core/BlockPos.java': '''package net.minecraft.core;
 public record BlockPos(int x,int y,int z) {}''',
     'net/minecraft/server/MinecraftServer.java': '''package net.minecraft.server;
@@ -153,6 +156,8 @@ import buildcraft.api.v2.pipe.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 public class Pipe implements PipeView {
+    public final Set<net.minecraft.core.Direction> connected=EnumSet.noneOf(net.minecraft.core.Direction.class);
+    public boolean isConnected(net.minecraft.core.Direction side) { return connected.contains(side); }
     public static final Pipe EMPTY = new Pipe(null);
     public Object flow;
     public int dirty;
@@ -220,9 +225,14 @@ def native_flow_stubs(flow_base):
     ))
     pmethods = '\n'.join(production_method(power, sig) for sig in (
         'long extractPowerForApi(', 'long transferPowerForApi(',
+        'long getStoredPowerForApi(', 'void offerRemoteDemandForApi(',
+        'Direction bridgeIngressForApi(', 'boolean repairBridgeIngressForApi(',
+        'long bridgeDemandForApi(',
     ))
     emethods = '\n'.join(production_method(fe, sig) for sig in (
         'int extractEnergyForApi(', 'int transferEnergyForApi(',
+        'int getStoredEnergyForApi(', 'void offerRemoteDemandForApi(',
+        'Direction bridgeIngressForApi(', 'int bridgeDemandForApi(',
     ))
     return {
         'buildcraft/transport/pipe/flow/PipeFlowFluids.java': '''package buildcraft.transport.pipe.flow;
@@ -279,6 +289,12 @@ import net.minecraft.core.Direction;
 import java.util.*;
 public class PipeFlowPower {
     public final Pipe pipe;
+    private static final Direction[] DIRECTIONS=Direction.values();
+    private buildcraft.transport.api2.RemotePowerDemand remoteDemand;
+    public void request(Direction side,long n) { sections.get(side).query=n; }
+    public long remoteDemand() { return remoteDemand == null ? 0 : remoteDemand.get(pipe.getHolder().getPipeWorld().getGameTime()); }
+    // Model the default loss-disabled configuration.
+    private long grossForLoss(long delivered) { return Math.min(maxPower, delivered); }
     private long apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase phase,
                                Direction side, long offered, boolean simulate) { return Math.max(0L, offered); }
     private long maxPower=100, currentWorldTime=100;
@@ -301,7 +317,10 @@ public class PipeFlowPower {
             s.internalNextPower=old;
         }
     } }
-    class Section { long internalPower,internalNextPower; }
+    class Section {
+        long internalPower,internalNextPower,query;
+        long getEffectivePowerQuery() { return query; }
+    }
     private final Journal transferJournal=new Journal();
     static class Journal { void record() {} }
 ''' + pmethods + '\n}',
@@ -311,6 +330,12 @@ import net.minecraft.core.Direction;
 import java.util.*;
 public class PipeFlowForgeEnergy {
     public final Pipe pipe;
+    private static final Direction[] DIRECTIONS=Direction.values();
+    private buildcraft.transport.api2.RemotePowerDemand remoteDemand;
+    public void request(Direction side,int n) { sections.get(side).query=n; }
+    public long remoteDemand() { return remoteDemand == null ? 0 : remoteDemand.get(pipe.getHolder().getPipeWorld().getGameTime()); }
+    // Model the default loss-disabled configuration.
+    private int grossForLoss(int delivered) { return Math.min(maxPower, delivered); }
     private int apiPowerLimit(buildcraft.api.v2.pipe.PowerMovementPhase phase,
                               Direction side, int offered, boolean simulate) { return Math.max(0, offered); }
     private int maxPower=100;
@@ -328,7 +353,11 @@ public class PipeFlowForgeEnergy {
         currentWorldTime=pipe.getHolder().getPipeWorld().getGameTime();
         for(Section s:sections.values()) {s.internalPower=saturatingAdd(s.internalPower,s.internalNextPower);s.internalNextPower=0;}
     } }
-    class Section { int internalPower,internalNextPower; }
+    class Section {
+        int internalPower,internalNextPower,query;
+        int getEffectivePowerQuery() { return query; }
+        int getEnergyStored() { return Math.min(maxPower,saturatingAdd(Math.max(0,internalPower),Math.max(0,internalNextPower))); }
+    }
     private final Journal transferJournal=new Journal();
     static class Journal { void record() {} }
 ''' + emethods + '\n}',
@@ -454,6 +483,57 @@ public class Fixture {
         check(feFrom.extractEnergyForApi(NORTH,10,true)==10 && feFrom.quantity(NORTH)==54,"FE extraction sim");
         check(feFrom.extractEnergyForApi(NORTH,10,false)==10 && feFrom.quantity(NORTH)==44,"FE extraction execution");
         check(fe(z,OperationMode.EXECUTE).status()==PipeResourceStatus.BLOCKED,"FE backpressure");
+
+        // Teleport-style APIs are side-independent: demand must come from a
+        // physical consumer, even when the sending pipe has nothing buffered.
+        Pair bridge=pair(true);
+        PipeFlowPower remoteMj=new PipeFlowPower(bridge.src), localMj=new PipeFlowPower(bridge.dst);
+        bridge.src.flow=remoteMj;bridge.dst.flow=localMj;
+        check(service().bridgeMj(bridge.a,SRC,bridge.b,DST,MjAmount.ofMicro(100),ACTOR,OperationMode.EXECUTE).status()==PipeResourceStatus.BLOCKED
+            && remoteMj.remoteDemand()==0,"MJ bridge without outlet must not request energy");
+        bridge.dst.connected.add(NORTH);localMj.request(NORTH,70);
+        Direction mjIngress=localMj.bridgeIngressForApi();
+        check(mjIngress!=null && mjIngress!=NORTH && !bridge.dst.isConnected(mjIngress),"MJ virtual ingress");
+        localMj.seed(NORTH,20);localMj.seedNext(NORTH,10);
+        var bridgeSim=service().bridgeMj(bridge.a,SRC,bridge.b,DST,MjAmount.ofMicro(100),ACTOR,OperationMode.SIMULATE);
+        check(bridgeSim.status()==PipeResourceStatus.BLOCKED && remoteMj.remoteDemand()==0
+            && localMj.quantity(NORTH)==30 && localMj.quantity(mjIngress)==0 && bridge.dst.dirty==0,"MJ bridge simulation pure");
+        var bridgeRun=service().bridgeMj(bridge.a,SRC,bridge.b,DST,MjAmount.ofMicro(100),ACTOR,OperationMode.EXECUTE);
+        check(bridgeRun.status()==PipeResourceStatus.BLOCKED && remoteMj.remoteDemand()==40
+            && localMj.quantity(NORTH)==0 && localMj.quantity(mjIngress)==30 && bridge.dst.dirty==1,"MJ legacy ingress repair and empty sender demand");
+        bridge.a.gameTime+=2;bridge.b.gameTime+=2;
+        check(remoteMj.remoteDemand()==0,"MJ remote demand expires");
+        // Seed next buffers so energy becomes available on the simulated tick rollover.
+        remoteMj.seedNext(NORTH,15);remoteMj.seedNext(Direction.UP,25);
+        bridgeRun=service().bridgeMj(bridge.a,SRC,bridge.b,DST,MjAmount.ofMicro(100),ACTOR,OperationMode.EXECUTE);
+        check(bridgeRun.transferred().microMj()==40 && remoteMj.quantity(NORTH)==0 && remoteMj.quantity(Direction.UP)==0
+            && localMj.quantity(mjIngress)==70,"MJ multi-section conserved bridge transfer");
+        check(localMj.bridgeDemandForApi(mjIngress)==0,"MJ queued quantity satisfies demand");
+
+        Pair fed=pair(true);
+        PipeFlowForgeEnergy remoteFe=new PipeFlowForgeEnergy(fed.src), localFe=new PipeFlowForgeEnergy(fed.dst);
+        fed.src.flow=remoteFe;fed.dst.flow=localFe;
+        check(service().bridgeExternalEnergy(fed.a,SRC,fed.b,DST,100,ACTOR,OperationMode.EXECUTE).status()==PipeResourceStatus.BLOCKED
+            && remoteFe.remoteDemand()==0,"FE bridge without outlet must not request energy");
+        fed.dst.connected.add(NORTH);localFe.request(NORTH,70);
+        Direction feIngress=localFe.bridgeIngressForApi();
+        check(feIngress!=null && feIngress!=NORTH && !fed.dst.isConnected(feIngress),"FE virtual ingress");
+        localFe.seed(feIngress,20);
+        check(service().bridgeExternalEnergy(fed.a,SRC,fed.b,DST,100,ACTOR,OperationMode.EXECUTE).status()==PipeResourceStatus.BLOCKED
+            && remoteFe.remoteDemand()==50,"FE empty sender demand advertised");
+        fed.a.gameTime+=2;fed.b.gameTime+=2;
+        check(remoteFe.remoteDemand()==0,"FE empty sender demand expires");
+        remoteFe.seed(NORTH,18);remoteFe.seed(Direction.UP,32);
+        var feSim=service().bridgeExternalEnergy(fed.a,SRC,fed.b,DST,100,ACTOR,OperationMode.SIMULATE);
+        check(feSim.status()==PipeResourceStatus.SIMULATED && feSim.transferred()>0 && feSim.transferred()<=50
+            && remoteFe.remoteDemand()==0 && remoteFe.quantity(NORTH)==18 && remoteFe.quantity(Direction.UP)==32
+            && localFe.quantity(feIngress)==20 && fed.dst.dirty==0,"FE bridge simulation pure");
+        var feRun=service().bridgeExternalEnergy(fed.a,SRC,fed.b,DST,100,ACTOR,OperationMode.EXECUTE);
+        check(feRun.transferred()==50 && remoteFe.remoteDemand()==50 && remoteFe.quantity(NORTH)==0
+            && remoteFe.quantity(Direction.UP)==0 && localFe.quantity(feIngress)==70,"FE multi-section conserved bridge transfer");
+        check(localFe.bridgeDemandForApi(feIngress)==0,"FE queued quantity satisfies demand");
+        fed.a.gameTime+=2;
+        check(remoteFe.remoteDemand()==0,"FE remote demand expires");
 
         Pair h=pair(true);h.src.flow=new PipeFlowFluids(h.src);
         class Listener implements PipeResourceTickComponent {
